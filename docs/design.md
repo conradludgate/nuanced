@@ -74,6 +74,23 @@ The Payments team is replacing the processor. At first the router sends all requ
 
 At the intermediate stage, the model describes two possible paths. Someone planning the migration can define and walk either flow before any traffic reaches the new processor. Both operations work without plugins or telemetry.
 
+### Author a migration with checkpoints
+
+Start with the current architecture, save a checkpoint, then edit the diagram and save the next checkpoint. Each checkpoint describes a complete state. Nuanced can compare successive states to find what changed. The author can work this way whether the underlying files store snapshots or incremental changes.
+
+### Plan the layout across checkpoints
+
+Consider a Proxy authentication migration. The two rows below describe the space available inside Proxy at each checkpoint.
+
+| Position | Initial | Gradual rollout | Complete |
+| --- | --- | --- | --- |
+| Upper row | Existing Auth | Existing Auth | |
+| Lower row | | New Auth | New Auth |
+
+Once the checkpoints are known, Nuanced can lay out both implementations and their connections together. Leaving room below Existing Auth at the first checkpoint lets New Auth appear during rollout without pushing the connection pool aside. At the final checkpoint New Auth stays where the reader first saw it. Only components and connections present at the selected checkpoint appear in the diagram.
+
+This trades some empty space for stability. If two components never coexist, the layout could reuse the same space for both.
+
 ## Share components across teams
 
 The Payments team checks its component definition into the company monorepo. The Checkout team finds Payments in the marketplace and references it in its own model. When Payments plans the migration, its maintainers can look up the teams that depend on it.
@@ -221,7 +238,7 @@ The extension would handle OpenTelemetry data and pass the mapped paths to Nuanc
 - In a shared session, can each participant zoom independently? How should simultaneous edits to the same component be resolved and saved to Git?
 - When there is too little room to expand in place, should the view allow neighbours to move off screen or zoom out to keep them visible?
 - How does a call to a collapsed component map to its internal entry point? What should a viewer see when a trace contains an unknown service?
-- Are migration stages planned alternatives within one model, snapshots from Git history, or both?
+- How should checkpoints be stored in Git? Can an author also import states from existing commits?
 - Which positions are fixed during a migration? If the new processor cannot fit, who decides what moves?
 - What identifies a component across file moves and renames? How do we associate a reference with the team that uses it?
 - Should usage discovery include indirect dependencies or observed traffic as well as direct references?

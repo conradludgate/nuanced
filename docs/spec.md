@@ -71,8 +71,17 @@ A reader MUST be able to play an animated traversal, pause it to inspect or chan
 
 ## Reviewing migrations
 
+r[migration.checkpoints]
+An author MUST be able to save the current architecture as a checkpoint, edit it and save subsequent checkpoints without manually describing differences or changing earlier states.
+
 r[migration.stages]
 A user MUST be able to step through a migration from the current architecture through intermediate states to the target architecture.
+
+r[migration.layout]
+Nuanced SHOULD plan the layout using components and connections across all known checkpoints, including those introduced later or retired before the final checkpoint.
+
+r[migration.visibility]
+Space reserved for other checkpoints MUST NOT cause components or connections absent from the selected checkpoint to appear in its diagram.
 
 r[migration.stability]
 When moving between successive stages, Nuanced SHOULD preserve the positions of unchanged components wherever the changed components fit in the available space.
