@@ -111,6 +111,65 @@ pub struct Layout {
     pub priority: BTreeMap<String, [i64; 2]>,
 }
 impl Layout {
+    /// Check authored references against the current model. History entries
+    /// may predate a change in another document. Cached defaults are ignored.
+    // r[impl workspace.history.references]
+    pub fn validate_references(
+        &self,
+        model: &Model,
+        defaults: &BTreeMap<String, Rule>,
+    ) -> Result<(), String> {
+        let node = |id: &str| {
+            model
+                .nodes
+                .get(id)
+                .filter(|_| !id.is_empty())
+                .ok_or_else(|| format!("Missing component {id}"))
+        };
+        for key in self
+            .places
+            .keys()
+            .chain(self.expanded.iter())
+            .chain(&self.focus)
+            .chain(self.priority.keys())
+        {
+            node(key)?;
+        }
+        for rule in self.rules.values() {
+            node(&rule.a)?;
+            node(&rule.b)?;
+            if parent(&rule.a) != parent(&rule.b) {
+                return Err(format!("{} and {} must be siblings", rule.a, rule.b));
+            }
+        }
+        for key in self.overrides.keys() {
+            if !defaults.contains_key(key) {
+                return Err(format!("Missing template constraint {key}"));
+            }
+        }
+        for port in self.anchors.keys() {
+            let n = node(&port.node)?;
+            let ports = if port.output { &n.outputs } else { &n.inputs };
+            if !ports.contains(&port.name) {
+                return Err(format!("Missing port {}.{}", port.node, port.name));
+            }
+        }
+        for (key, g) in &self.routes {
+            node(&g.obstacle)?;
+            if !model.links.iter().any(|e| {
+                e.name == *key
+                    && e.scope == parent(&g.obstacle)
+                    && e.from.node != e.scope
+                    && e.to.node != e.scope
+                    && e.from.node != g.obstacle
+                    && e.to.node != g.obstacle
+            }) {
+                return Err(format!("Invalid route {key} past {}", g.obstacle));
+            }
+        }
+        Ok(())
+    }
+
     // r[impl layout.collapse.reflow]
     pub fn toggle(&mut self, id: &str) {
         if !self.expanded.remove(id) {

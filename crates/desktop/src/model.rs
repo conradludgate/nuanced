@@ -109,6 +109,14 @@ impl Editor {
         let Some(entry) = from.pop() else { return };
         match entry {
             History::Layout(mut l) => {
+                if let Err(message) =
+                    l.validate_references(&self.project.model, &self.project.layout.defaults)
+                {
+                    let action = if undo { "undo" } else { "redo" };
+                    self.status = format!("Cannot {action} · {message}. Restore it and retry.");
+                    from.push(History::Layout(l));
+                    return;
+                }
                 std::mem::swap(&mut self.project.layout, &mut *l);
                 to.push(History::Layout(l));
                 self.project.refresh();

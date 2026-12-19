@@ -184,6 +184,9 @@ The layout model MUST store authored placements and the expansion state of indiv
 r[workspace.documents]
 New views MUST have their own files. The editor MUST keep separate tabs, selections, camera positions and undo and redo histories for views and template layouts. Opening an existing tab MUST focus it.
 
+r[workspace.history.references]
+Undo and redo MUST validate references against the current workspace. If another document has removed a dependency, the editor MUST explain the conflict, leave the current document unchanged and keep the operation available for retry.
+
 r[workspace.navigation]
 Holding Ctrl MUST highlight visible template instances. Ctrl-click MUST open the instance's template layout without editing or expanding the instance.
 

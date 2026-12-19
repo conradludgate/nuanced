@@ -102,7 +102,7 @@ impl Scene {
         boxes: &mut [(&String, Rect)],
         drag: Option<(&str, Point)>,
     ) {
-        let rules: Vec<_> = self
+        let mut rules: Vec<_> = self
             .rules
             .iter()
             .filter(|(_, r)| parent(&r.a) == scope && !r.disabled)
@@ -129,6 +129,14 @@ impl Scene {
         }
         self.issues
             .retain(|key, _| !rules.iter().any(|(k, _)| *k == key));
+        // A malformed or stale external layout must not crash rendering.
+        rules.retain(|(key, rule)| {
+            let valid = vars.contains_key(&rule.a) && vars.contains_key(&rule.b);
+            if !valid {
+                self.issues.insert((*key).clone(), rule.weight);
+            }
+            valid
+        });
         for (key, r) in &rules {
             let strength = match r.weight {
                 Weight::Required => Strength::REQUIRED,

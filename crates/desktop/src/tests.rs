@@ -709,3 +709,49 @@ fn fork_from_palette_and_edit_the_new_template(cx: &mut TestAppContext) {
     assert!(p.model.nodes.contains_key("proxy-b.metrics"));
     assert!(!p.model.nodes.contains_key("proxy-a.metrics"));
 }
+
+// r[verify workspace.history.references]
+#[gpui::test]
+fn retry_pin_after_restoring_component_in_other_view(cx: &mut TestAppContext) {
+    let p = Project::open("../../example/reactive").unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(p, w, cx));
+    keys(cx, "ctrl-shift-p a d d space c o m p enter t e s t enter");
+    keys(cx, "ctrl-shift-p o v e r enter");
+    view.update(cx, |v, _| {
+        v.edit(|l| {
+            l.rules.insert(
+                "pin".into(),
+                nuanced_core::Rule {
+                    kind: nuanced_core::Relation::Pin,
+                    a: "test".into(),
+                    b: "test".into(),
+                    pin: pt(150., 150.),
+                    gap: 0,
+                    weight: nuanced_core::Weight::Required,
+                    disabled: false,
+                },
+            );
+        })
+    });
+    keys(
+        cx,
+        "ctrl-z ctrl-shift-p r e v i enter ctrl-z ctrl-shift-p o v e r enter",
+    );
+    let before = view.read_with(cx, |v, _| v.scene.clone());
+    keys(cx, "ctrl-shift-p r e d o enter");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.project.name, "overview");
+        assert!(v.status.contains("Missing component test"), "{}", v.status);
+        assert_eq!(v.scene, before);
+        assert!(!v.project.dirty());
+        assert_eq!(v.redo.len(), 1);
+    });
+    keys(
+        cx,
+        "ctrl-shift-p r e v i enter ctrl-shift-p r e d o enter ctrl-shift-p o v e r enter ctrl-shift-p r e d o enter",
+    );
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.scene.boxes["test"].pos, pt(150., 150.));
+        assert!(v.redo.is_empty());
+    });
+}
