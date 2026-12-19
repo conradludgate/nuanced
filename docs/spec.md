@@ -120,6 +120,17 @@ Opening and saving a model or layout without edits MUST leave its contents byte-
 r[authoring.diff]
 Saving a graphical edit MUST limit changes to the affected definitions and references, preserving unrelated formatting, comments and entry order.
 
+## Working with an agent
+
+r[agent.presence]
+In a shared editing session, a user MUST be able to distinguish an agent from a human participant and identify the agent's selection and edits independently of their own.
+
+r[agent.interaction]
+A user MUST be able to initiate a task from the diagram and continue navigating and editing while the agent works. Agent edits MUST appear in the open diagram without a manual reload.
+
+r[agent.render]
+An agent MUST be able to request both SVG and raster renderings of the current diagram, including unsaved changes.
+
 ## Controlling layout
 
 r[layout.persistence]

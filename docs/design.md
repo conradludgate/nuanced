@@ -10,7 +10,17 @@ The initial target is a native Rust application using GPUI. A reader opens a loc
 
 ### Agent access
 
-People and agents can edit the same text files directly. A local Model Context Protocol (MCP) server is the preferred option to explore for working with an open diagram. For example, a reader could select Proxy and ask an agent to bring its connection pool closer to PgBouncer. The agent would need the current selection, computed positions and any unsaved edits to make a useful adjustment.
+People and agents can edit the same text files directly. In an open diagram, an agent appears as a collaborator with a visible agent label and its own selection. The reader can continue working while the agent considers or applies a change.
+
+For example, a reader selects Proxy and asks the agent to bring its connection pool closer to PgBouncer. The agent inspects the current layout, including unsaved changes, and requests a PNG of the relevant area to check for overlapping labels. It can also request an SVG for a design review.
+
+### Proposal — connect an agent to the editor
+
+Nuanced could act as an [Agent Client Protocol (ACP) client](https://agentclientprotocol.com/protocol/v1/prompt-turn) for the conversation. The reader starts a task from the selection, sees progress and can interrupt it. [ACP session setup](https://agentclientprotocol.com/protocol/v1/session-setup) lets the client supply a list of Model Context Protocol (MCP) servers to the agent.
+
+Nuanced could expose the open diagram through [MCP tools](https://modelcontextprotocol.io/specification/latest/server/tools) for inspecting, editing and rendering. An agent launched outside Nuanced could use those same tools.
+
+The editor would handle movement locally. One agent operation could move the pool and adjust the connecting line as a single undoable edit. If the reader has moved the pool since the agent inspected it, the editor could flag the conflict so the agent can reconsider the placement. A visible agent selection would reflect the objects it is working on without taking over the reader's viewport.
 
 A CLI could also be useful for scripted tasks such as checking references in CI. The choice of interfaces and whether an MCP server runs with the app or as a separate daemon remain open.
 
