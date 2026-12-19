@@ -471,6 +471,8 @@ fn drag_auth_resizes_and_moves_the_stack_before_release(cx: &mut TestAppContext)
     };
     motion(cx, end);
     let preview = view.read_with(cx, |v, _| {
+        assert_eq!(v.routes(), &v.scene.routes(&v.project.model));
+        assert_ne!(v.routes(), &base.routes(&v.project.model));
         assert!(!v.project.dirty());
         for key in ["proxy-b", "proxy-b.pool", "proxy-a.auth.cache"] {
             assert!(
@@ -622,6 +624,7 @@ fn right_drag_pans_over_interactive_targets(cx: &mut TestAppContext) {
             ],
         )
     });
+    let cached = view.read_with(cx, |v, _| v.routes().links.as_ptr());
     for target in targets {
         let cam = view.read_with(cx, |v, _| v.camera);
         let start = cam.screen(target);
@@ -634,6 +637,7 @@ fn right_drag_pans_over_interactive_targets(cx: &mut TestAppContext) {
         cx.simulate_mouse_move(pixel(start + delta), MouseButton::Right, mods);
         view.read_with(cx, |v, _| {
             assert_eq!(v.camera.origin, cam.origin + delta);
+            assert_eq!(v.routes.get().unwrap().links.as_ptr(), cached);
             assert_eq!(v.scene, scene);
         });
         cx.simulate_mouse_up(pixel(start + delta * 2.), MouseButton::Right, mods);

@@ -5,6 +5,7 @@ pub use catalog::*;
 mod constraints;
 mod engines;
 mod routing;
+pub use routing::{RoutedLink, Routes};
 mod solve;
 pub use constraints::*;
 mod history;

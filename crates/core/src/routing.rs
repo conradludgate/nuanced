@@ -119,41 +119,104 @@ impl Scene {
         })
     }
 }
+/// Geometry shared by painting and camera fitting. Coordinates stay in
+/// diagram space, so scrolling and zooming never need a new route search.
+#[derive(Debug, PartialEq)]
+pub struct Routes {
+    pub bounds: Rect,
+    pub links: Vec<RoutedLink>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct RoutedLink {
+    pub index: usize,
+    pub points: Vec<Point>,
+    pub bounds: Rect,
+    pub smooth: bool,
+    pub branch: bool,
+}
+
 impl Scene {
-    /// Include return lanes and detours when fitting a view to the window.
     pub fn routed_bounds(&self, m: &Model) -> Rect {
+        self.routes(m).bounds
+    }
+
+    // r[impl view.responsiveness]
+    pub fn routes(&self, m: &Model) -> Routes {
+        let mut blocks = BTreeMap::new();
+        let mut stems = BTreeMap::new();
+        let mut links = Vec::with_capacity(self.links.len());
         let bounds = self.bounds();
         let (mut lo, mut hi) = (bounds.pos, bounds.end());
-        for &i in &self.links {
-            for point in self.route(m, &m.links[i]) {
-                lo = pt(lo.x.min(point.x), lo.y.min(point.y));
-                hi = pt(hi.x.max(point.x), hi.y.max(point.y));
+        for &index in &self.links {
+            let e = &m.links[index];
+            let group = blocks
+                .entry(&e.scope)
+                .or_insert_with(|| self.obstacles(m, e));
+            let points = self.route_with(m, e, group);
+            let smooth = self.can_smooth(m, e, &points);
+            if !smooth && points.len() >= 2 {
+                let end = stems.entry(&e.from).or_insert(points[1].x);
+                *end = end.max(points[1].x);
             }
+            let (mut a, mut b) = (points[0], points[0]);
+            for point in &points[1..] {
+                a = pt(a.x.min(point.x), a.y.min(point.y));
+                b = pt(b.x.max(point.x), b.y.max(point.y));
+            }
+            lo = pt(lo.x.min(a.x), lo.y.min(a.y));
+            hi = pt(hi.x.max(b.x), hi.y.max(b.y));
+            links.push(RoutedLink {
+                index,
+                points,
+                smooth,
+                branch: false,
+                bounds: Rect {
+                    pos: a,
+                    size: b - a,
+                },
+            });
         }
-        Rect {
-            pos: lo,
-            size: hi - lo,
+        // Only a real split on a common output stem gets a junction dot.
+        for link in &mut links {
+            link.branch = !link.smooth
+                && link.points.len() > 2
+                && stems[&m.links[link.index].from] > link.points[1].x + 4.;
         }
+        Routes {
+            bounds: Rect {
+                pos: lo,
+                size: hi - lo,
+            },
+            links,
+        }
+    }
+
+    fn obstacles(&self, m: &Model, e: &Link) -> Vec<Rect> {
+        m.nodes[&e.scope]
+            .children
+            .iter()
+            .map(|id| self.boxes[id])
+            .collect()
     }
 
     // r[impl layout.routing]
     pub fn route(&self, m: &Model, e: &Link) -> Vec<Point> {
+        self.route_with(m, e, &self.obstacles(m, e))
+    }
+
+    fn route_with(&self, m: &Model, e: &Link, blocks: &[Rect]) -> Vec<Point> {
         let base = self.basic_route(m, e);
-        let blocks: Vec<_> = m.nodes[&e.scope]
-            .children
-            .iter()
-            .map(|id| self.boxes[id])
-            .collect();
         let guide = self.waypoint(m, &e.name);
         let a = base[0];
         let b = *base.last().unwrap();
         let backwards = b.x <= a.x && e.from.node != e.scope && e.to.node != e.scope;
         if guide.is_none() {
             if backwards {
-                if let Some(path) = return_lane(a, b, &blocks, self.boxes.get(&e.scope)) {
+                if let Some(path) = return_lane(a, b, blocks, self.boxes.get(&e.scope)) {
                     return path;
                 }
-            } else if base.windows(2).all(|p| clear(p[0], p[1], &blocks)) {
+            } else if base.windows(2).all(|p| clear(p[0], p[1], blocks)) {
                 return base;
             }
         }
@@ -162,14 +225,14 @@ impl Scene {
         let mut path = vec![a];
         if let Some(via) = guide
             && let (Some(first), Some(second)) =
-                (search(start, via, &blocks), search(via, end, &blocks))
+                (search(start, via, blocks), search(via, end, blocks))
         {
             path.extend(first);
             path.extend(second);
             path.push(b);
             return compact(path);
         }
-        if let Some(route) = search(start, end, &blocks) {
+        if let Some(route) = search(start, end, blocks) {
             path.extend(route);
             path.push(b);
             return compact(path);

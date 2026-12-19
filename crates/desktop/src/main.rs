@@ -118,6 +118,7 @@ enum Gesture {
 struct Editor {
     project: Project,
     scene: Scene,
+    routes: std::cell::OnceCell<nuanced_core::Routes>,
     engine: Box<dyn LayoutEngine>,
     camera: Camera,
     selected: Option<String>,
@@ -175,13 +176,15 @@ impl Editor {
         let engine = Box::new(Layered);
         let resolved = project.resolved();
         let scene = engine.arrange(&project.model, &resolved);
-        let camera = Camera::fit(scene.routed_bounds(&project.model), viewport(w));
+        let routes = scene.routes(&project.model);
+        let camera = Camera::fit(routes.bounds, viewport(w));
         Self {
             tabs: vec![project.name.clone()],
             dirty_instances: project.dirty_instances(),
             resolved,
             project,
             scene,
+            routes: routes.into(),
             engine,
             camera,
             selected: None,
@@ -201,7 +204,12 @@ impl Editor {
             focus,
         }
     }
+    fn routes(&self) -> &nuanced_core::Routes {
+        self.routes
+            .get_or_init(|| self.scene.routes(&self.project.model))
+    }
     fn rebuild(&mut self) {
+        self.routes.take();
         self.transition = None;
         self.resolved = self.project.resolved();
         self.dirty_instances = self.project.dirty_instances();
@@ -296,7 +304,7 @@ impl Editor {
             Action::Model(command) => self.show_model_prompt(command),
             Action::Fit => {
                 self.camera = Camera::fit(
-                    self.scene.routed_bounds(&self.project.model),
+                    self.routes().bounds,
                     viewport(w) - pt(if self.inspect { inspector::WIDTH } else { 0. }, 0.),
                 )
             }
@@ -385,6 +393,9 @@ impl Editor {
         }
     }
     fn motion(&mut self, p: XY) {
+        if !matches!(self.gesture, None | Some(Gesture::Pan { .. })) {
+            self.routes.take();
+        }
         match &self.gesture {
             Some(Gesture::Pan { at, origin, .. }) => self.camera.origin = *origin + (p - *at),
             Some(Gesture::Move { id, at, start }) => {

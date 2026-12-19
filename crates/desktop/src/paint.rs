@@ -158,6 +158,12 @@ impl Editor {
         let m = &self.project.model;
         let frame = self.transition.as_ref().map(|_| self.frame());
         let s = frame.as_ref().unwrap_or(&self.scene);
+        // Allow room for shadows, labels and arrows just outside a box.
+        let visible = |r: nuanced_core::Rect| {
+            let a = cam.screen(r.pos);
+            let b = cam.screen(r.end());
+            b.x >= -32. && b.y >= -32. && a.x <= size.x + 32. && a.y <= size.y + 32.
+        };
         b.rect(pt(0., 0.), size, 0., PAPER, PAPER);
         if s.order.is_empty() {
             b.text(
@@ -184,6 +190,9 @@ impl Editor {
         }
         for id in &s.order {
             let r = s.boxes[id];
+            if !visible(r) {
+                continue;
+            }
             let pos = cam.screen(r.pos);
             let extent = r.size * z;
             let expanded = self.project.layout.expanded.contains(id);
@@ -228,32 +237,27 @@ impl Editor {
                 }
             }
         }
-        // Mark actual splits along a common output stem, never crossings.
-        let mut stems = BTreeMap::new();
-        let routes: Vec<_> = s
-            .links
-            .iter()
-            .map(|&idx| {
-                let e = &m.links[idx];
-                let route = s.route(m, e);
-                let smooth = s.can_smooth(m, e, &route);
-                if !smooth {
-                    let end = stems.entry(&e.from).or_insert(route[1].x);
-                    *end = end.max(route[1].x);
-                }
-                (e, route, smooth)
-            })
-            .collect();
-        for (e, mut route, smooth) in routes {
-            let branch = !smooth && route.len() > 2 && stems[&e.from] > route[1].x + 4.;
+        let animated;
+        let routes = if frame.is_some() {
+            animated = s.routes(m);
+            &animated
+        } else {
+            self.routes()
+        };
+        let mut route = Vec::new();
+        for link in &routes.links {
+            if !visible(link.bounds) || link.points.len() < 2 {
+                continue;
+            }
+            let e = &m.links[link.index];
+            let (smooth, branch) = (link.smooth, link.branch);
             let color = if e.from.name == "direct" || e.from.name == "pooled" {
                 tint(&e.from.name)
             } else {
                 tint(&e.to.name)
             };
-            for p in &mut route {
-                *p = cam.screen(*p)
-            }
+            route.clear();
+            route.extend(link.points.iter().map(|p| cam.screen(*p)));
             b.connection(
                 &route,
                 color,
@@ -354,6 +358,9 @@ impl Editor {
         for id in &s.order {
             let n = &m.nodes[id];
             let r = s.boxes[id];
+            if !visible(r) {
+                continue;
+            }
             let pos = cam.screen(r.pos);
             let open = self.project.layout.expanded.contains(id);
             let expandable = !n.children.is_empty();

@@ -19,6 +19,12 @@ GPUI 0.3's headless wgpu renderer produced the collapsed, expanded, moved, comma
 
 For an initial native timing check, run `NUANCED_MEASURE_PAN=1 cargo run --locked -p nuanced-desktop` from the repository root. The window pans automatically and exits. The probe discards 20 warm-up intervals and records 120 GPUI frame callback intervals. A Linux debug run at 1280 × 780 with 11 visible nodes and 13 links gave p50 16.68 ms and p95 17.64 ms. 49 of 120 intervals exceeded 16.7 ms. These numbers include display pacing. Input latency and large-graph performance remain unmeasured.
 
+## Geometry timing
+
+Run `cargo run --locked --release -p nuanced-core --example geometry -- 500` for a single chain and groups of five under expanded parents. Increase the argument to 2000 for a larger comparison. Each operation has one warmup and 21 measured samples. The drag moves the final node down 20 units, causing its parent to grow in the grouped case. Pan geometry measures only transforming cached points. It excludes GPUI drawing, input processing and frame pacing.
+
+On the development Linux machine the 500-node chain took 5.67 ms median to compute bounds with individual routing calls. Sharing sibling obstacles brought that to 0.26 ms including branch detection and route bounds. These fixtures exercise mostly straight paths. Guided detours and congested graphs need separate measurement.
+
 ## The first regression test
 
 Use a disposable copy of the [connection study](../example/neon/format/) so tests can exercise real file writes. Capture the original bytes of every file. Use the same input for the core tests and the desktop walkthrough.

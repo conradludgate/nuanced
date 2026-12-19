@@ -1,0 +1,102 @@
+//! Dependency-free, deterministic workload for profiling editor geometry.
+use nuanced_core::*;
+use std::{hint::black_box, time::Instant};
+
+fn fixture(n: usize, group: usize) -> (Model, Layout) {
+    let mut model = Model::default();
+    let mut layout = Layout::default();
+    model.nodes.insert(String::new(), Node::default());
+    for i in 0..n {
+        let scope = if group == 0 {
+            String::new()
+        } else {
+            format!("group{}", i / group)
+        };
+        if !model.nodes.contains_key(&scope) {
+            model
+                .nodes
+                .get_mut("")
+                .unwrap()
+                .children
+                .push(scope.clone());
+            model.nodes.insert(scope.clone(), Node::default());
+            layout.expanded.insert(scope.clone());
+        }
+        let id = child(&scope, &format!("node{i}"));
+        let siblings = &mut model.nodes.get_mut(&scope).unwrap().children;
+        if let Some(previous) = siblings.last() {
+            model.links.push(Link {
+                name: format!("edge{i}"),
+                scope: scope.clone(),
+                from: Port {
+                    node: previous.clone(),
+                    output: true,
+                    name: "out".into(),
+                },
+                to: Port {
+                    node: id.clone(),
+                    output: false,
+                    name: "in".into(),
+                },
+            });
+        }
+        siblings.push(id.clone());
+        model.nodes.insert(
+            id,
+            Node {
+                inputs: vec!["in".into()],
+                outputs: vec!["out".into()],
+                ..Default::default()
+            },
+        );
+    }
+    (model, layout)
+}
+
+fn measure<T>(label: &str, mut work: impl FnMut() -> T) {
+    black_box(work());
+    let mut samples = Vec::new();
+    for _ in 0..21 {
+        let start = Instant::now();
+        black_box(work());
+        samples.push(start.elapsed().as_secs_f64() * 1000.);
+    }
+    samples.sort_by(f64::total_cmp);
+    println!("{label:14} {:9.5} {:9.5}", samples[10], samples[19]);
+}
+
+fn main() {
+    let size: usize = std::env::args()
+        .nth(1)
+        .map_or(500, |s| s.parse().expect("positive node count"));
+    assert!(size > 0);
+    for group in [0, 5] {
+        let (m, l) = fixture(size, group);
+        let scene = Layered.arrange(&m, &l);
+        println!(
+            "{} boxes, {} links, group size {group} (0 = flat)",
+            scene.boxes.len(),
+            scene.links.len()
+        );
+        println!("operation         p50 ms    p95 ms");
+        measure("arrange", || Layered.arrange(&m, &l));
+        measure("route", || scene.routed_bounds(&m));
+        let routes = scene.routes(&m);
+        let mut camera = Camera {
+            origin: pt(0., 0.),
+            scale: 1.,
+        };
+        measure("pan geometry", || {
+            camera.origin.x -= 1.;
+            for path in &routes.links {
+                for &point in &path.points {
+                    black_box(camera.screen(point));
+                }
+            }
+        });
+        let id = scene.order.last().unwrap();
+        let target = scene.boxes[id].pos + pt(0., 20.);
+        let mut preview = scene.clone();
+        measure("drag", || preview.preview_drag(&scene, &m, &l, id, target));
+    }
+}
