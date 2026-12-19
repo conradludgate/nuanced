@@ -21,6 +21,18 @@ fn compose_patch_and_reinherit() {
     let root = d.path();
     let main = root.join("diagram.kdl");
     let shard = root.join("shard.kdl");
+    // Keep legacy multi-file ownership covered after migrating the example.
+    let text = fs::read_to_string(&main).unwrap();
+    fs::write(
+        &main,
+        text.replace("    override proxy-b outbound gap=64\n", ""),
+    )
+    .unwrap();
+    fs::write(
+        &shard,
+        "nuanced draft-1\nlayout review {\n    override proxy-b outbound gap=64\n}\n",
+    )
+    .unwrap();
     let defaults = root.join("gateway.layout.kdl");
     let original = fs::read_to_string(&main).unwrap();
     let before = fs::read_to_string(&shard).unwrap();
@@ -43,15 +55,13 @@ fn compose_patch_and_reinherit() {
     assert_eq!(p.layout.effective()["proxy-b.outbound"].gap, 36);
     p.layout.places.get_mut("db").unwrap().x = 690.;
     fs::write(&shard, format!("{before}// changed")).unwrap();
-    assert!(p.save().is_err() && p.dirty());
+    assert!(p.save_all().is_err() && p.dirty());
     assert_eq!(fs::read_to_string(&main).unwrap(), original);
     fs::write(&shard, &before).unwrap();
-    p.save().unwrap();
+    p.save_all().unwrap();
     assert_eq!(
         fs::read_to_string(&main).unwrap(),
-        original
-            .replace("    expand proxy-a.auth\n", "")
-            .replace("680", "690")
+        original.replace("    expand proxy-a.auth\n", "")
     );
     assert_eq!(
         fs::read_to_string(&shard).unwrap(),
@@ -238,7 +248,7 @@ fn sparse_overrides_and_axis_priority_round_trip() {
         },
     );
     p.save().unwrap();
-    let text = fs::read_to_string(dir.path().join("shard.kdl")).unwrap();
+    let text = fs::read_to_string(dir.path().join("diagram.kdl")).unwrap();
     assert!(text.contains("gap=64 strength=strong"), "{text}");
     let mut restored = Project::open(dir.path()).unwrap();
     assert_eq!(restored.layout, p.layout);
@@ -282,4 +292,167 @@ fn nested_drag_updates_ancestors_and_route() {
             );
         }
     }
+}
+
+// r[verify workspace.inheritance]
+// r[verify workspace.dirty]
+// r[verify workspace.save]
+#[test]
+fn live_defaults_and_independent_saves() {
+    let d = fixture();
+    let root = d.path();
+    let file = root.join("diagram.kdl");
+    let original = fs::read_to_string(&file).unwrap();
+    let template = root.join("gateway.layout.kdl");
+    let saved = fs::read_to_string(&template).unwrap();
+    let mut p = Project::open(root).unwrap();
+    p.switch("@authentication").unwrap();
+    p.layout.places.insert("cache".into(), pt(50., 130.));
+    p.switch("@gateway").unwrap();
+    assert_eq!(p.resolved().places["auth.cache"], pt(50., 130.));
+    assert!(!p.is_dirty("@gateway"));
+    p.layout.rules.get_mut("outbound").unwrap().gap = 44;
+    p.layout.places.insert("auth".into(), pt(30., 110.));
+    p.switch("review").unwrap();
+    assert!(!p.is_dirty("review"));
+    let dirty = p.dirty_instances();
+    assert_eq!(dirty["proxy-a"].len(), 2);
+    assert!(dirty["proxy-b"].contains("authentication"));
+    assert!(!dirty.contains_key("db"));
+    assert_eq!(p.layout.effective()["proxy-a.outbound"].gap, 44);
+    assert_eq!(p.layout.effective()["proxy-b.outbound"].gap, 64);
+    p.layout
+        .places
+        .insert("proxy-a.auth.cache".into(), pt(34., 90.));
+    assert_eq!(p.resolved().places["proxy-a.auth.cache"], pt(34., 90.));
+    assert_eq!(p.resolved().places["proxy-b.auth.cache"], pt(50., 130.));
+    p.save().unwrap();
+    assert_eq!(fs::read_to_string(&template).unwrap(), saved);
+    assert!(!root.join("authentication.layout.kdl").exists());
+    assert_eq!(
+        fs::read_to_string(&file)
+            .unwrap()
+            .replace("    place proxy-a.auth.cache 34 90\n", ""),
+        original
+    );
+    assert!(!p.is_dirty("review") && p.dirty());
+    p.switch("@authentication").unwrap();
+    p.save().unwrap();
+    assert!(p.is_dirty("@gateway"));
+    p.switch("review").unwrap();
+    assert_eq!(p.dirty_instances()["proxy-a"].len(), 1);
+    p.layout.places.remove("proxy-a.auth.cache");
+    assert_eq!(p.resolved().places["proxy-a.auth.cache"], pt(50., 130.));
+    p.save_all().unwrap();
+    assert!(!p.dirty());
+    assert!(p.dirty_instances().is_empty());
+    let reopened = Project::open(root).unwrap();
+    assert_eq!(reopened.resolved(), p.resolved());
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    assert_eq!(
+        fs::read_to_string(&template).unwrap(),
+        saved
+            .replace("gap=36", "gap=44")
+            .replace("}\n", "    place auth 30 110\n}\n")
+    );
+}
+
+// r[verify workspace.inheritance]
+#[test]
+fn local_drag_wins_over_template_drag_history() {
+    let dir = fixture();
+    let mut p = Project::open(dir.path()).unwrap();
+    p.switch("@gateway").unwrap();
+    p.layout.places.insert("pool".into(), pt(250., 130.));
+    p.layout.priority.insert("pool".into(), [20, 20]);
+    p.switch("review").unwrap();
+    let pos = pt(60., 120.);
+    p.layout
+        .set_position("proxy-a.auth".into(), pt(24., 100.), pos);
+    let s = Layered.arrange(&p.model, &p.resolved());
+    assert_eq!(s.local("proxy-a.auth"), pos);
+    assert_eq!(s.local("proxy-b.pool"), pt(250., 130.));
+    assert_eq!(p.layout.priority["proxy-a.auth"], [1, 1]);
+}
+
+// r[verify workspace.save]
+// r[verify workspace.dirty]
+#[test]
+fn new_rule_and_override_need_a_loadable_save() {
+    let dir = fixture();
+    let mut p = Project::open(dir.path()).unwrap();
+    p.switch("@authentication").unwrap();
+    p.layout.rules.insert(
+        "lock".into(),
+        Rule {
+            kind: Relation::Pin,
+            a: "cache".into(),
+            b: "cache".into(),
+            pin: pt(50., 110.),
+            gap: 0,
+            weight: Weight::Required,
+            disabled: false,
+        },
+    );
+    p.switch("overview").unwrap();
+    assert!(p.layout.expanded.is_empty());
+    assert!(p.dirty_instances()["proxy-a"].contains("authentication"));
+    assert!(p.dirty_instances()["proxy-b"].contains("authentication"));
+    p.layout.change(
+        "proxy-a.auth.lock",
+        Patch {
+            disabled: Some(true),
+            ..Default::default()
+        },
+    );
+    let path = dir.path().join("overview.kdl");
+    let before = fs::read(&path).unwrap();
+    assert!(p.save().is_err());
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert!(p.is_dirty("overview") && p.is_dirty("@authentication"));
+    p.save_all().unwrap();
+    let mut reopened = Project::open(dir.path()).unwrap();
+    reopened.switch("overview").unwrap();
+    let rules = reopened.layout.effective();
+    assert!(rules["proxy-a.auth.lock"].disabled);
+    assert!(!rules["proxy-b.auth.lock"].disabled);
+}
+
+// r[verify workspace.inheritance]
+#[test]
+fn template_port_and_guide_are_scoped_to_each_instance() {
+    let dir = fixture();
+    let file = dir.path().join("system.kdl");
+    let model = fs::read_to_string(&file)
+        .unwrap()
+        .replace("    edge open", "    component audit\n    edge open");
+    fs::write(file, model).unwrap();
+    let mut p = Project::open(dir.path()).unwrap();
+    p.switch("@gateway").unwrap();
+    let mut port = Port {
+        node: "pool".into(),
+        name: "open".into(),
+        output: false,
+    };
+    p.layout.anchors.insert(port.clone(), 0.25);
+    p.layout.routes.insert(
+        "open".into(),
+        Guide {
+            side: Side::Above,
+            obstacle: "audit".into(),
+            gap: 16,
+        },
+    );
+    p.switch("review").unwrap();
+    port.node = "proxy-a.pool".into();
+    p.layout.anchors.insert(port.clone(), 0.75);
+    let resolved = p.resolved();
+    assert_eq!(resolved.anchors[&port], 0.75);
+    port.node = "proxy-b.pool".into();
+    assert_eq!(resolved.anchors[&port], 0.25);
+    assert_eq!(resolved.routes["proxy-a.open"].obstacle, "proxy-a.audit");
+    assert_eq!(resolved.routes["proxy-b.open"].obstacle, "proxy-b.audit");
+    p.save_all().unwrap();
+    let reopened = Project::open(dir.path()).unwrap();
+    assert_eq!(reopened.resolved(), resolved);
 }

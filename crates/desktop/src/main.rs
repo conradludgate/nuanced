@@ -4,6 +4,8 @@ use nuanced_kdl::Project;
 mod inspector;
 mod paint;
 mod palette;
+mod tabs;
+use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 mod tests;
 
@@ -37,7 +39,8 @@ fn main() -> anyhow::Result<()> {
                 let view = editor.downgrade();
                 w.on_window_should_close(cx, move |_, cx| {
                     view.update(cx, |v, cx| {
-                        const WARN: &str = "Unsaved layout   ·   Save or close again to discard";
+                        const WARN: &str =
+                            "Unsaved documents   ·   Save all or close again to discard";
                         if !v.project.dirty() || v.status == WARN {
                             return true;
                         }
@@ -110,7 +113,15 @@ struct Editor {
     selected: Option<String>,
     gesture: Option<Gesture>,
     history: Vec<Layout>,
-    histories: std::collections::BTreeMap<String, Vec<Layout>>,
+    redo: Vec<Layout>,
+    tabs: Vec<String>,
+    back: Vec<String>,
+    forward: Vec<String>,
+    tab_scroll: ScrollHandle,
+    inactive: BTreeMap<String, tabs::Tab>,
+    dirty_instances: BTreeMap<String, BTreeSet<String>>,
+    ctrl: bool,
+    resolved: Layout,
     physics: bool,
     inspect: bool,
     picking: Option<inspector::Pick>,
@@ -132,6 +143,11 @@ enum Action {
     Undo,
     Fit,
     Save,
+    SaveAll,
+    Redo,
+    Back,
+    Forward,
+    CloseTab,
 }
 const BUTTONS: [(Action, &str); 4] = [
     (Action::Commands, "Commands"),
@@ -148,9 +164,13 @@ impl Editor {
         let focus = cx.focus_handle();
         focus.focus(w, cx);
         let engine = Box::new(Layered);
-        let scene = engine.arrange(&project.model, &project.layout);
+        let resolved = project.resolved();
+        let scene = engine.arrange(&project.model, &resolved);
         let camera = Camera::fit(scene.bounds(), viewport(w));
         Self {
+            tabs: vec![project.name.clone()],
+            dirty_instances: project.dirty_instances(),
+            resolved,
             project,
             scene,
             engine,
@@ -158,7 +178,12 @@ impl Editor {
             selected: None,
             gesture: None,
             history: vec![],
-            histories: Default::default(),
+            redo: vec![],
+            inactive: Default::default(),
+            back: vec![],
+            forward: vec![],
+            tab_scroll: ScrollHandle::new(),
+            ctrl: false,
             physics: false,
             inspect: false,
             picking: None,
@@ -171,9 +196,11 @@ impl Editor {
     }
     fn rebuild(&mut self) {
         self.transition = None;
-        self.scene =
-            self.engine
-                .arrange_with(&self.project.model, &self.project.layout, self.physics);
+        self.resolved = self.project.resolved();
+        self.dirty_instances = self.project.dirty_instances();
+        self.scene = self
+            .engine
+            .arrange_with(&self.project.model, &self.resolved, self.physics);
         self.selected = self
             .selected
             .take()
@@ -185,6 +212,7 @@ impl Editor {
         let from = (old.expanded != self.project.layout.expanded).then(|| self.frame());
         if old != self.project.layout {
             self.history.push(old);
+            self.redo.clear();
         }
         self.status.clear();
         self.rebuild();
@@ -206,20 +234,18 @@ impl Editor {
         self.status.clear();
         self.picking = None;
         match a {
-            Action::Open(i) => {
-                let name = &self.project.names()[i];
-                let old = self.project.name.clone();
-                if let Err(e) = self.project.switch(name) {
-                    self.status = e.to_string();
-                    return;
+            Action::Back | Action::Forward => self.navigate(matches!(a, Action::Back), w),
+            Action::CloseTab => {
+                let current = self.project.name.clone();
+                if self.project.is_dirty(&current) {
+                    self.status = "Save or undo changes before closing this tab".into();
+                } else if self.tabs.len() > 1 {
+                    self.tabs.retain(|t| t != &current);
+                    let next = self.tabs.last().unwrap().clone();
+                    self.open(&next, w);
                 }
-                self.histories
-                    .insert(old, std::mem::take(&mut self.history));
-                self.history = self.histories.remove(name).unwrap_or_default();
-                self.selected = None;
-                self.rebuild();
-                self.action(Action::Fit, w);
             }
+            Action::Open(i) => self.open(&self.project.names()[i], w),
             Action::Inspect => {
                 self.inspect = !self.inspect;
                 self.action(Action::Fit, w);
@@ -259,9 +285,15 @@ impl Editor {
                 self.action(Action::Fit, w);
                 self.status = "Layout reset   ·   Undo to restore".into();
             }
-            Action::Undo => {
-                if let Some(l) = self.history.pop() {
-                    self.project.layout = l;
+            Action::Undo | Action::Redo => {
+                let (from, to) = if matches!(a, Action::Undo) {
+                    (&mut self.history, &mut self.redo)
+                } else {
+                    (&mut self.redo, &mut self.history)
+                };
+                if let Some(l) = from.pop() {
+                    to.push(std::mem::replace(&mut self.project.layout, l));
+                    self.project.refresh();
                     self.rebuild()
                 }
             }
@@ -271,9 +303,17 @@ impl Editor {
                     viewport(w) - pt(if self.inspect { inspector::WIDTH } else { 0. }, 0.),
                 )
             }
-            Action::Save => {
-                self.status = match self.project.save() {
-                    Ok(()) => "Saved locally".into(),
+            Action::Save | Action::SaveAll => {
+                let all = matches!(a, Action::SaveAll);
+                let result = if all {
+                    self.project.save_all()
+                } else {
+                    self.project.save()
+                };
+                self.dirty_instances = self.project.dirty_instances();
+                self.status = match result {
+                    Ok(()) if all => "Saved all documents".into(),
+                    Ok(()) => format!("Saved {}", self.project.name),
                     Err(e) => format!("Save failed · {e:#}"),
                 }
             }
@@ -301,6 +341,12 @@ impl Editor {
         self.status.clear();
         self.transition = None;
         let p = self.camera.world(at);
+        if e.modifiers.control
+            && let Some(name) = self.template_at(p)
+        {
+            self.open(&name, w);
+            return;
+        }
         if self.inspect && self.inspect_click(p, e.click_count == 2) {
             return;
         }
@@ -335,19 +381,17 @@ impl Editor {
                 if let Some(r) = base.boxes.get(parent(id)) {
                     target.x = target.x.max(r.pos.x + 12.);
                     target.y = target.y.max(r.pos.y + 48.);
+                } else if self.project.name.starts_with('@') {
+                    target.x = target.x.max(12.);
+                    target.y = target.y.max(48.);
                 }
-                self.scene.preview_drag(
-                    base,
-                    &self.project.model,
-                    &self.project.layout,
-                    id,
-                    target,
-                );
+                self.scene
+                    .preview_drag(base, &self.project.model, &self.resolved, id, target);
             }
             Some(Gesture::Anchor(port, at, start_y)) => {
                 let dy = self.camera.world(p).y - at.y;
                 if dy.abs() * self.camera.scale < 4. {
-                    self.scene.anchors.clone_from(&self.project.layout.anchors);
+                    self.scene.anchors.clone_from(&self.resolved.anchors);
                     return;
                 }
                 let r = self.scene.boxes[&port.node];
@@ -365,7 +409,7 @@ impl Editor {
                     nuanced_core::Side::Left => -delta.x,
                     nuanced_core::Side::Right => delta.x,
                 };
-                g.gap = self.project.layout.routes[name].gap;
+                g.gap = self.resolved.routes[name].gap;
                 if change.abs() * self.camera.scale >= 4. {
                     g.gap = (g.gap + change.round() as i32).max(4);
                 }
@@ -379,7 +423,7 @@ impl Editor {
         let before = self.before_drag.take();
         match self.gesture.take() {
             Some(Gesture::Anchor(port, ..)) => {
-                if self.scene.anchors.get(&port) != self.project.layout.anchors.get(&port) {
+                if self.scene.anchors.get(&port) != self.resolved.anchors.get(&port) {
                     let value = self.scene.anchors[&port];
                     self.edit(|l| {
                         l.anchors.insert(port, value);
@@ -388,7 +432,7 @@ impl Editor {
             }
             Some(Gesture::Guide(key, _)) => {
                 let value = self.scene.guides[&key].clone();
-                if value != self.project.layout.routes[&key] {
+                if value != self.resolved.routes[&key] {
                     self.edit(|l| {
                         l.routes.insert(key, value);
                     });
@@ -454,12 +498,25 @@ impl Render for Editor {
         div()
             .size_full()
             .track_focus(&self.focus)
+            .on_modifiers_changed(cx.listener(|this, e: &ModifiersChangedEvent, _, cx| {
+                this.ctrl = e.modifiers.control;
+                cx.notify();
+            }))
+            .when(
+                self.ctrl
+                    && self
+                        .template_at(self.camera.world(xy(w.mouse_position())))
+                        .is_some(),
+                |d| d.cursor_pointer(),
+            )
             .on_mouse_down(MouseButton::Left, cx.listener(Self::down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::up))
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
                 if this.gesture.is_some() {
                     this.motion(xy(e.position));
+                    cx.notify()
+                } else if this.ctrl || !this.dirty_instances.is_empty() {
                     cx.notify()
                 }
             }))
@@ -478,6 +535,7 @@ impl Render for Editor {
                 )
                 .size_full(),
             )
+            .child(self.tab_bar(w, cx))
             .when(self.inspect, |root| root.child(self.inspector(cx)))
             .when_some(self.palette.as_ref(), |root, p| root.child(p.render(cx)))
     }

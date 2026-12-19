@@ -6,9 +6,8 @@ layout review {
     place client 0 160
     place proxy-a 270 80
     place db 870 180
+    // Only shard B needs the wider gap.
+    override proxy-b outbound gap=64
     align-left column proxy-b proxy-a
     below stack proxy-b proxy-a gap=56
-}
-layout overview {
-    place db 680 100
 }

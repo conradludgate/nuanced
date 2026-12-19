@@ -262,7 +262,14 @@ fn place(
         let size = if !n.children.is_empty() && l.expanded.contains(id) {
             place(engine, m, l, id, s)
         } else {
-            pt(if scope.is_empty() { 164. } else { 120. }, 64.)
+            pt(
+                if scope.is_empty() && m.nodes[""].template.is_none() {
+                    164.
+                } else {
+                    120.
+                },
+                64.,
+            )
         };
         sizes.push(size);
     }
@@ -277,7 +284,7 @@ fn place(
         ids: children,
         sizes,
         edges,
-        root: scope.is_empty(),
+        root: scope.is_empty() && m.nodes[""].template.is_none(),
     };
     let positions = engine.seed(&level);
     let origin = if level.root {

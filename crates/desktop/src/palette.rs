@@ -52,13 +52,33 @@ impl Editor {
         ));
         for (i, name) in self.project.names().into_iter().enumerate() {
             if name != self.project.name {
-                commands.push((Action::Open(i), format!("Open layout {name}")))
+                commands.push((
+                    Action::Open(i),
+                    if let Some(t) = name.strip_prefix('@') {
+                        format!("Open template {t}")
+                    } else {
+                        format!("Open layout {name}")
+                    },
+                ))
             }
+        }
+        if !self.back.is_empty() {
+            commands.push((Action::Back, "Go back".into()));
+        }
+        if !self.forward.is_empty() {
+            commands.push((Action::Forward, "Go forward".into()));
+        }
+        if self.tabs.len() > 1 {
+            commands.push((Action::CloseTab, "Close current tab".into()));
         }
         if !self.history.is_empty() {
             commands.push((Action::Undo, "Undo last edit".into()))
         }
-        commands.push((Action::Save, "Save layout".into()));
+        if !self.redo.is_empty() {
+            commands.push((Action::Redo, "Redo last edit".into()));
+        }
+        commands.push((Action::Save, "Save current view".into()));
+        commands.push((Action::SaveAll, "Save all documents".into()));
         commands.push((Action::ResetLayout, "Reset layout".into()));
         Palette {
             query: String::new(),

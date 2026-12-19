@@ -27,13 +27,20 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 | Search for “engine” in the palette | Switch between the built-in layered layout and Graphlay for generated positions |
 | Commands → Reset layout | Clear manual positions and collapse all groups in memory. Save to write the reset to disk. |
 | Ctrl/Cmd+Z | Undo an edit, including Reset layout |
-| Ctrl/Cmd+S | Save pending edits across all layouts and their files |
+| Hold Ctrl and click a highlighted component | Open or focus its template layout |
+| Ctrl/Cmd+S | Save the active tab |
+| Commands → Save all documents | Save every edited layout and template |
+| Commands → Go back or Go forward | Return to a document with its previous camera and selection |
 
 **Save writes to the project you opened.** Use a copy of the example if you want to experiment without changing tracked files. Run `git diff -- example/neon/format` to inspect your edit. The editor reads the [draft-1 connection study](example/neon/format/), including definitions in subdirectories. Edit the model in text and reopen to reload. Flow and migration declarations are left untouched.
 
 ## Try reactive layout
 
-Run `cargo run --locked -p nuanced-desktop -- example/reactive` and search Commands for **Open constraint inspector**. Drag Proxy B, pin Proxy A, adjust an inherited gap or switch layouts. The [reactive layout walkthrough](docs/reactive-layout.md) covers authoring, experimental physics and multi-file saves.
+Run `cargo run --locked -p nuanced-desktop -- example/reactive`. Ctrl-click Proxy A, then Ctrl-click Authenticate. Move Token cache and switch back to **review**. Both proxies reflect the unsaved template change. Amber dots identify the edited tab and its dependent instances. You can still save the review independently.
+
+![Review with unsaved changes in the nested Authentication template](docs/workspace.png)
+
+The [reactive layout walkthrough](docs/reactive-layout.md) covers template overrides, the constraint inspector, experimental physics and saving.
 
 ## Project documents
 

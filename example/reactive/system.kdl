@@ -1,15 +1,17 @@
 nuanced "draft-1"
 
+template authentication {
+    in request
+    out allowed
+    component cache "Token cache" { in lookup; out result }
+    wire self.request cache.lookup
+    wire cache.result self.allowed
+}
+
 template gateway {
     in request
     out session
-    component auth "Authenticate" {
-        in request
-        out allowed
-        component cache "Token cache" { in lookup; out result }
-        wire self.request cache.lookup
-        wire cache.result self.allowed
-    }
+    component auth "Authenticate" template=authentication
     component pool "Pool" { in open; out session }
     wire self.request auth.request
     edge open auth.allowed pool.open

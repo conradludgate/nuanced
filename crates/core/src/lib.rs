@@ -67,7 +67,7 @@ impl Model {
             .split_once('.')
             .ok_or_else(|| format!("expected component.port, got {reference}"))?;
         let boundary = key == "self";
-        if boundary && (!wire || scope.is_empty()) {
+        if boundary && (!wire || (scope.is_empty() && self.nodes[""].template.is_none())) {
             return Err(format!("invalid boundary {reference}"));
         }
         let id = if boundary {

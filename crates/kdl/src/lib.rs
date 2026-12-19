@@ -7,15 +7,19 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 mod layouts;
 mod save;
+mod workspace;
 
 #[derive(Debug)]
 pub struct Project {
-    pub model: Model,
+    pub model: Arc<Model>,
     pub layout: Layout,
     pub name: String,
+    models: BTreeMap<String, Arc<Model>>,
+    inherited: Layout,
     originals: BTreeMap<String, Layout>,
     others: BTreeMap<String, Layout>,
     files: BTreeMap<PathBuf, String>,
@@ -106,18 +110,46 @@ impl Project {
         model.nodes.insert(String::new(), Node::default());
         resolve(&mut model, "", top, &templates, &mut vec![])?;
         ensure!(model.nodes.len() > 1, "no components in {}", root.display());
-        let (mut others, name) = layouts::read(&documents, &model)?;
+        let model = Arc::new(model);
+        let mut models = BTreeMap::from([(String::new(), model.clone())]);
+        for (t, (path, n)) in &templates {
+            let mut local = Model::default();
+            local.nodes.insert(
+                String::new(),
+                Node {
+                    template: Some(t.to_string()),
+                    ..Node::default()
+                },
+            );
+            resolve(
+                &mut local,
+                "",
+                body(n).iter().map(|c| (*path, c)).collect(),
+                &templates,
+                &mut vec![t.to_string()],
+            )?;
+            // An isolated template has no external connections to draw.
+            local
+                .links
+                .retain(|e| !e.from.node.is_empty() && !e.to.node.is_empty());
+            models.insert(format!("@{t}"), Arc::new(local));
+        }
+        let (mut others, name) = layouts::read(&documents, &models)?;
         let originals = others.clone();
         let layout = others.remove(&name).unwrap();
-        Ok(Self {
+        let mut project = Self {
             model,
+            models,
+            inherited: Layout::default(),
             layout,
             name,
             originals,
             others,
             files: documents,
             root: root.to_owned(),
-        })
+        };
+        project.refresh();
+        Ok(project)
     }
     pub fn names(&self) -> Vec<String> {
         self.originals.keys().cloned().collect()
@@ -131,14 +163,12 @@ impl Project {
         let old = std::mem::replace(&mut self.name, name.into());
         self.others
             .insert(old, std::mem::replace(&mut self.layout, next));
+        self.model = self.models.get(name).unwrap_or(&self.models[""]).clone();
+        self.refresh();
         Ok(())
     }
     pub fn dirty(&self) -> bool {
-        self.layout != self.originals[&self.name]
-            || self
-                .others
-                .iter()
-                .any(|(name, l)| &self.originals[name] != l)
+        self.originals.keys().any(|name| self.is_dirty(name))
     }
 }
 

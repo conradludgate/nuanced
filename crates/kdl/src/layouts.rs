@@ -111,10 +111,6 @@ fn entry(l: &mut Layout, n: &KdlNode, m: &Model) -> Result<()> {
             node()?;
             let k = child(id, arg(n, 1)?);
             ensure!(
-                l.defaults.contains_key(&k),
-                "unknown inherited constraint {k}"
-            );
-            ensure!(
                 l.overrides.insert(k, patch(n)?).is_none(),
                 "duplicate override {id}"
             );
@@ -194,58 +190,37 @@ fn entry(l: &mut Layout, n: &KdlNode, m: &Model) -> Result<()> {
 // r[impl layout.composition]
 pub fn read(
     files: &BTreeMap<PathBuf, String>,
-    m: &Model,
+    models: &BTreeMap<String, Arc<Model>>,
 ) -> Result<(BTreeMap<String, Layout>, String)> {
-    let mut docs = vec![];
-    let mut templates = BTreeSet::new();
+    let mut layouts: BTreeMap<String, Layout> = models
+        .keys()
+        .filter(|k| !k.is_empty())
+        .map(|k| (k.clone(), Layout::default()))
+        .collect();
+    let mut first = None;
     for (file, text) in files {
         let doc = parse(text).with_context(|| file.display().to_string())?;
-        for n in doc
-            .nodes()
-            .iter()
-            .filter(|n| n.name().value() == "template")
-        {
-            templates.insert(key(n)?.to_string());
-        }
-        docs.push((file, doc));
-    }
-    let mut base = Layout::default();
-    for (file, doc) in &docs {
-        for n in doc
-            .nodes()
-            .iter()
-            .filter(|n| n.name().value() == "template-layout")
-        {
-            let t = key(n)?;
-            ensure!(
-                templates.contains(t),
-                "{}: unknown template {t}",
-                file.display()
-            );
-            for (scope, _) in m
-                .nodes
-                .iter()
-                .filter(|(_, c)| c.template.as_deref() == Some(t))
-            {
-                for line in body(n) {
-                    let (id, r) = rule(line, scope, m)
-                        .with_context(|| format!("{}: {scope}", file.display()))?;
-                    ensure!(
-                        base.defaults.insert(id.clone(), r).is_none(),
-                        "{}: duplicate default {id}",
-                        file.display()
-                    );
+        for n in doc.nodes() {
+            let (name, m) = match n.name().value() {
+                "template-layout" => {
+                    let name = format!("@{}", key(n)?);
+                    let m = models
+                        .get(&name)
+                        .with_context(|| format!("{}: unknown template {name}", file.display()))?;
+                    (name, m)
                 }
-            }
-        }
-    }
-    let mut layouts = BTreeMap::new();
-    let mut first = None;
-    for (file, doc) in &docs {
-        for n in doc.nodes().iter().filter(|n| n.name().value() == "layout") {
-            let name = key(n)?.to_string();
-            first.get_or_insert(name.clone());
-            let l = layouts.entry(name.clone()).or_insert_with(|| base.clone());
+                "layout" => {
+                    let name = key(n)?.to_string();
+                    ensure!(
+                        !name.starts_with('@'),
+                        "layout names starting with @ are reserved"
+                    );
+                    first.get_or_insert(name.clone());
+                    (name, &models[""])
+                }
+                _ => continue,
+            };
+            let l = layouts.entry(name.clone()).or_default();
             for line in body(n) {
                 entry(l, line, m).with_context(|| {
                     format!(
@@ -258,6 +233,21 @@ pub fn read(
         }
     }
     let name = first.unwrap_or_else(|| "connections".into());
-    layouts.entry(name.clone()).or_insert(base);
+    layouts.entry(name.clone()).or_default();
+    for (key, layout) in &layouts {
+        let m = models.get(key).unwrap_or(&models[""]);
+        for id in layout.overrides.keys() {
+            let (scope, rule) = id.rsplit_once('.').context("invalid override")?;
+            let template = m
+                .nodes
+                .get(scope)
+                .and_then(|node| node.template.as_ref())
+                .context("expected template instance")?;
+            ensure!(
+                layouts[&format!("@{template}")].rules.contains_key(rule),
+                "unknown inherited constraint {id}"
+            );
+        }
+    }
     Ok((layouts, name))
 }

@@ -97,7 +97,9 @@ Keep the last saved layout alongside the editable one. Derive the net change on 
 2. Reparse the candidate text and verify the intended layout change. Check the loaded file against disk before replacement. On a detected conflict, retain the pending edit and offer reload or retry. Never silently overwrite a known external change.
 3. Write via a temporary sibling file and replace the target on success. Refresh source spans and the saved baseline only after the write succeeds. If edits arrived during save, keep those later changes pending.
 
-The [reactive layout milestone](reactive-layout.md) extends this path to all dirty named layouts and fragments.
+The [workspace](reactive-layout.md#try-the-workspace) keeps one editable document and one saved baseline per layout or template. Template tabs address internal components relative to the template root. Boundary wires remain visible in the enclosing diagram. The editor resolves the active view on tab activation against the current in-memory documents. A hidden tab needs no background rendering. On activation it gets fresh inherited defaults, including after undo or redo. Instance overrides apply last. The dependency indicators follow the model hierarchy even through collapsed groups.
+
+Save validates a candidate built from the active document and every other document’s saved baseline. Save all uses all current documents. The writer excludes cached template defaults and generated positions from both. A view that overrides a brand-new unsaved template constraint needs that constraint saved first or a Save all, so the files on disk remain loadable.
 
 ## Implementation order
 

@@ -9,10 +9,21 @@ Use the same architecture for several diagrams and keep the author's instruction
 | Reactive expansion | Expand and collapse in different orders. Interrupt the transition and check final positions. | `layout.motion`, `layout.collapse.reflow` |
 | Routing | Move an obstacle and check that a link follows its requested side and port. | `layout.routing` |
 | Visual editing and saving | Inspect tethers, adjust a constraint, undo and save. Check the diff and repeat after an external edit. | `layout.inspector`, `layout.multifile` |
+| Workspace | Follow a nested template, edit it and save a consuming view independently. | `workspace.documents`, `workspace.navigation`, `workspace.inheritance`, `workspace.dirty`, `workspace.save` |
 
-## Try the inspector
+## Try the workspace
 
 Run `cargo run --locked -p nuanced-desktop -- example/reactive` from the workspace root. On NixOS enter `nix-shell` first. Use a disposable checkout for save experiments.
+
+![Holding Ctrl with unsaved changes in Authentication](workspace.png)
+
+1. Hold **Ctrl** to highlight instances with a template. Click the header of Proxy A while holding Ctrl to open **gateway**. Ctrl-click Authenticate to open **authentication**. A diamond identifies a template tab. Opening another instance of the same template returns to that tab.
+2. Drag Token cache down and leave the tab unsaved. Return to **review**. The amber dot on the authentication tab marks an edit. Dots on both proxies mark a dependency, even when collapsed. Release Ctrl and hover a marked component to see the affected template names in the status bar.
+3. Drag Client. **Save** writes the review alone. Its tab becomes clean while the template and instance dots remain. Undo the move in authentication to clear them or choose **Save all documents** in Commands to persist both documents.
+4. Drag a child inside Proxy A in review. Its position is local to this view. In the constraint inspector select the child and choose **Restore default position** to resume inheriting its placement. Expansion stays local in each view.
+5. Use **Go back**, **Go forward**, **Redo last edit** or **Close current tab** in Commands. A tab retains its camera, selection and edit history. Save or undo pending changes before closing a tab.
+
+## Try the inspector
 
 ![Proxy A and Proxy B aligned in the constraint inspector](constraints.png)
 
@@ -21,7 +32,7 @@ Run `cargo run --locked -p nuanced-desktop -- example/reactive` from the workspa
 3. Select Proxy A and choose **Pin**. Try the same drag. Required alignment and the pin now restrict B's horizontal movement. Undo the pin. Collapse A and watch B maintain the specified gap below it.
 4. Select a child and choose **Align left**, **Align top**, **Right of** or **Below**, then click a sibling. The first selection is positioned relative to the second. Escape cancels picking. Change a gap in increments of eight units. Click the strength to cycle it. Amber marks unmet soft relationships and red marks conflicting required ones. Disable a rule to suspend it, remove a local rule or restore an inherited default.
 5. Drag a port vertically to set its anchor. Double-click the port to restore automatic alignment. Choose **Route … past** on a source, click another sibling as the obstacle, choose a side in the inspector and drag the square to adjust clearance. Double-click the square to remove the guide. Both resets support undo. Moving less than four screen pixels along the relevant axis leaves the setting unchanged.
-6. Search for **Open layout overview**, then return to **review**. Each layout retains its own pending edits and undo history. **Save writes all edited views**. Check `git diff -- example/reactive` and reopen. The command palette also switches seed engines and toggles experimental physics. Those two preferences are local to the session.
+6. Search for **Open layout overview**, then return to **review**. Each layout retains its own pending edits and undo history. **Save** writes the active view. Check `git diff -- example/reactive` and reopen. The command palette also switches seed engines and toggles experimental physics. Those two preferences are local to the session.
 
 ### Dragging inside a container
 
@@ -33,7 +44,7 @@ Each pointer move starts from the geometry at mouse down. The editor resolves si
 
 ## Layout files
 
-The [example](../example/reactive/) has a model, one template layout and two files contributing to `review`. The first named layout in sorted file order opens by default. Blocks with the same name contribute to that layout. A duplicate placement, expansion, rule key, override, anchor or route produces a diagnostic. Each file begins with `nuanced "draft-1"`.
+The [example](../example/reactive/) keeps `review`, `overview` and the gateway template layout in separate files. The architecture model can span multiple files. The first named layout in sorted file order opens by default. Names beginning with `@` are reserved for template tabs. A template without a layout starts with generated positions. Its first save creates a separate file such as `authentication.layout.kdl`. Existing projects may still use several blocks with the same layout name across files. A duplicate placement, expansion, rule key, override, anchor or route produces a diagnostic. Each file begins with `nuanced "draft-1"`.
 
 ```kdl
 template-layout gateway {
@@ -65,7 +76,7 @@ layout review {
 | `route edge below=component gap=24` | One guide per named edge. Choose above, below, left or right and a gap of at least 4. Use fully qualified references inside nested groups. |
 | `place proxy-b 310 464 priority-x=1` | The editor marks which placement most recently drove a constrained axis. Higher priorities win over earlier stays. An x-only edit lets the y relationship react to height changes. |
 
-The KDL snippets illustrate the vocabulary. Avoid copying the same declaration into both fragments of a layout.
+The KDL snippets illustrate optional settings. Each declaration should occur once in its layout.
 
 ## What the experiment showed
 

@@ -1,5 +1,0 @@
-nuanced "draft-1"
-layout review {
-    // Only shard B needs the wider gap.
-    override proxy-b outbound gap=64
-}

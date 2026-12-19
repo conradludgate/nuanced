@@ -118,12 +118,14 @@ fn snapshots() -> anyhow::Result<()> {
         "palette",
         "constraints",
         "reflow",
+        "workspace",
     ] {
-        let mut project = Project::open(if matches!(name, "constraints" | "reflow") {
-            "../../example/reactive"
-        } else {
-            STUDY
-        })?;
+        let mut project =
+            Project::open(if matches!(name, "constraints" | "reflow" | "workspace") {
+                "../../example/reactive"
+            } else {
+                STUDY
+            })?;
         match name {
             "collapsed" => project.layout = Layout::default(),
             "moved" => project.layout.places.get_mut(ID).unwrap().x = 410.,
@@ -150,6 +152,16 @@ fn snapshots() -> anyhow::Result<()> {
                         cx,
                     );
                     editor.motion(start + pt(0., 60.) * editor.camera.scale);
+                }
+                if name == "workspace" {
+                    editor.open("@gateway", w);
+                    editor.open("@authentication", w);
+                    editor.edit(|l| {
+                        l.places.insert("cache".into(), pt(24., 140.));
+                    });
+                    editor.open("review", w);
+                    editor.action(Action::Fit, w);
+                    editor.ctrl = true;
                 }
                 if name == "palette" {
                     editor.action(Action::Commands, w);
@@ -455,4 +467,97 @@ fn drag_auth_resizes_and_moves_the_stack_before_release(cx: &mut TestAppContext)
     });
     keys(cx, "ctrl-z");
     view.read_with(cx, |v, _| assert_eq!(v.scene, base));
+}
+
+// r[verify workspace.documents]
+// r[verify workspace.navigation]
+// r[verify workspace.dirty]
+// r[verify workspace.inheritance]
+// r[verify workspace.save]
+#[gpui::test]
+fn navigate_and_edit_nested_templates(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    for file in fs::read_dir("../../example/reactive").unwrap() {
+        let file = file.unwrap();
+        fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
+    }
+    let project = Project::open(dir.path()).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(cx, "ctrl-shift-p f i t enter");
+    let ctrl = Modifiers {
+        control: true,
+        ..Default::default()
+    };
+    let click_template = |cx: &mut VisualTestContext, id: &str| {
+        let pos = view.read_with(cx, |v, _| {
+            v.camera.screen(v.scene.boxes[id].pos + pt(44., 24.))
+        });
+        cx.simulate_modifiers_change(ctrl);
+        view.read_with(cx, |v, _| assert!(v.ctrl));
+        cx.simulate_click(pixel(pos), ctrl);
+        cx.simulate_modifiers_change(Modifiers::default());
+        cx.run_until_parked();
+    };
+    let click_tab = |cx: &mut VisualTestContext, name: &'static str| {
+        cx.run_until_parked();
+        let at = cx.debug_bounds(name).unwrap().center();
+        cx.simulate_click(at, Modifiers::default());
+        cx.run_until_parked();
+        view.read_with(cx, |v, _| assert_eq!(v.project.name, name));
+    };
+    let camera = view.read_with(cx, |v, _| v.camera);
+    click_template(cx, "proxy-a");
+    view.read_with(cx, |v, _| assert_eq!(v.project.name, "@gateway"));
+    click_template(cx, "auth");
+    let (start, end) = view.read_with(cx, |v, _| {
+        assert_eq!(v.project.name, "@authentication");
+        let start = v.camera.screen(v.scene.boxes["cache"].pos + pt(30., 20.));
+        (start, start + pt(0., 40.) * v.camera.scale)
+    });
+    drag(cx, start, end);
+    click_tab(cx, "review");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.camera.origin, camera.origin);
+        assert_eq!(v.scene.local("proxy-a.auth.cache"), pt(24., 140.));
+        assert!(v.dirty_instances["proxy-b"].contains("authentication"));
+        assert!(v.history.is_empty());
+        assert!(!v.project.is_dirty("review"));
+    });
+    let start = view.read_with(cx, |v, _| {
+        v.camera.screen(v.scene.boxes["client"].pos + pt(40., 25.))
+    });
+    drag(cx, start, start + pt(10., 0.));
+    keys(cx, "ctrl-s");
+    view.read_with(cx, |v, _| {
+        assert!(v.project.is_dirty("@authentication"));
+        assert!(!v.project.is_dirty("review"));
+        assert_eq!(v.history.len(), 1);
+    });
+    click_template(cx, "proxy-b");
+    click_tab(cx, "@authentication");
+    keys(cx, "ctrl-z");
+    click_tab(cx, "review");
+    view.read_with(cx, |v, _| {
+        assert!(v.dirty_instances.is_empty());
+        assert_eq!(v.tabs.len(), 3);
+        assert_eq!(v.scene.local("proxy-a.auth.cache"), pt(24., 100.));
+        assert_eq!(v.history.len(), 1);
+    });
+    click_tab(cx, "@authentication");
+    keys(cx, "ctrl-shift-p r e d o enter");
+    click_tab(cx, "review");
+    keys(cx, "ctrl-shift-p s a v e space a l l enter");
+    view.read_with(cx, |v, _| {
+        assert!(v.dirty_instances.is_empty());
+        assert!(!v.project.dirty(), "{}", v.status);
+        assert_eq!(v.scene.local("proxy-a.auth.cache"), pt(24., 140.));
+    });
+    assert!(dir.path().join("authentication.layout.kdl").exists());
+    keys(cx, "ctrl-shift-p b a c k enter");
+    view.read_with(cx, |v, _| assert_eq!(v.project.name, "@authentication"));
+    keys(cx, "ctrl-shift-p f o r w enter");
+    view.read_with(cx, |v, _| assert_eq!(v.project.name, "review"));
+    keys(cx, "ctrl-shift-p c l o s e space c u r enter");
+    view.read_with(cx, |v, _| assert_eq!(v.tabs.len(), 2));
 }

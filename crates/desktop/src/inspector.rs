@@ -209,6 +209,15 @@ impl Editor {
             content = content
                 .child(actions)
                 .child(note("Drag a port to set its anchor."));
+            if self.project.layout.places.contains_key(&id) && !parent(&id).is_empty() {
+                let key = id.clone();
+                content = content.child(button("Restore default position", cx, move |v, _| {
+                    v.edit(|l| {
+                        l.places.remove(&key);
+                        l.priority.remove(&key);
+                    })
+                }));
+            }
             for port in self.project.layout.anchors.keys().filter(|p| p.node == id) {
                 let port = port.clone();
                 content = content.child(button(
@@ -358,8 +367,9 @@ impl Editor {
             let mut controls = row();
             for side in [Side::Above, Side::Below, Side::Left, Side::Right] {
                 let k = key.clone();
+                let original = g.clone();
                 controls = controls.child(button(side.name(), cx, move |v, _| {
-                    v.edit(|l| l.routes.get_mut(&k).unwrap().side = side)
+                    v.edit(|l| l.routes.entry(k.clone()).or_insert(original.clone()).side = side)
                 }));
             }
             let k = key.clone();
@@ -370,11 +380,15 @@ impl Editor {
                     g.obstacle,
                     g.gap
                 )))
-                .child(controls.child(button("Remove", cx, move |v, _| {
-                    v.edit(|l| {
-                        l.routes.remove(&k);
-                    })
-                })));
+                .child(
+                    controls.when(self.project.layout.routes.contains_key(key), |d| {
+                        d.child(button("Remove", cx, move |v, _| {
+                            v.edit(|l| {
+                                l.routes.remove(&k);
+                            })
+                        }))
+                    }),
+                );
         }
         panel = panel.child(content);
         panel

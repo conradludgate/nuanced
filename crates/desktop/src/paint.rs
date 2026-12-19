@@ -155,6 +155,16 @@ impl Editor {
         let frame = self.transition.as_ref().map(|_| self.frame());
         let s = frame.as_ref().unwrap_or(&self.scene);
         b.rect(pt(0., 0.), size, 0., PAPER, PAPER);
+        if s.order.is_empty() {
+            b.text(
+                pt(40., 105.),
+                "This template has no internal components.",
+                15.,
+                SUB,
+                size.x - 80.,
+                true,
+            );
+        }
         let mut grid = z * 24.;
         while grid < 17. {
             grid *= 2.;
@@ -174,7 +184,9 @@ impl Editor {
             let extent = r.size * z;
             let expanded = self.project.layout.expanded.contains(id);
             let selected = self.selected.as_ref() == Some(id);
-            let stroke = if self
+            let stroke = if self.ctrl && m.nodes[id].template.is_some() {
+                0x087eaf
+            } else if self
                 .before_drag
                 .as_ref()
                 .is_some_and(|old| old.boxes[id] != r)
@@ -298,10 +310,31 @@ impl Editor {
             let pos = cam.screen(r.pos);
             let open = self.project.layout.expanded.contains(id);
             let expandable = !n.children.is_empty();
+            let navigable = self.ctrl && n.template.is_some();
+            let dirty = self.dirty_instances.contains_key(id);
+            let badge = pos + pt(r.size.x - if expandable { 42. } else { 14. }, 20.) * z;
+            if dirty {
+                b.rect(badge - pt(5., 5.), pt(10., 10.), 5., 0xed9416, WHITE);
+            }
+            if navigable {
+                let p = badge - pt(if dirty { 17. } else { 0. }, 0.);
+                let mut arrow = PathBuilder::stroke(px(1.8));
+                arrow.move_to(pixel(p + pt(-5., 5.)));
+                arrow.line_to(pixel(p + pt(5., -5.)));
+                arrow.move_to(pixel(p + pt(-3., -5.)));
+                arrow.line_to(pixel(p + pt(5., -5.)));
+                arrow.line_to(pixel(p + pt(5., 3.)));
+                if let Ok(path) = arrow.build() {
+                    b.w.paint_path(path, rgb(0x087eaf));
+                }
+            }
             let width = (r.size.x - if expandable { 48. } else { 22. }) * z;
             let key = id.rsplit('.').next().unwrap();
             if z >= 0.55 {
-                b.text(pos + pt(12., 8.) * z, key, 11. * z, SUB, width, false);
+                let key_width = width - 17. * (u8::from(dirty) + u8::from(navigable)) as f32;
+                if key_width > 10. {
+                    b.text(pos + pt(12., 8.) * z, key, 11. * z, SUB, key_width, false);
+                }
             }
             b.text(
                 pos + pt(12., if z < 0.55 { 12. } else { 26. }) * z,
@@ -345,23 +378,12 @@ impl Editor {
             );
         }
         b.text(pt(58., 18.), "Nuanced", 20., WHITE, 102., true);
-        let name_width = button_x(size.x, 0) - 200.;
-        if name_width > 93. {
-            b.text(
-                pt(180., 22.),
-                &self.project.name,
-                14.,
-                0xb6c8da,
-                name_width,
-                false,
-            );
-        }
         for (i, (action, name)) in BUTTONS.iter().enumerate() {
             let pos = pt(button_x(size.x, i), 14.);
             let save = matches!(action, Action::Save);
             let bg = if save { 0x65e2c6 } else { 0x2b4056 };
             b.rect(pos, pt(78., 36.), 7., bg, bg);
-            let label = if save && self.project.dirty() {
+            let label = if save && self.project.is_dirty(&self.project.name) {
                 "Save *"
             } else {
                 name
@@ -385,7 +407,20 @@ impl Editor {
             .iter()
             .find(|(_, weight)| **weight == nuanced_core::Weight::Required)
             .map(|(id, _)| format!("Conflicting constraint   ·   {id}"));
-        let status = if !self.status.is_empty() {
+        let hovered = s.hit(cam.world(xy(b.w.mouse_position())));
+        let dependency = hovered
+            .and_then(|id| self.dirty_instances.get(id))
+            .map(|names| {
+                format!(
+                    "Unsaved templates   ·   {}",
+                    names.iter().cloned().collect::<Vec<_>>().join(", ")
+                )
+            });
+        let status = if self.ctrl {
+            "Ctrl-click a highlighted component to open its template"
+        } else if let Some(message) = &dependency {
+            message
+        } else if !self.status.is_empty() {
             self.status.as_str()
         } else if let Some(message) = &warning {
             message

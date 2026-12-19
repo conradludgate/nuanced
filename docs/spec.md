@@ -169,6 +169,21 @@ Nuanced MUST prepare context from the visible diagram and selection before a req
 r[layout.persistence]
 The layout model MUST store authored placements and the expansion state of individual component instances independently of the architecture model.
 
+r[workspace.documents]
+New views MUST have their own files. The editor MUST keep separate tabs, selections, camera positions and undo and redo histories for views and template layouts. Opening an existing tab MUST focus it.
+
+r[workspace.navigation]
+Holding Ctrl MUST highlight visible template instances. Ctrl-click MUST open the instance's template layout without editing or expanding the instance.
+
+r[workspace.inheritance]
+A view MUST resolve placements, constraints, anchors and routes from the current in-memory template layouts through all levels of nesting. Local edits MUST take precedence and restoring a default MUST resume inheritance. Expansion belongs to each view.
+
+r[workspace.dirty]
+Tabs MUST indicate their own unsaved edits. Visible instances MUST indicate unsaved template dependencies through collapsed or expanded ancestors. Changes to a dependency alone MUST leave the consuming document clean.
+
+r[workspace.save]
+Save MUST write only the active document's authored edits. Save all MUST write every dirty document. Saving or undoing a dependency MUST refresh indicators without losing unrelated pending edits.
+
 r[layout.template]
 An author MUST be able to define a template's default internal layout separately from its architecture definition. Each instance MUST inherit those constraints with references resolved relative to that instance.
 

@@ -181,15 +181,18 @@ impl Project {
         views
     }
     // r[impl repository.ownership]
-    fn edited(&self) -> Result<BTreeMap<PathBuf, String>> {
+    fn edited(&self, views: &BTreeMap<String, Layout>) -> Result<BTreeMap<PathBuf, String>> {
         let mut files = self.files.clone();
         let mut changes: BTreeMap<PathBuf, Edits> = BTreeMap::new();
-        for (name, l) in self.views() {
-            if l == self.originals[&name] {
+        for (name, l) in views {
+            let (kind, id) = name
+                .strip_prefix('@')
+                .map_or(("layout", name.as_str()), |t| ("template-layout", t));
+            if l == &self.originals[name] {
                 continue;
             }
-            let old = records(&self.originals[&name]);
-            let new = records(&l);
+            let old = records(&self.originals[name]);
+            let new = records(l);
             let mut added: Vec<_> = new
                 .iter()
                 .filter(|(k, _)| !old.contains_key(*k))
@@ -198,9 +201,11 @@ impl Project {
             let mut found = false;
             for (path, text) in &self.files {
                 let doc = parse(text)?;
-                for block in doc.nodes().iter().filter(|n| {
-                    n.name().value() == "layout" && arg(n, 0).ok() == Some(name.as_str())
-                }) {
+                for block in doc
+                    .nodes()
+                    .iter()
+                    .filter(|n| n.name().value() == kind && arg(n, 0).ok() == Some(id))
+                {
                     let edits = changes.entry(path.clone()).or_default();
                     if !found {
                         append(text, block, std::mem::take(&mut added), edits)?;
@@ -223,16 +228,25 @@ impl Project {
                 }
             }
             if !found {
-                let mut file = self.root.join("layouts.kdl");
+                let mut file = if kind == "template-layout" {
+                    ensure!(
+                        id.chars()
+                            .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_')),
+                        "unsafe template filename"
+                    );
+                    self.root.join(format!("{id}.layout.kdl"))
+                } else {
+                    self.root.join("layouts.kdl")
+                };
                 if files.contains_key(&file) {
-                    file = self.root.join("connections.layout.kdl")
+                    file = self.root.join(format!("{id}.view.kdl"))
                 }
                 ensure!(!files.contains_key(&file), "no free layout filename");
                 files.insert(
                     file,
                     format!(
-                        "nuanced \"draft-1\"\nlayout {} {{\n    {}\n}}\n",
-                        token(&name),
+                        "nuanced \"draft-1\"\n{kind} {} {{\n    {}\n}}\n",
+                        token(id),
                         added.join("\n    ")
                     ),
                 );
@@ -249,13 +263,37 @@ impl Project {
     }
     // r[impl authoring.roundtrip]
     // r[impl layout.multifile]
+    // r[impl workspace.save]
     pub fn save(&mut self) -> Result<()> {
-        if !self.dirty() {
+        self.persist(false)
+    }
+    pub fn save_all(&mut self) -> Result<()> {
+        self.persist(true)
+    }
+    fn persist(&mut self, all: bool) -> Result<()> {
+        let mut views = if all {
+            self.views()
+        } else {
+            self.originals.clone()
+        };
+        views.insert(self.name.clone(), self.layout.clone());
+        for layout in views.values_mut() {
+            layout.defaults.clear();
+        }
+        if views == self.originals {
             return Ok(());
         }
-        let files = self.edited()?;
-        let (verified, _) = layouts::read(&files, &self.model)?;
-        ensure!(verified == self.views(), "layout did not round trip");
+        let files = self.edited(&views)?;
+        let (verified, _) = layouts::read(&files, &self.models).map_err(|error| {
+            if !all && self.others.keys().any(|name| self.is_dirty(name)) {
+                error.context(
+                    "Cannot load this document independently. Check dependencies or use Save all",
+                )
+            } else {
+                error
+            }
+        })?;
+        ensure!(verified == views, "layout did not round trip");
         let mut pending = vec![];
         for (path, text) in &files {
             if self.files.get(path) == Some(text) {
