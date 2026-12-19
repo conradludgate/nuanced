@@ -14,6 +14,24 @@ People and agents can edit the same text files directly. In an open diagram, an 
 
 For example, a reader selects Proxy and asks the agent to bring its connection pool closer to PgBouncer. The agent inspects the current layout, including unsaved changes, and requests a PNG of the relevant area to check for overlapping labels. It can also request an SVG for a design review.
 
+### Ask inline or continue in chat
+
+Select the connection pool and PgBouncer together and ask inline, “Align these two without moving the control plane.” For a longer discussion, open the conversation in the integrated chat and ask why the agent chose that arrangement. Starting in chat should work just as well. Both entry points keep the conversation history and let the reader inspect the diff for each change.
+
+Each agent has its own identity, even when two agents use the same model. If one agent moves the pool while another edits a flow, each conversation should show only the changes it produced. A manual adjustment by the reader belongs to the reader.
+
+### Proposal — link conversations to edits
+
+[DeltaDB](https://delta.dev/deltadb) links fine-grained edits to their authors, prior versions and conversations. Nuanced could apply that idea to diagram objects. A reader could select the pool, find the last change to its position and open the request that motivated it. In the other direction, selecting a message could highlight the affected objects and show their before and after values.
+
+This history could stay local alongside the checkout. Whether to share any of it with collaborators is a separate decision from committing the model and layout to Git.
+
+### Prepare context before a prompt
+
+As the viewport settles, Nuanced can prepare a local summary of the visible instances, connections, active flow and current selection. Selecting the pool could prioritise its connections to PgBouncer. Preparing context in the background should leave panning and editing responsive.
+
+If the reader changes the selection or edits the diagram before sending the prompt, refresh the affected parts first. Local preparation need not transmit anything to an agent while the reader is browsing.
+
 ### Proposal — connect an agent to the editor
 
 Nuanced could act as an [Agent Client Protocol (ACP) client](https://agentclientprotocol.com/protocol/v1/prompt-turn) for the conversation. The reader starts a task from the selection, sees progress and can interrupt it. [ACP session setup](https://agentclientprotocol.com/protocol/v1/session-setup) lets the client supply a list of Model Context Protocol (MCP) servers to the agent.

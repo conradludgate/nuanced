@@ -131,6 +131,18 @@ A user MUST be able to initiate a task from the diagram and continue navigating 
 r[agent.render]
 An agent MUST be able to request both SVG and raster renderings of the current diagram, including unsaved changes.
 
+r[agent.identity]
+Each agent MUST have a distinct identity that links its on-canvas activity, messages and edits, including when multiple agents use the same model.
+
+r[agent.prompt]
+A user MUST be able to prompt an agent inline on a selection of one or more components and hold a longer conversation in an integrated chat.
+
+r[agent.history]
+Both inline prompts and integrated chat MUST let a user revisit conversation history and inspect the diff attributable to each request, excluding unrelated concurrent edits.
+
+r[agent.context]
+Nuanced MUST prepare context from the visible diagram and selection before a request without blocking interaction, and refresh stale context to reflect the view when the user submits the prompt.
+
 ## Controlling layout
 
 r[layout.persistence]
