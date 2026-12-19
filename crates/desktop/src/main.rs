@@ -260,6 +260,7 @@ impl Editor {
         let from = match self.project.edit_layout(f) {
             Ok(expanded) => expanded.then(|| self.frame()),
             Err(e) => {
+                self.rebuild();
                 self.status = format!("{e:#}");
                 return;
             }

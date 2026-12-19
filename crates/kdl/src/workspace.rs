@@ -128,6 +128,7 @@ impl Project {
     // Removing a template constraint can strand an override in another
     // document, including a view that has never been opened in this session.
     pub(crate) fn check_layout(&self, next: &Layout) -> Result<()> {
+        layouts::validate_values(next)?;
         let has_rule = |t: &str, id: &str| {
             let name = format!("@{t}");
             let layout = if name == self.name {

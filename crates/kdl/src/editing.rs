@@ -368,9 +368,15 @@ impl Project {
             })
     }
 
+    /// Apply one undoable transaction. A successful return value indicates
+    /// whether the expanded set changed and the renderer should animate.
     pub fn edit_layout(&mut self, f: impl FnOnce(&mut Layout)) -> Result<bool> {
         let mut next = self.layout.clone();
         f(&mut next);
+        ensure!(
+            next.defaults == self.layout.defaults,
+            "edit inherited rules in their template or use an override"
+        );
         let Some(change) = LayoutChange::between(&self.layout, &next) else {
             return Ok(false);
         };
@@ -379,6 +385,36 @@ impl Project {
         self.history.layout(&self.name, change);
         self.layout = next;
         Ok(expanded)
+    }
+
+    /// Move visible components in parent-local diagram units as one action.
+    /// The batch uses the same priority rules as pointer drags. Coordinates
+    /// are preferences. Inspect the new scene for constraint corrections.
+    // r[impl layout.agent]
+    pub fn place_components(
+        &mut self,
+        engine: &dyn LayoutEngine,
+        moves: &[(String, Point)],
+    ) -> Result<Scene> {
+        let base = engine.arrange(&self.model, &self.resolved());
+        let mut seen = BTreeSet::new();
+        for (id, target) in moves {
+            ensure!(
+                layouts::valid_point(*target),
+                "Invalid coordinates for {id}. Use integer coordinates within ±16000000"
+            );
+            ensure!(base.boxes.contains_key(id), "No visible component {id}");
+            ensure!(seen.insert(id), "Duplicate move for {id}");
+        }
+        self.edit_layout(|layout| {
+            for (id, target) in moves {
+                let start = base.local(id);
+                if *target != start {
+                    layout.set_position(id.clone(), start, *target);
+                }
+            }
+        })?;
+        Ok(engine.arrange(&self.model, &self.resolved()))
     }
 
     pub fn history_len(&self, dir: Direction) -> usize {

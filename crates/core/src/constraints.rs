@@ -124,10 +124,11 @@ impl Layout {
         }
     }
     pub fn set_position(&mut self, id: String, start: Point, pos: Point) {
-        if self
-            .effective()
-            .values()
-            .any(|r| !r.disabled && r.touches(&id))
+        if ((start.x - pos.x).abs() >= 0.5 || (start.y - pos.y).abs() >= 0.5)
+            && self
+                .effective()
+                .values()
+                .any(|r| !r.disabled && r.touches(&id))
         {
             let next = self
                 .priority

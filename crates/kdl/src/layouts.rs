@@ -1,9 +1,61 @@
 use super::*;
 use kdl::KdlValue;
 
+const LIMIT: i32 = 16_000_000;
+
+// Programmatic edits bypass KDL parsing. Reject values that the draft
+// syntax cannot represent before they reach history or the solver.
+pub(super) fn valid_point(p: Point) -> bool {
+    [p.x, p.y]
+        .into_iter()
+        .all(|v| v.fract() == 0. && v.abs() <= LIMIT as f32)
+}
+
+pub(super) fn validate_values(layout: &Layout) -> Result<()> {
+    let gap = |n: i32| (-LIMIT..=LIMIT).contains(&n);
+    for (id, p) in &layout.places {
+        ensure!(
+            valid_point(*p),
+            "Invalid placement for {id}. Use integer coordinates within ±{LIMIT}"
+        );
+    }
+    for (id, ranks) in &layout.priority {
+        ensure!(
+            layout.places.contains_key(id) && ranks.iter().all(|r| *r >= 0) && *ranks != [0, 0],
+            "Invalid placement priority for {id}"
+        );
+    }
+    for (key, r) in &layout.rules {
+        let valid = if r.kind == Relation::Pin {
+            r.a == r.b && valid_point(r.pin)
+        } else {
+            r.a != r.b && r.pin == Point::default()
+        };
+        ensure!(valid && gap(r.gap), "Invalid constraint {key}");
+    }
+    for (key, p) in &layout.overrides {
+        ensure!(p.gap.is_none_or(gap), "Invalid gap for {key}");
+    }
+    for (key, guide) in &layout.routes {
+        ensure!(
+            (4..=LIMIT).contains(&guide.gap),
+            "Invalid guide gap for {key}"
+        );
+    }
+    for (port, fraction) in &layout.anchors {
+        ensure!(
+            (0.0..=1.0).contains(fraction),
+            "Invalid anchor for {}.{}",
+            port.node,
+            port.name
+        );
+    }
+    Ok(())
+}
+
 fn integer(v: &KdlValue) -> Result<i32> {
     v.as_integer()
-        .filter(|v| v.abs_diff(0) <= 16_000_000)
+        .filter(|v| v.abs_diff(0) <= LIMIT as u128)
         .map(|v| v as i32)
         .context("expected integer within ±16000000")
 }

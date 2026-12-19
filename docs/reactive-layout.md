@@ -123,3 +123,22 @@ layout review model=region {
 Hiding a component removes its subtree and incident wires from this view. The layout engine skips those children, constraints on absent components and guides around absent obstacles. It can use the available space for visible siblings. Hiding a connection keeps both endpoints visible. Showing a component again restores its saved expansion and placements. Its individually hidden children and wires stay hidden.
 
 These choices belong to the current document, like expansion. Hiding something in a standalone template tab affects that tab. The instance views keep their own choices. The model and other views are untouched.
+
+### Scripted placement
+
+Preview two moves in the review view from the repository root.
+
+```sh
+cargo run --locked -p nuanced-kdl --example place -- example/reactive review client -40 200 db 1240 220
+```
+
+Append `--save` to write the active view. The example prints each requested and
+resolved position because constraints can move a component away from its target.
+Coordinates are whole diagram units relative to the immediate parent, within
+±16,000,000. Use expanded, visible paths such as `proxy-a.auth`.
+
+In a running session, `Project::place_components` applies the entire batch as
+one undoable action and returns the resolved scene. Later moves in the batch
+get higher priority on the axes they change, as with successive drags. A
+duplicate path, hidden target or invalid coordinate rejects the entire batch.
+The standalone command opens files from disk and cannot see unsaved app edits.

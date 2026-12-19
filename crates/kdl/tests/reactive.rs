@@ -501,3 +501,54 @@ fn removing_a_template_rule_checks_inactive_override_consumers() {
     p.save_all().unwrap();
     assert!(!Project::open(d.path()).unwrap().dirty());
 }
+
+// r[verify layout.agent]
+#[test]
+fn place_visible_components_as_one_checked_action() {
+    let d = fixture();
+    let root = d.path();
+    let file = root.join("diagram.kdl");
+    let before = fs::read_to_string(&file).unwrap();
+    let mut p = Project::open(root).unwrap();
+    let original = p.layout.clone();
+    let client = ("client".to_owned(), pt(-40., 200.));
+    let db = ("db".to_owned(), pt(1240., 220.));
+    let scene = p
+        .place_components(&Graphlay, &[client.clone(), db.clone()])
+        .unwrap();
+    assert_eq!(scene.local("client"), client.1);
+    assert_eq!(scene.local("db"), db.1);
+    assert_eq!(fs::read_to_string(&file).unwrap(), before);
+    assert_eq!(p.history_len(Direction::Undo), 1);
+    p.step_history(Direction::Undo).unwrap();
+    assert_eq!(p.layout, original);
+    for bad in [
+        client.clone(),
+        ("proxy-b.auth.cache".into(), pt(1., 1.)),
+        ("missing".into(), pt(1., 1.)),
+        ("db".into(), pt(f32::NAN, 100.)),
+        ("db".into(), pt(0., 1.5)),
+        ("db".into(), pt(16_000_001., 0.)),
+    ] {
+        assert!(
+            p.place_components(&Graphlay, &[client.clone(), bad])
+                .is_err()
+        );
+    }
+    assert!(p.edit_layout(|l| l.defaults.clear()).is_err());
+    assert!(
+        p.edit_layout(|l| l.rules.get_mut("stack").unwrap().gap = i32::MAX)
+            .is_err()
+    );
+    assert_eq!(p.layout, original);
+    assert!(!p.dirty());
+    p.step_history(Direction::Redo).unwrap();
+    p.save().unwrap();
+    assert_eq!(
+        fs::read_to_string(file).unwrap(),
+        before
+            .replace("0 160", "-40 200")
+            .replace("870 180", "1240 220")
+    );
+    assert_eq!(Project::open(root).unwrap().layout, p.layout);
+}
