@@ -394,6 +394,10 @@ Use these orders of magnitude to design benchmarks. They describe a workload and
 
 Try both a company-wide overview and a densely connected service expanded in place. Record the number of visible connections alongside the instance count.
 
+## Stretch goal — Markdown notes
+
+After v1, authors could attach Markdown notes to individual flow steps and migration checkpoints. For example, a note on the failed transfer could explain what to check before retrying and link to a dashboard.
+
 ## Stretch goal — live collaboration
 
 One option is to connect desktop peers using iroh. How peers coordinate edits remains open. For example, a session could have a host that orders changes, or peers could merge concurrent edits. Raft and conflict-free replicated data types (CRDTs) are possibilities to investigate. A useful design test is what happens when the host disconnects while two people are editing the same layout.

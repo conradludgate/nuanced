@@ -293,6 +293,13 @@ When a user inspects a component in any diagram, Nuanced SHOULD offer links to e
 r[backlinks.relocation]
 After rediscovering a moved annotation, Nuanced SHOULD link to its new location and drop the obsolete destination without requiring a model or layout edit.
 
+## Stretch goal — Markdown notes
+
+This capability is outside the scope of v1.
+
+r[notes.markdown]
+An author SHOULD be able to attach Markdown to a flow step or migration checkpoint for readers to view in context.
+
 ## Stretch goal — live collaboration
 
 This capability is optional for the initial release.
