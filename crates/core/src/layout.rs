@@ -1,11 +1,16 @@
 use super::*;
 
-#[derive(Default, Debug, PartialEq)]
+#[derive(Default, Debug, PartialEq, Clone)]
 pub struct Scene {
     pub boxes: BTreeMap<String, Rect>,
     pub order: Vec<String>,
     pub links: Vec<usize>,
     boundary_y: BTreeMap<Port, f32>,
+    pub rules: BTreeMap<String, Rule>,
+    pub issues: BTreeMap<String, Weight>,
+    pub anchors: BTreeMap<Port, f32>,
+    pub guides: BTreeMap<String, Guide>,
+    pub physics: bool,
 }
 impl Scene {
     pub fn bounds(&self) -> Rect {
@@ -53,7 +58,7 @@ impl Scene {
     // r[impl component.ports.wiring]
     // Resolve inner wires first, so a nested chain inherits its leaf's height.
     // Both halves of a connection then read the same boundary anchor.
-    fn align_boundaries(&mut self, m: &Model) {
+    pub(crate) fn align_boundaries(&mut self, m: &Model) {
         self.boundary_y.clear();
         let mut wires: BTreeMap<&Port, Vec<&Port>> = BTreeMap::new();
         for &i in &self.links {
@@ -126,6 +131,9 @@ impl Scene {
     }
     pub fn anchor(&self, m: &Model, p: &Port) -> Point {
         let r = self.boxes[&p.node];
+        if let Some(f) = self.anchors.get(p) {
+            return r.pos + pt(if p.output { r.size.x } else { 0. }, r.size.y * *f);
+        }
         if let Some(&y) = self.boundary_y.get(p) {
             return pt(if p.output { r.end().x } else { r.pos.x }, y);
         }
@@ -138,6 +146,9 @@ impl Scene {
     /// Only round a whole dogleg into a curve when its swept area is clear.
     /// Otherwise the bend is needed to bypass a sibling.
     pub fn can_smooth(&self, m: &Model, e: &Link, route: &[Point]) -> bool {
+        if self.guides.contains_key(&e.name) {
+            return false;
+        }
         let [a, _, _, b] = route else { return false };
         let span = b.x - a.x;
         span > 0.
@@ -150,7 +161,7 @@ impl Scene {
                     || r.pos.y >= a.y.max(b.y)
             })
     }
-    pub fn route(&self, m: &Model, e: &Link) -> Vec<Point> {
+    pub(crate) fn basic_route(&self, m: &Model, e: &Link) -> Vec<Point> {
         let a = self.anchor(m, &e.from);
         let b = self.anchor(m, &e.to);
         if a.y == b.y && b.x > a.x {
@@ -200,7 +211,16 @@ pub trait LayoutEngine {
     /// Return one top-left corner per sibling in input order.
     fn seed(&self, level: &Level) -> Vec<Point>;
     fn arrange(&self, m: &Model, l: &Layout) -> Scene {
-        let mut s = Scene::default();
+        self.arrange_with(m, l, false)
+    }
+    fn arrange_with(&self, m: &Model, l: &Layout, physics: bool) -> Scene {
+        let mut s = Scene {
+            physics,
+            rules: l.effective(),
+            anchors: l.anchors.clone(),
+            guides: l.routes.clone(),
+            ..Default::default()
+        };
         place(self, m, l, "", &mut s);
         for id in &s.order {
             if let Some(p) = s.boxes.get(parent(id)).copied() {
@@ -278,6 +298,19 @@ fn place(
             )
         })
         .collect();
+    if s.physics
+        || s.rules
+            .values()
+            .any(|r| !r.disabled && parent(&r.a) == scope)
+    {
+        s.solve_level(scope, l, &mut candidates, None);
+        let mut extent = pt(0., 0.);
+        for (id, r) in candidates {
+            extent = pt(extent.x.max(r.end().x), extent.y.max(r.end().y));
+            s.boxes.insert(id.clone(), r);
+        }
+        return extent + pt(24., 32.);
+    }
     // Authored coordinates win over generated ones. Displacements stay in the scene.
     candidates.sort_by_key(|(id, _)| !l.places.contains_key(*id));
     let mut taken: Vec<Rect> = vec![];

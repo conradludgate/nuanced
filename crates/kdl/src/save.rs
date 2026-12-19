@@ -1,106 +1,323 @@
 use super::*;
+use kdl::KdlValue;
 use tempfile::NamedTempFile;
+type Edits = Vec<(std::ops::Range<usize>, String)>;
+type Records = BTreeMap<(String, String), String>;
 
+fn token(s: &str) -> String {
+    KdlValue::String(s.to_string()).to_string()
+}
+fn identity(n: &KdlNode) -> Result<(String, String)> {
+    let mut id = arg(n, 0)?.to_owned();
+    let kind = match n.name().value() {
+        "override" => {
+            id = child(&id, arg(n, 1)?);
+            "override"
+        }
+        "place" | "expand" | "anchor" | "route" => n.name().value(),
+        _ => "rule",
+    };
+    Ok((kind.into(), id))
+}
+fn records(l: &Layout) -> Records {
+    let mut rows = Records::new();
+    let mut push = |kind: &str, id: &str, text: String| {
+        rows.insert((kind.into(), id.into()), text);
+    };
+    for id in &l.expanded {
+        push("expand", id, format!("expand {}", token(id)));
+    }
+    for (id, p) in &l.places {
+        let mut line = format!("place {} {} {}", token(id), p.x, p.y);
+        if let Some(v) = l.priority.get(id) {
+            for (i, k) in ["priority-x", "priority-y"].into_iter().enumerate() {
+                if v[i] > 0 {
+                    line.push_str(&format!(" {k}={}", v[i]))
+                }
+            }
+        }
+        push("place", id, line);
+    }
+    for (id, r) in &l.rules {
+        let args = if r.kind == Relation::Pin {
+            format!("{} {}", r.pin.x, r.pin.y)
+        } else {
+            token(&r.b)
+        };
+        let mut line = format!("{} {} {} {args}", r.kind.name(), token(id), token(&r.a));
+        if r.gap != 0 {
+            line.push_str(&format!(" gap={}", r.gap))
+        }
+        if r.weight != Weight::Required {
+            line.push_str(&format!(" strength={}", r.weight.name()))
+        }
+        if r.disabled {
+            line.push_str(" disabled=#true")
+        }
+        push("rule", id, line);
+    }
+    for (id, p) in &l.overrides {
+        let (scope, name) = id.rsplit_once('.').unwrap();
+        let mut line = format!("override {} {}", token(scope), token(name));
+        if let Some(g) = p.gap {
+            line.push_str(&format!(" gap={g}"))
+        }
+        if let Some(w) = p.weight {
+            line.push_str(&format!(" strength={}", w.name()))
+        }
+        if let Some(d) = p.disabled {
+            line.push_str(&format!(" disabled=#{d}"))
+        }
+        push("override", id, line);
+    }
+    for (port, fraction) in &l.anchors {
+        let id = child(&port.node, &port.name);
+        push("anchor", &id, format!("anchor {} {fraction}", token(&id)));
+    }
+    for (id, g) in &l.routes {
+        push(
+            "route",
+            id,
+            format!(
+                "route {} {}={} gap={}",
+                token(id),
+                g.side.name(),
+                token(&g.obstacle),
+                g.gap
+            ),
+        );
+    }
+    rows
+}
+
+// r[impl authoring.diff]
+// r[impl layout.git]
+fn patch_line(text: &str, n: &KdlNode, before: &str, after: &str, edits: &mut Edits) -> Result<()> {
+    let old = before.parse::<KdlNode>()?;
+    let new = after.parse::<KdlNode>()?;
+    ensure!(
+        old.name().value() == new.name().value(),
+        "remove the old rule before changing its type"
+    );
+    let end = n.span().offset() + n.span().len();
+    for (i, e) in new.entries().iter().enumerate() {
+        let (old_entry, actual) = if let Some(k) = e.name() {
+            (old.entry(k.value()), n.entry(k.value()))
+        } else {
+            (old.entry(i), n.entry(i))
+        };
+        if old_entry.is_some_and(|v| v.value() == e.value()) {
+            continue;
+        }
+        if let Some(field) = actual {
+            let span = field.span();
+            let stop = span.offset() + span.len();
+            let repr = &field.format().context("missing entry format")?.value_repr;
+            ensure!(
+                text[span.offset()..stop].ends_with(repr),
+                "unexpected token span"
+            );
+            edits.push((stop - repr.len()..stop, e.value().to_string()));
+        } else {
+            let name = e.name().context("cannot insert positional argument")?;
+            edits.push((end..end, format!(" {name}={}", e.value())));
+        }
+    }
+    for e in old.entries() {
+        if let Some(k) = e.name()
+            && new.get(k.value()).is_none()
+            && let Some(actual) = n.entry(k.value())
+        {
+            let s = actual.span();
+            let start = if text[..s.offset()].ends_with(' ') {
+                s.offset() - 1
+            } else {
+                s.offset()
+            };
+            edits.push((start..s.offset() + s.len(), String::new()));
+        }
+    }
+    Ok(())
+}
+
+fn append(text: &str, n: &KdlNode, added: Vec<String>, edits: &mut Edits) -> Result<()> {
+    if added.is_empty() {
+        return Ok(());
+    }
+    let end = n.span().offset() + n.span().len();
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    if n.children().is_none() {
+        edits.push((
+            end..end,
+            format!(" {{{eol}    {}{eol}}}", added.join(&format!("{eol}    "))),
+        ));
+        return Ok(());
+    }
+    let brace = text[n.span().offset()..end]
+        .rfind('}')
+        .context("layout needs a child block")?
+        + n.span().offset();
+    let line = text[..brace].rfind('\n').map_or(0, |i| i + 1);
+    let indent = body(n)
+        .first()
+        .map(|n| text[..n.span().offset()].rsplit('\n').next().unwrap())
+        .filter(|s| s.trim().is_empty())
+        .unwrap_or("    ");
+    let (at, mut extra) = if text[line..brace].trim().is_empty() {
+        (line, String::new())
+    } else {
+        (brace, eol.into())
+    };
+    for entry in added {
+        extra.push_str(&format!("{indent}{entry}{eol}"))
+    }
+    edits.push((at..at, extra));
+    Ok(())
+}
 impl Project {
-    // r[impl authoring.diff]
-    // r[impl layout.git]
-    fn edited(&self) -> Result<String> {
-        let mut text = self
-            .text
-            .clone()
-            .unwrap_or_else(|| "nuanced \"draft-1\"\nlayout connections {\n}\n".into());
-        let doc = parse(&text)?;
-        let layout = doc.get("layout").context("missing layout")?;
-        let mut edits = vec![];
-        for n in body(layout) {
-            let id = arg(n, 0)?;
-            match n.name().value() {
-                "place" if self.layout.places.contains_key(id) => {
-                    let p = self.layout.places[id];
-                    let old = self.original.places[id];
-                    for (i, value, before) in [(1, p.x, old.x), (2, p.y, old.y)] {
-                        if value != before {
-                            let span = n.entry(i).context("missing coordinate")?.span();
-                            edits.push((
-                                span.offset()..span.offset() + span.len(),
-                                value.to_string(),
-                            ));
+    fn views(&self) -> BTreeMap<String, Layout> {
+        let mut views = self.others.clone();
+        views.insert(self.name.clone(), self.layout.clone());
+        views
+    }
+    // r[impl repository.ownership]
+    fn edited(&self) -> Result<BTreeMap<PathBuf, String>> {
+        let mut files = self.files.clone();
+        let mut changes: BTreeMap<PathBuf, Edits> = BTreeMap::new();
+        for (name, l) in self.views() {
+            if l == self.originals[&name] {
+                continue;
+            }
+            let old = records(&self.originals[&name]);
+            let new = records(&l);
+            let mut added: Vec<_> = new
+                .iter()
+                .filter(|(k, _)| !old.contains_key(*k))
+                .map(|(_, v)| v.clone())
+                .collect();
+            let mut found = false;
+            for (path, text) in &self.files {
+                let doc = parse(text)?;
+                for block in doc.nodes().iter().filter(|n| {
+                    n.name().value() == "layout" && arg(n, 0).ok() == Some(name.as_str())
+                }) {
+                    let edits = changes.entry(path.clone()).or_default();
+                    if !found {
+                        append(text, block, std::mem::take(&mut added), edits)?;
+                        found = true;
+                    }
+                    for n in body(block) {
+                        if n.name().value() == "focus" {
+                            continue;
+                        }
+                        let k = identity(n)?;
+                        let before = old.get(&k).context("unknown layout entry")?;
+                        match new.get(&k) {
+                            None => remove(text, n, edits),
+                            Some(after) if after != before => {
+                                patch_line(text, n, before, after, edits)?
+                            }
+                            _ => {}
                         }
                     }
                 }
-                "expand" if !self.layout.expanded.contains(id) => remove(&text, n, &mut edits),
-                "place" => remove(&text, n, &mut edits),
-                _ => {}
+            }
+            if !found {
+                let mut file = self.root.join("layouts.kdl");
+                if files.contains_key(&file) {
+                    file = self.root.join("connections.layout.kdl")
+                }
+                ensure!(!files.contains_key(&file), "no free layout filename");
+                files.insert(
+                    file,
+                    format!(
+                        "nuanced \"draft-1\"\nlayout {} {{\n    {}\n}}\n",
+                        token(&name),
+                        added.join("\n    ")
+                    ),
+                );
             }
         }
-        let mut added = vec![];
-        for id in self.layout.expanded.difference(&self.original.expanded) {
-            added.push(format!("expand {id}"));
-        }
-        for (id, p) in &self.layout.places {
-            if !self.original.places.contains_key(id) {
-                added.push(format!("place {id} {} {}", p.x, p.y))
+        for (path, mut edits) in changes {
+            edits.sort_by_key(|(range, _)| range.start);
+            let text = files.get_mut(&path).unwrap();
+            for (range, value) in edits.into_iter().rev() {
+                text.replace_range(range, &value)
             }
         }
-        if !added.is_empty() {
-            let end = layout.span().offset() + layout.span().len();
-            let brace = text[..end]
-                .rfind('}')
-                .context("layout needs a child block")?;
-            let line = text[..brace].rfind('\n').map_or(0, |i| i + 1);
-            let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
-            let indent = body(layout)
-                .first()
-                .map(|n| text[..n.span().offset()].rsplit('\n').next().unwrap())
-                .filter(|s| s.trim().is_empty())
-                .unwrap_or("    ");
-            let (at, mut extra) = if text[line..brace].trim().is_empty() {
-                (line, String::new())
-            } else {
-                (brace, eol.into())
-            };
-            for entry in added {
-                extra.push_str(&format!("{indent}{entry}{eol}"))
-            }
-            edits.push((at..at, extra));
-        }
-        edits.sort_by_key(|(range, _)| range.start);
-        for (range, value) in edits.into_iter().rev() {
-            text.replace_range(range, &value)
-        }
-        Ok(text)
+        Ok(files)
     }
-
     // r[impl authoring.roundtrip]
-    // r[impl repository.ownership]
+    // r[impl layout.multifile]
     pub fn save(&mut self) -> Result<()> {
         if !self.dirty() {
             return Ok(());
         }
-        let text = self.edited()?;
-        let doc = parse(&text)?;
-        ensure!(
-            read_layout(doc.get("layout").context("missing layout")?, &self.model)? == self.layout,
-            "layout did not round trip"
-        );
-        let mut tmp = NamedTempFile::new_in(self.path.parent().unwrap())?;
-        tmp.write_all(text.as_bytes())?;
-        if let Some(old) = &self.text {
-            tmp.as_file()
-                .set_permissions(fs::metadata(&self.path)?.permissions())?;
-            ensure!(
-                &fs::read_to_string(&self.path)? == old,
-                "{} changed on disk. Reopen before saving.",
-                self.path.display()
-            );
-            tmp.persist(&self.path)?;
-        } else {
-            tmp.persist_noclobber(&self.path)?;
+        let files = self.edited()?;
+        let (verified, _) = layouts::read(&files, &self.model)?;
+        ensure!(verified == self.views(), "layout did not round trip");
+        let mut pending = vec![];
+        for (path, text) in &files {
+            if self.files.get(path) == Some(text) {
+                continue;
+            }
+            let mut tmp = NamedTempFile::new_in(path.parent().unwrap())?;
+            tmp.write_all(text.as_bytes())?;
+            let backup = if let Some(old) = self.files.get(path) {
+                let mut backup = NamedTempFile::new_in(path.parent().unwrap())?;
+                backup.write_all(old.as_bytes())?;
+                let mode = fs::metadata(path)?.permissions();
+                backup.as_file().set_permissions(mode.clone())?;
+                tmp.as_file().set_permissions(mode)?;
+                Some(backup)
+            } else {
+                None
+            };
+            pending.push((path, tmp, backup));
         }
-        self.text = Some(text);
-        self.original = self.layout.clone();
+        let mut current = vec![];
+        super::files(&self.root, &mut current)?;
+        ensure!(
+            current.len() == self.files.len() && current.iter().all(|p| self.files.contains_key(p)),
+            "project files changed on disk"
+        );
+        for (path, old) in &self.files {
+            ensure!(
+                &fs::read_to_string(path)? == old,
+                "{} changed on disk. Reopen before saving.",
+                path.display()
+            );
+        }
+        let mut done: Vec<(&Path, Option<NamedTempFile>)> = vec![];
+        for (path, tmp, backup) in pending {
+            let result = if backup.is_some() {
+                tmp.persist(path).map_err(|e| e.error)
+            } else {
+                tmp.persist_noclobber(path).map_err(|e| e.error)
+            };
+            if let Err(err) = result {
+                let mut failures = vec![];
+                for (path, backup) in done.into_iter().rev() {
+                    if let Err(e) = restore(path, backup) {
+                        failures.push(format!("{}: {e}", path.display()))
+                    }
+                }
+                bail!("{}: {err}. Rollback errors: {failures:?}", path.display());
+            }
+            done.push((path, backup));
+        }
+        self.files = files;
+        self.originals = verified;
         Ok(())
     }
+}
+fn restore(path: &Path, backup: Option<NamedTempFile>) -> Result<()> {
+    if let Some(b) = backup {
+        b.persist(path)?;
+    } else {
+        fs::remove_file(path)?
+    }
+    Ok(())
 }
 fn remove(text: &str, n: &KdlNode, edits: &mut Vec<(std::ops::Range<usize>, String)>) {
     let start = n.span().offset();

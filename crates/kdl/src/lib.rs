@@ -8,6 +8,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
 };
+mod layouts;
 mod save;
 
 #[derive(Debug)]
@@ -15,9 +16,10 @@ pub struct Project {
     pub model: Model,
     pub layout: Layout,
     pub name: String,
-    original: Layout,
-    path: PathBuf,
-    text: Option<String>,
+    originals: BTreeMap<String, Layout>,
+    others: BTreeMap<String, Layout>,
+    files: BTreeMap<PathBuf, String>,
+    root: PathBuf,
 }
 
 fn parse(text: &str) -> Result<KdlDocument> {
@@ -79,8 +81,9 @@ impl Project {
         }
         let mut templates = BTreeMap::new();
         let mut top = vec![];
-        let mut selected = None;
+        let mut documents = BTreeMap::new();
         for (path, text, doc) in &sources {
+            documents.insert(path.clone(), text.clone());
             for n in &doc.nodes()[1..] {
                 let def = (path.as_path(), n);
                 match n.name().value() {
@@ -93,11 +96,7 @@ impl Project {
                         );
                     }
                     "component" | "edge" => top.push(def),
-                    "layout" => {
-                        if selected.is_none() {
-                            selected = Some((path, text, n))
-                        }
-                    }
+                    "layout" | "template-layout" => {}
                     "migration" | "flow" => {}
                     _ => bail!("{}: unknown declaration {}", path.display(), n.name()),
                 }
@@ -107,28 +106,39 @@ impl Project {
         model.nodes.insert(String::new(), Node::default());
         resolve(&mut model, "", top, &templates, &mut vec![])?;
         ensure!(model.nodes.len() > 1, "no components in {}", root.display());
-        let (path, text, name, layout) = if let Some((path, text, n)) = selected {
-            let layout = read_layout(n, &model).with_context(|| path.display().to_string())?;
-            (path.clone(), Some(text.clone()), key(n)?.to_owned(), layout)
-        } else {
-            (
-                root.join("layouts.kdl"),
-                None,
-                "connections".into(),
-                Layout::default(),
-            )
-        };
+        let (mut others, name) = layouts::read(&documents, &model)?;
+        let originals = others.clone();
+        let layout = others.remove(&name).unwrap();
         Ok(Self {
             model,
-            original: layout.clone(),
             layout,
-            path,
-            text,
             name,
+            originals,
+            others,
+            files: documents,
+            root: root.to_owned(),
         })
     }
+    pub fn names(&self) -> Vec<String> {
+        self.originals.keys().cloned().collect()
+    }
+    // r[impl layout.composition]
+    pub fn switch(&mut self, name: &str) -> Result<()> {
+        if name == self.name {
+            return Ok(());
+        }
+        let next = self.others.remove(name).context("unknown layout")?;
+        let old = std::mem::replace(&mut self.name, name.into());
+        self.others
+            .insert(old, std::mem::replace(&mut self.layout, next));
+        Ok(())
+    }
     pub fn dirty(&self) -> bool {
-        self.layout != self.original
+        self.layout != self.originals[&self.name]
+            || self
+                .others
+                .iter()
+                .any(|(name, l)| &self.originals[name] != l)
     }
 }
 
@@ -177,6 +187,7 @@ fn resolve<'a>(
                     id.clone(),
                     Node {
                         label: label.into(),
+                        template: template.map(str::to_string),
                         persistent_id: n.get("id").and_then(|v| v.as_string()).map(str::to_owned),
                         ..Node::default()
                     },
@@ -243,41 +254,4 @@ fn resolve<'a>(
         });
     }
     Ok(())
-}
-fn read_layout(n: &KdlNode, m: &Model) -> Result<Layout> {
-    let mut l = Layout::default();
-    for line in body(n) {
-        let id = arg(line, 0)?;
-        ensure!(
-            m.nodes.contains_key(id) && !id.is_empty(),
-            "unknown target {id}"
-        );
-        match line.name().value() {
-            "expand" => ensure!(l.expanded.insert(id.into()), "duplicate expansion {id}"),
-            "focus" => {
-                for i in 0..line.entries().len() {
-                    let target = arg(line, i)?;
-                    ensure!(m.nodes.contains_key(target), "unknown focus {target}");
-                    l.focus.push(target.into());
-                }
-            }
-            "place" => {
-                let coord = |i: usize| {
-                    line.get(i)
-                        .and_then(|v| v.as_integer())
-                        .filter(|v| v.abs_diff(0) <= 16_000_000)
-                        .map(|v| v as f32)
-                        .context("expected integer coordinate")
-                };
-                ensure!(
-                    l.places
-                        .insert(id.into(), pt(coord(1)?, coord(2)?))
-                        .is_none(),
-                    "duplicate placement {id}"
-                );
-            }
-            _ => bail!("unknown layout entry {}", line.name()),
-        }
-    }
-    Ok(l)
 }

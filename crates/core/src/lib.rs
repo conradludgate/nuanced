@@ -1,6 +1,10 @@
 //! Framework-independent resolved graph and editor geometry.
 use std::collections::{BTreeMap, BTreeSet};
+mod constraints;
 mod engines;
+mod routing;
+mod solve;
+pub use constraints::*;
 mod layout;
 pub use engines::*;
 pub use layout::*;
@@ -14,6 +18,7 @@ pub struct Node {
     pub outputs: Vec<String>,
     pub children: Vec<String>,
     pub persistent_id: Option<String>,
+    pub template: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -98,6 +103,12 @@ pub struct Layout {
     pub expanded: BTreeSet<String>,
     pub places: BTreeMap<String, Point>,
     pub focus: Vec<String>,
+    pub defaults: BTreeMap<String, Rule>,
+    pub rules: BTreeMap<String, Rule>,
+    pub overrides: BTreeMap<String, Patch>,
+    pub anchors: BTreeMap<Port, f32>,
+    pub routes: BTreeMap<String, Guide>,
+    pub priority: BTreeMap<String, [i64; 2]>,
 }
 impl Layout {
     // r[impl layout.collapse.reflow]
