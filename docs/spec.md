@@ -161,6 +161,15 @@ When a user drags a component, its displayed position MUST track the pointer thr
 r[repository.git]
 Teams MUST be able to version their component definitions together in a shared Git monorepo.
 
+r[repository.composition]
+Nuanced MUST support composing a single architecture from definitions across multiple files and directories chosen by the organisation.
+
+r[repository.identity]
+Moving a component definition between files or directories MUST preserve its identity.
+
+r[repository.ownership]
+When editing an existing definition through a composed view, Nuanced MUST write the change back to its defining file so that repository ownership rules apply.
+
 r[catalogue.discovery]
 A team MUST be able to find components published by other teams in the shared catalogue.
 

@@ -121,6 +121,12 @@ The Payments team checks its component definition into the company monorepo. The
 
 A starting point for the marketplace is a searchable catalogue of definitions in Git. Looking up references in reverse could answer “Who models a dependency on Payments?” A trace answers a different question, “Who called Payments during this request?” Keeping the distinction visible matters when a team is deciding whether it can retire a component.
 
+### Organise files by ownership
+
+Teams can split one architecture across files and directories that follow their repository's ownership rules. For example, Proxy and Compute can each keep their definitions alongside their code, while a shared directory holds a layout showing both. A central architecture directory with team-owned subdirectories works too.
+
+When a reader edits a Proxy port from the shared view, Nuanced writes the change back to the file defining Proxy. Existing `CODEOWNERS` rules can then identify the reviewers. Moving Proxy on the canvas changes only the shared layout file. A component keeps its identity if its definition moves to another directory.
+
 ## Proposal — follow a component back to code and docs
 
 While following a purchase through Payments, a reviewer selects the router to find out how it chooses a processor. Nuanced shows links to the routing function and the section of the migration guide that explains the rollout.
