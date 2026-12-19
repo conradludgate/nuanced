@@ -1,3 +1,4 @@
+nuanced "draft-1"
 // M1. Historical snapshots have their own scope, independent of system.kdl.
 migration websocket "WebSocket termination" {
     checkpoint bridge "Separate WebSocket bridge" {

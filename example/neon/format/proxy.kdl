@@ -1,3 +1,4 @@
+nuanced "draft-1"
 // P1–P3. Only the session path is expanded here.
 template proxy label="Proxy" {
     in ws

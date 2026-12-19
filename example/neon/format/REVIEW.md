@@ -11,7 +11,7 @@ Both instances reuse the same Proxy definition. The author typed the second inst
 ```diff
 --- a/system.kdl
 +++ b/system.kdl
-@@ -12,2 +12,10 @@
+@@ -13,2 +13,10 @@@
  edge socket-a app-a.ws proxy-a.ws
  edge session-a proxy-a.pooled db.pooled
 +
@@ -27,7 +27,7 @@ Both instances reuse the same Proxy definition. The author typed the second inst
 ```diff
 --- a/flows.kdl
 +++ b/flows.kdl
-@@ -8,2 +8,11 @@
+@@ -9,2 +9,11 @@@
      step db.assign
  }
 +
@@ -48,7 +48,7 @@ Only the B connection changes. Its destination is now the direct input, so the n
 ```diff
 --- a/system.kdl
 +++ b/system.kdl
-@@ -20,2 +20,2 @@
+@@ -21,2 +21,2 @@@
  edge socket-b app-b.ws proxy-b.ws
 -edge session-b proxy-b.pooled db.pooled
 +edge session-b proxy-b.direct db.direct
@@ -57,7 +57,7 @@ Only the B connection changes. Its destination is now the direct input, so the n
 ```diff
 --- a/flows.kdl
 +++ b/flows.kdl
-@@ -15,4 +15,3 @@
+@@ -16,4 +16,3 @@@
      step proxy-b.connect
      step session-b
 -    step db.assign
@@ -71,7 +71,7 @@ The example shares the successful path up to and including the login attempt. It
 ```diff
 --- a/flows.kdl
 +++ b/flows.kdl
-@@ -16,2 +16,7 @@
+@@ -17,2 +17,7 @@@
      step session-b
  }
 +
@@ -88,7 +88,7 @@ The editor moves one child 52 units right. The enclosing Proxy, the shared compu
 ```diff
 --- a/layouts.kdl
 +++ b/layouts.kdl
-@@ -8,5 +8,5 @@
+@@ -9,5 +9,5 @@@
      place db 920 80
      // Coordinates below are relative to the parent.
 -    place proxy-a.connector 410 100
@@ -104,7 +104,7 @@ The second checkpoint is a complete snapshot. The Git patch contains only additi
 ```diff
 --- a/migration.kdl
 +++ b/migration.kdl
-@@ -9,3 +9,10 @@
+@@ -10,3 +10,10 @@@
          edge forward bridge.tcp proxy.tcp
      }
 +
@@ -124,7 +124,7 @@ Move the three internal steps into the template. Each use expands in the scope o
 ```diff
 --- a/proxy.kdl
 +++ b/proxy.kdl
-@@ -27,3 +27,9 @@
+@@ -28,3 +28,9 @@@
      wire connector.pooled self.pooled
      wire connector.direct self.direct
 +
@@ -139,7 +139,7 @@ Move the three internal steps into the template. Each use expands in the scope o
 ```diff
 --- a/flows.kdl
 +++ b/flows.kdl
-@@ -2,7 +2,5 @@
+@@ -3,7 +3,5 @@@
  flow pooled "Open a pooled session" {
      step socket-a
 -    step proxy-a.tunnel
@@ -148,7 +148,7 @@ Move the three internal steps into the template. Each use expands in the scope o
 +    use proxy-a.establish
      step session-a
      step db.assign
-@@ -11,7 +9,5 @@
+@@ -12,7 +10,5 @@@
  flow shard-b "Open a session on shard B" {
      step socket-b
 -    step proxy-b.tunnel

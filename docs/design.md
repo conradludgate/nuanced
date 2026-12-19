@@ -142,7 +142,9 @@ Suppose the Proxy team publishes a flow called “Establish a PostgreSQL connect
 
 The template names the ports involved. A team adding Proxy A to a shard wires those ports to its own services. Nuanced could then offer the flow automatically on Proxy A, using that shard's connections. Proxy B could reuse the same definition with a different Compute.
 
-The wiring tells Nuanced where the call goes. To follow it inside Compute through PgBouncer to Postgres, Compute could publish its own flow starting at the connected input. If several flows start there, the reader could choose which one to follow.
+The wiring tells Nuanced where the call goes. A call implies a response, so playback resumes in the caller when the interaction returns. To explore the callee, a reader could open a flow starting at the connected input.
+
+For example, a wake call might reach a control plane with examples for an already running compute and a cold start. For now, offer an interactive choice when the reader opens that call. They can also leave it collapsed and follow the caller's remaining steps. This lets us try the interaction before deciding how to save choices or distinguish repeated calls.
 
 ### Proposal — choose among named examples
 
@@ -302,6 +304,14 @@ A useful round-trip check is to open and save both files without edits and expec
 We plan to use an existing format. KDL is the current preference for its expressiveness. YAML has good tooling, though deeply nested definitions may make small changes harder to review. The choice remains open.
 
 Once we have representative examples, we can try the same edits in each format and compare both the files and their Git diffs. Start by adding a second shard, reconnecting one Proxy port and moving a single component. Can a reviewer tell which instance changed and whether the edit affects routing or only presentation? Try different ways of organising the same data before settling on a format.
+
+### Proposal — version each file
+
+The [KDL study](../example/neon/format/README.md) tries `nuanced "draft-1"` as the first node in each file. The marker identifies the Nuanced vocabulary. KDL v2 describes the underlying syntax, and the app has its own release version.
+
+Use a new draft number when a reader needs different rules to interpret a file. For example, changing the meaning of an existing flow step warrants a new revision even if its text still parses. Adding a new example using existing steps does not. Keep the draft vocabulary open to change until v1 ships, then reserve `nuanced "1"` for the first stable format.
+
+Per-file revisions let teams upgrade independently within a monorepo. Readers can combine supported revisions by translating each into the same internal model. An ordinary save should preserve the original revision. If an edit requires a newer format, offer an explicit upgrade with a reviewable diff. If a revision is missing or unsupported, report the file and leave it untouched. Draft readers need not support every previous experiment.
 
 ### Save and share a layout
 

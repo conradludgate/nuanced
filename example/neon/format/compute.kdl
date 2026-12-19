@@ -1,3 +1,4 @@
+nuanced "draft-1"
 // C3. Pooled and direct inputs reach the same Postgres instance.
 template compute label="Primary compute" {
     in pooled direct

@@ -2,6 +2,10 @@
 
 [Read the six mock commits](REVIEW.md) to see what a reviewer would encounter. The files here show the final state. This is a small alternative to the [original example](../README.md), focused on how people edit a diagram. The original remains the source for wider Neon coverage. The two-shard topology and failure scenario are fictional.
 
+## File revision
+
+Each complete file starts with `nuanced "draft-1"`. This experimental marker identifies the vocabulary shared by models, flows, layouts and checkpoints. The snippets below omit the header. See the [versioning proposal](../../../docs/design.md#proposal--version-each-file) for upgrade behaviour.
+
 ## Inline or reusable?
 
 Use `component` wherever an instance belongs. For a one-off component, declare its ports directly.
