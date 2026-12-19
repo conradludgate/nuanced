@@ -13,6 +13,24 @@ use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 mod tests;
 
+// GPUI debug selectors are disabled in optimized builds. Our tests
+// measure the content of the control so both profiles click real targets.
+trait TestTarget {
+    fn test_target(self, name: impl FnOnce() -> String) -> Self;
+}
+impl TestTarget for Div {
+    fn test_target(self, name: impl FnOnce() -> String) -> Self {
+        #[cfg(test)]
+        {
+            tests::capture_target(self, name())
+        }
+        #[cfg(not(test))]
+        {
+            self.debug_selector(name)
+        }
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let (project, frame_focus) = sharing::startup()?;
     gpui_platform::application().run(move |cx| {
@@ -548,6 +566,8 @@ impl Editor {
 // r[impl model.diagram]
 impl Render for Editor {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        tests::begin_frame(w, cx);
         if let Some((_, start)) = &self.transition {
             if start.elapsed().as_secs_f32() >= 0.18 {
                 self.transition = None

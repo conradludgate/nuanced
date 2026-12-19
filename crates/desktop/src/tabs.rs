@@ -94,7 +94,7 @@ impl Editor {
             let dirty = self.project.is_dirty(name);
             let target = name.clone();
             let tab = div()
-                .debug_selector(|| name.clone())
+                .test_target(|| name.clone())
                 .id(SharedString::from(format!("tab-{name}")))
                 .flex_none()
                 .flex()

@@ -2,6 +2,33 @@ use super::*;
 use core::prelude::v1::test;
 use paint::pixel;
 use std::fs;
+
+#[derive(Default)]
+struct ClickTargets(std::collections::HashMap<WindowId, BTreeMap<String, Point<Pixels>>>);
+impl Global for ClickTargets {}
+
+pub(super) fn begin_frame(w: &Window, cx: &mut App) {
+    cx.default_global::<ClickTargets>()
+        .0
+        .entry(w.window_handle().window_id())
+        .or_default()
+        .clear();
+}
+pub(super) fn capture_target(control: Div, name: String) -> Div {
+    control.on_children_prepainted(move |children, w, cx| {
+        if let Some(content) = children.first() {
+            cx.default_global::<ClickTargets>()
+                .0
+                .entry(w.window_handle().window_id())
+                .or_default()
+                .insert(name.clone(), content.center());
+        }
+    })
+}
+fn click_target(cx: &mut VisualTestContext, name: &str) -> Point<Pixels> {
+    cx.update(|w, cx| cx.global::<ClickTargets>().0[&w.window_handle().window_id()][name])
+}
+
 const STUDY: &str = "../../example/neon/format";
 const ID: &str = "proxy-a.connector";
 
@@ -428,7 +455,7 @@ fn inspect_drag_switch_and_save(cx: &mut TestAppContext) {
     cx.simulate_click(pixel(pt(40., 100.)), Modifiers::default());
     cx.run_until_parked();
     // Click +8 on the local column constraint, then undo the change.
-    let target = cx.debug_bounds("gap-column-8").unwrap().center();
+    let target = click_target(cx, "gap-column-8");
     cx.simulate_click(target, Modifiers::default());
     view.read_with(cx, |v, _| {
         assert_eq!(v.project.layout.rules["column"].gap, 8)
@@ -484,7 +511,7 @@ fn inspect_drag_switch_and_save(cx: &mut TestAppContext) {
     // Select empty canvas to expose inherited rules. Change only A's outbound gap.
     cx.simulate_click(pixel(pt(40., 100.)), Modifiers::default());
     cx.run_until_parked();
-    let target = cx.debug_bounds("gap-proxy-a.outbound-8").unwrap().center();
+    let target = click_target(cx, "gap-proxy-a.outbound-8");
     cx.simulate_click(target, Modifiers::default());
     view.read_with(cx, |v, _| {
         assert_eq!(v.scene.rules["proxy-a.outbound"].gap, 44)
@@ -589,7 +616,7 @@ fn navigate_and_edit_nested_templates(cx: &mut TestAppContext) {
     };
     let click_tab = |cx: &mut VisualTestContext, name: &'static str| {
         cx.run_until_parked();
-        let at = cx.debug_bounds(name).unwrap().center();
+        let at = click_target(cx, name);
         cx.simulate_click(at, Modifiers::default());
         cx.run_until_parked();
         view.read_with(cx, |v, _| assert_eq!(v.project.name, name));
@@ -842,7 +869,7 @@ fn save_new_sibling_constraints_from_inspector(cx: &mut TestAppContext) {
             cx.run_until_parked();
         };
         select(cx, "db");
-        let at = cx.debug_bounds(rule).unwrap().center();
+        let at = click_target(cx, rule);
         cx.simulate_click(at, Modifiers::default());
         if rule != "pin" {
             select(cx, "client");

@@ -9,11 +9,14 @@ From the repository root, enter `nix-shell` on NixOS. The default suite exercise
 ```sh
 cargo test --locked --workspace
 cargo test --locked -p nuanced-desktop snapshots -- --ignored
+cargo test --release --locked --workspace -- --include-ignored
 tracey query validate
 tracey query status
 ```
 
 [Tracey configuration](../.config/tracey/config.styx) connects [requirements](spec.md) to Rust comments such as `r[impl layout.git]` and `r[verify layout.git]`. Use `tracey query rule layout.git` to inspect an individual requirement. Coverage counts references. Review the assertions to assess behaviour.
+
+GPUI disables debug selectors in release builds. In both profiles the tests record rendered child bounds for tabs and inspector controls during prepaint. The tests click the same content a person sees and recalculate positions each frame.
 
 GPUI 0.3's headless wgpu renderer produced the collapsed, expanded, moved, command palette, catalogue, constraint inspector, workspace, model editing and nested drag frames under `target/frames/` on Linux at 1280 × 780 and scale 1. The capture test compares six frames with the reviewed PNGs in `docs/`. It ignores channel differences up to 32 and fails if more than 0.1% of pixels change or any 64 × 64 tile has over 96 changed pixels. Failures write a pink overlay to `target/frames/<name>.diff.png` alongside the actual frame. Different font stacks may produce differences. Inspect the actual frame and the overlay before updating a reference. The collapsed, moved and palette captures have dimension and pixel smoke checks only.
 

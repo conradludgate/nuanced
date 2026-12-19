@@ -214,7 +214,7 @@ impl Editor {
                             v.status = format!("{}   ·   Select a sibling for {a}", kind.name())
                         }
                     })
-                    .debug_selector(move || kind.name().to_string()),
+                    .test_target(move || kind.name().to_string()),
                 );
             }
             content = content
@@ -316,7 +316,7 @@ impl Editor {
                                 )
                             })
                         })
-                        .debug_selector(|| format!("gap-{key}-{delta}")),
+                        .test_target(|| format!("gap-{key}-{delta}")),
                     );
                 }
                 controls = controls.child(note(format!("Gap {}", r.gap)));
