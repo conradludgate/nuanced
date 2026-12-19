@@ -167,6 +167,24 @@ At the intermediate stage, the model describes two possible paths. Someone plann
 
 Start with the current architecture, save a checkpoint, then edit the diagram and save the next checkpoint. Each checkpoint describes a complete state. Nuanced can compare successive states to find what changed. The author can work this way whether the underlying files store snapshots or incremental changes.
 
+### Proposal — repeat an operational migration
+
+Replacing a payment processor may happen once. A storage team might decommission a pageserver every week. The team could describe the operation once using roles such as “retiring node” and “destination nodes”, then select different instances for each run.
+
+Consider a fictional cluster where node A serves two shards. This example tracks which node serves each shard and omits the mechanics of transferring data.
+
+| Checkpoint | Node A | Shard 1 | Shard 2 |
+| --- | --- | --- | --- |
+| Initial | Active | A | A |
+| Draining | Accepts no new placements | A | A |
+| Partially drained | Draining | B | A |
+| Drained | Empty | B | C |
+| Retired | Removed | B | C |
+
+The first transition changes placement policy while every connection stays put. The next two change where reads go. A reviewer could follow a read for shard 2 through each checkpoint to see exactly when it switches to C.
+
+A later run could retire B. It would start from its own initial state and keep its own history. The procedure would remain available for reuse. At the service level, the architecture might still show a single Pageservers box throughout both runs.
+
 ### Plan the layout across checkpoints
 
 Consider a Proxy authentication migration. The two rows below describe the space available inside Proxy at each checkpoint.

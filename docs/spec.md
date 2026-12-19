@@ -235,6 +235,17 @@ A user SHOULD be able to find instances by combining attributes such as applicat
 r[component.metadata]
 Authors SHOULD be able to attach arbitrary key-value metadata to a component and readers SHOULD be able to inspect it without Nuanced assigning ownership semantics to the keys.
 
+## Proposal — repeatable operational migrations
+
+r[migration.procedure]
+An author SHOULD be able to describe a recurring operation once and reuse it with different component instances in each run.
+
+r[migration.run]
+Each run SHOULD have its own initial state, checkpoints and diffs. Starting another run SHOULD leave the procedure and earlier runs intact.
+
+r[migration.state]
+A checkpoint diff SHOULD show changes to modelled operational state, such as a node ceasing to accept new placements, even when the components and connections are unchanged.
+
 ## Proposal — migration transitions
 
 r[migration.transition]
