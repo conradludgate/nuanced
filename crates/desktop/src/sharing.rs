@@ -62,7 +62,15 @@ impl Editor {
             .unwrap_or_else(|| self.routes().bounds);
         self.camera = Camera::fit(
             bounds,
-            viewport(w) - pt(if self.inspect { inspector::WIDTH } else { 0. }, 0.),
+            viewport(w)
+                - pt(
+                    if self.inspect || self.reader.is_some() {
+                        inspector::WIDTH
+                    } else {
+                        0.
+                    },
+                    0.,
+                ),
         );
     }
 

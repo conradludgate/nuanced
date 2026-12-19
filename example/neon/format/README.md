@@ -60,3 +60,18 @@ The candidate uses the third form. Every edge reads left to right with a key, an
 **Keep snapshot storage open.** Commit 5 adds a whole checkpoint. A reviewer looking for the removed bridge will find the [visual comparison](../views/migration.svg) more helpful than the Git additions alone.
 
 The sample files use KDL v2 syntax. The [desktop prototype](../../../README.md#try-the-connection-study) loads the model and edits the layout. Flows and migrations remain design examples. Evidence keys in comments refer to the [public source index](../SOURCES.md).
+
+### Reading the draft in the editor
+
+The desktop reader supports ordered `step` edges, `use instance.path` with
+a sequence of template steps, a leading `follow other through=edge` and a
+final `stop "reason"`. A top-level flow belongs to the anonymous system.
+For a named model, write `flow pooled "Pooled session" model=region { … }`.
+Opening a flow checks port continuity through boundary wires. The reader
+reports a disconnected path, ambiguous wiring, a missing or repeated
+`through` target or a cycle in `follow`. A path with several possible
+routes through a boundary needs a future syntax for choosing one.
+
+Each occurrence keeps its own number. Gaps in numbering show where the
+current layout abstracts interactions. Closing the reader drops its filter.
+Editing flows currently requires changing the KDL and reopening the project.

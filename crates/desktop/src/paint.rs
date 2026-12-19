@@ -130,6 +130,17 @@ impl Brush<'_> {
             return;
         }
         if actual > width + 2. {
+            // Keep a recognizable prefix at the minimum text size. Shape
+            // boundaries avoid cutting through a multibyte character.
+            if strong
+                && width >= 16.
+                && !label.ends_with('…')
+                && let Some(end) = line.index_for_x(px(width - font_size - 1.))
+                && let Some(prefix) = label.get(..end)
+                && !prefix.is_empty()
+            {
+                self.text(p, &format!("{prefix}…"), font_size, color, width, strong);
+            }
             return;
         }
         let _ = line.paint(
@@ -229,7 +240,14 @@ impl Editor {
             } else {
                 0xafbed0
             };
-            let bg = if expanded { 0xe7eef7 } else { WHITE };
+            let dim = self.reader.as_ref().is_some_and(|reader| reader.dim(id));
+            let bg = if dim {
+                0xeff3f7
+            } else if expanded {
+                0xe7eef7
+            } else {
+                WHITE
+            };
             if z >= 0.45 {
                 b.rect(pos + pt(0., 3.), extent, 10. * z, 0xdce3eb, 0xdce3eb);
             }
@@ -270,7 +288,9 @@ impl Editor {
             }
             let e = &m.links[link.index];
             let (smooth, branch) = (link.smooth, link.branch);
-            let color = if e.from.name == "direct" || e.from.name == "pooled" {
+            let color = if let Some(reader) = &self.reader {
+                reader.color(link.index)
+            } else if e.from.name == "direct" || e.from.name == "pooled" {
                 tint(&e.from.name)
             } else {
                 tint(&e.to.name)
@@ -386,6 +406,8 @@ impl Editor {
         }
         for &(id, r) in &nodes {
             let n = &m.nodes[id];
+            let dim = self.reader.as_ref().is_some_and(|reader| reader.dim(id));
+            let ink = if dim { 0x8a9bae } else { INK };
             let pos = cam.screen(r.pos);
             let open = self.project.layout.expanded.contains(id);
             let expandable = !n.children.is_empty();
@@ -406,7 +428,7 @@ impl Editor {
                         pt(left + 8. * z, pos.y + (height - 12.) * 0.5),
                         label,
                         9.,
-                        INK,
+                        ink,
                         width,
                         true,
                     );
@@ -414,10 +436,10 @@ impl Editor {
                 if expandable {
                     let center = pos + pt(r.size.x - 20., 20.) * z;
                     let arm = pt((8. * z).max(1.), 0.);
-                    b.line(center - arm, center + arm, INK);
+                    b.line(center - arm, center + arm, ink);
                     if !open {
                         let arm = pt(0., arm.x);
-                        b.line(center - arm, center + arm, INK);
+                        b.line(center - arm, center + arm, ink);
                     }
                 }
                 if dirty {
@@ -453,16 +475,16 @@ impl Editor {
                 pos + pt(12., if z < 0.55 { 12. } else { 26. }) * z,
                 &n.label,
                 (14. * z).max(9.),
-                INK,
+                ink,
                 width,
                 true,
             );
             if expandable {
                 let p = pos + pt(r.size.x - 30., 10.) * z;
                 b.rect(p, pt(20., 20.) * z, 5. * z, WHITE, 0xb7c8db);
-                b.line(p + pt(6., 10.) * z, p + pt(14., 10.) * z, INK);
+                b.line(p + pt(6., 10.) * z, p + pt(14., 10.) * z, ink);
                 if !open {
-                    b.line(p + pt(10., 6.) * z, p + pt(10., 14.) * z, INK);
+                    b.line(p + pt(10., 6.) * z, p + pt(10., 14.) * z, ink);
                 }
             }
             for (output, ports) in [(false, &n.inputs), (true, &n.outputs)] {
@@ -475,7 +497,13 @@ impl Editor {
                             name: name.clone(),
                         },
                     ));
-                    b.rect(at - pt(4., 4.), pt(8., 8.), 4., tint(name), WHITE);
+                    b.rect(
+                        at - pt(4., 4.),
+                        pt(8., 8.),
+                        4.,
+                        if dim { 0xc6d0dc } else { tint(name) },
+                        WHITE,
+                    );
                 }
             }
         }
@@ -524,7 +552,7 @@ impl Editor {
             .then(|| s.hit(cam.world(xy(b.w.mouse_position()))))
             .flatten();
         let detail = hovered
-            .filter(|_| !show_ports(z))
+            .filter(|_| !show_ports(z) || self.reader.is_some())
             .map(|id| format!("{}   ·   {id}", m.nodes[id].label));
         let dependency = hovered
             .and_then(|id| self.dirty_instances.get(id))

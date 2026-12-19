@@ -1,6 +1,6 @@
 # Nuanced
 
-Nuanced is a native architecture diagram editor for exploring systems at different levels of detail. Request flows and migrations are planned.
+Nuanced is a native architecture diagram editor for exploring systems at different levels of detail. Follow a request across nested components and inspect failure paths. Migration review is planned.
 
 Imagine following a purchase from Checkout to Payments. Zoom into Payments to see how the router chooses a processor. Step through a migration to see the new processor take over while the rest of the diagram stays in place.
 
@@ -34,6 +34,21 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 | Ctrl/Cmd+S | Save the active tab |
 | Commands → Save all documents | Save every edited layout and template |
 | Commands → Go back or Go forward | Return to a document with its previous camera and selection |
+
+### Follow a request
+
+Choose **Commands → Follow flow pooled**. Select an interaction or use Previous
+and Next. Orange shows the current step through the enclosing ports. Teal
+shows the rest of the path. Collapse Proxy A to skip internal steps, then
+expand it to inspect them again. Switch to **Follow flow rejected** to see
+where authentication stops the request.
+
+![Flow reader highlighting the pooled connection across Proxy and Compute](docs/flow.png)
+
+**Hide others** filters the diagram temporarily. **Dim others** restores the
+surrounding context. Both respect the view's hidden components and connections.
+Opening the layout inspector or another tab closes the reader. The [draft
+flow syntax](example/neon/format/README.md) is experimental.
 
 **Save writes to the project you opened.** Use a copy of the example if you want to experiment without changing tracked files. Run `git diff -- example/neon/format` to inspect your edit. The editor reads the [draft-1 connection study](example/neon/format/), including definitions in subdirectories. Reopen to reload external text edits. Flow and migration declarations are left untouched.
 

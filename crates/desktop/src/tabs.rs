@@ -43,6 +43,7 @@ impl Editor {
             self.status = e.to_string();
             return;
         }
+        self.reader = None;
         self.status.clear();
         self.picking = None;
         self.inactive.insert(

@@ -1,6 +1,7 @@
 use gpui::{prelude::*, *};
 use nuanced_core::{Camera, Layered, Layout, LayoutEngine, Point as XY, Scene, parent, pt};
 use nuanced_kdl::{ModelEdit, Project};
+mod flows;
 mod model;
 use nuanced_core::Direction as HistoryDirection;
 mod inspector;
@@ -156,6 +157,7 @@ struct Editor {
     resolved: Layout,
     physics: bool,
     inspect: bool,
+    reader: Option<flows::Reader>,
     picking: Option<inspector::Pick>,
     before_drag: Option<Scene>,
     transition: Option<(Scene, std::time::Instant)>,
@@ -165,6 +167,7 @@ struct Editor {
 }
 #[derive(Clone, Copy)]
 enum Action {
+    Flow(flows::Command),
     Visibility(visibility::Visibility),
     Inspect,
     Model(model::Command),
@@ -231,6 +234,7 @@ impl Editor {
             ctrl: false,
             physics: false,
             inspect: false,
+            reader: None,
             picking: None,
             before_drag: None,
             transition: None,
@@ -247,10 +251,14 @@ impl Editor {
         self.routes.take();
         self.transition = None;
         self.resolved = self.project.resolved();
+        self.filter_flow();
         self.dirty_instances = self.project.dirty_instances();
         self.scene = self
             .engine
             .arrange_with(&self.project.model, &self.resolved, self.physics);
+        if let Some(r) = &mut self.reader {
+            r.project(&self.scene);
+        }
         self.selected = self
             .selected
             .take()
@@ -297,7 +305,11 @@ impl Editor {
                 }
             }
             Action::Open(i) => self.open(&self.project.names()[i], w),
+            Action::Flow(cmd) => self.flow_action(cmd, w),
             Action::Inspect => {
+                if self.reader.take().is_some() {
+                    self.rebuild();
+                }
                 self.inspect = !self.inspect;
                 self.action(Action::Fit, w);
             }
@@ -355,7 +367,15 @@ impl Editor {
             Action::Fit => {
                 self.camera = Camera::fit(
                     self.routes().bounds,
-                    viewport(w) - pt(if self.inspect { inspector::WIDTH } else { 0. }, 0.),
+                    viewport(w)
+                        - pt(
+                            if self.inspect || self.reader.is_some() {
+                                inspector::WIDTH
+                            } else {
+                                0.
+                            },
+                            0.,
+                        ),
                 )
             }
             Action::Save | Action::SaveAll => {
@@ -606,6 +626,7 @@ impl Render for Editor {
                     this.motion(xy(e.position));
                     cx.notify()
                 } else if this.ctrl
+                    || this.reader.is_some()
                     || !this.dirty_instances.is_empty()
                     || !paint::show_ports(this.camera.scale)
                 {
@@ -629,6 +650,7 @@ impl Render for Editor {
             )
             .child(self.tab_bar(w, cx))
             .when(self.inspect, |root| root.child(self.inspector(cx)))
+            .when_some(self.reader.as_ref(), |root, r| root.child(r.panel(cx)))
             .when_some(self.palette.as_ref(), |root, p| root.child(p.render(cx)))
     }
 }

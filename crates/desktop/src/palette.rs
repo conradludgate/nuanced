@@ -162,6 +162,7 @@ impl Editor {
         if self.project.history_len(HistoryDirection::Redo) > 0 {
             commands.push((Action::Redo, "Redo last edit".into()));
         }
+        self.flow_commands(&mut commands);
         self.visibility_commands(&mut commands);
         if let Some(id) = &self.selected {
             let label = if self.project.layout.focus.contains(id) {

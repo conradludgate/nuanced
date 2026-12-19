@@ -25,7 +25,7 @@ pub(super) fn capture_target(control: Div, name: String) -> Div {
         }
     })
 }
-fn click_target(cx: &mut VisualTestContext, name: &str) -> Point<Pixels> {
+pub(super) fn click_target(cx: &mut VisualTestContext, name: &str) -> Point<Pixels> {
     cx.update(|w, cx| cx.global::<ClickTargets>().0[&w.window_handle().window_id()][name])
 }
 
@@ -141,6 +141,7 @@ fn snapshots() -> anyhow::Result<()> {
     let mut differences = vec![];
     for name in [
         "expanded",
+        "flow",
         "catalogue",
         "collapsed",
         "moved",
@@ -219,6 +220,10 @@ fn snapshots() -> anyhow::Result<()> {
                     editor.action(Action::Fit, w);
                     editor.ctrl = true;
                 }
+                if name == "flow" {
+                    editor.action(Action::Flow(flows::Command::Open(0)), w);
+                    editor.action(Action::Flow(flows::Command::Select(4)), w);
+                }
                 if name == "catalogue" {
                     editor.catalogue(false);
                 }
@@ -237,7 +242,7 @@ fn snapshots() -> anyhow::Result<()> {
         frame.save(out.join(format!("{name}.png")))?;
         let reference = match name {
             "expanded" => "connection-study",
-            "constraints" | "reflow" | "workspace" | "model" | "catalogue" => name,
+            "constraints" | "reflow" | "workspace" | "model" | "catalogue" | "flow" => name,
             _ => continue,
         };
         let expected = image::open(format!("../../docs/{reference}.png"))?.into_rgba8();
@@ -349,7 +354,7 @@ fn reset_cancel_and_restore(cx: &mut TestAppContext) {
     });
 }
 
-fn keys(cx: &mut VisualTestContext, sequence: &str) {
+pub(super) fn keys(cx: &mut VisualTestContext, sequence: &str) {
     if cfg!(target_os = "macos") {
         cx.simulate_keystrokes(&sequence.replace("ctrl-", "cmd-"))
     } else {
