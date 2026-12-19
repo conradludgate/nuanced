@@ -93,6 +93,20 @@ fn main() {
                 }
             }
         });
+        if group == 0 && size > 3 {
+            let mut m = m.clone();
+            m.links[0].to = m.links.last().unwrap().to.clone();
+            let mut guided = scene.clone();
+            guided.guides.insert(
+                "edge1".into(),
+                Guide {
+                    side: Side::Above,
+                    obstacle: format!("node{}", size / 2),
+                    gap: 32,
+                },
+            );
+            measure("guided detour", || guided.route(&m, &m.links[0]));
+        }
         let id = scene.order.last().unwrap();
         let target = scene.boxes[id].pos + pt(0., 20.);
         let mut preview = scene.clone();

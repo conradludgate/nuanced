@@ -213,23 +213,26 @@ pub trait LayoutEngine {
             guides: l.routes.clone(),
             ..Default::default()
         };
-        place(self, m, l, "", &mut s);
+        // Only index visible scopes. Preserve declaration order even if
+        // links from multiple nested containers are interleaved.
+        let mut by_scope = BTreeMap::<&str, Vec<&Link>>::new();
+        for (i, e) in m.links.iter().enumerate() {
+            if e.scope.is_empty() || l.expanded.contains(&e.scope) {
+                by_scope.entry(&e.scope).or_default().push(e);
+                s.links.push(i);
+            }
+        }
+        place(self, m, l, "", &mut s, &by_scope);
         for id in &s.order {
             if let Some(p) = s.boxes.get(parent(id)).copied() {
                 let r = s.boxes.get_mut(id).unwrap();
                 r.pos = r.pos + p.pos;
             }
         }
-        s.links = m
-            .links
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| {
-                e.scope.is_empty()
-                    || (s.boxes.contains_key(&e.scope) && l.expanded.contains(&e.scope))
-            })
-            .map(|(i, _)| i)
-            .collect();
+        s.links.retain(|&i| {
+            let scope = &m.links[i].scope;
+            scope.is_empty() || s.boxes.contains_key(scope)
+        });
         s.align_boundaries(m);
         s
     }
@@ -244,6 +247,7 @@ fn place(
     l: &Layout,
     scope: &str,
     s: &mut Scene,
+    by_scope: &BTreeMap<&str, Vec<&Link>>,
 ) -> Point {
     let children = &m.nodes[scope].children;
     let mut sizes = vec![];
@@ -251,7 +255,7 @@ fn place(
         s.order.push(id.clone());
         let n = &m.nodes[id];
         let size = if !n.children.is_empty() && l.expanded.contains(id) {
-            place(engine, m, l, id, s)
+            place(engine, m, l, id, s, by_scope)
         } else {
             pt(
                 if scope.is_empty() && m.nodes[""].template.is_none() {
@@ -266,13 +270,13 @@ fn place(
     }
     let indices: BTreeMap<_, _> = children.iter().enumerate().map(|(i, id)| (id, i)).collect();
     // A shared output needs room for a visible branch before the next input.
-    let local: Vec<_> = m.links.iter().filter(|e| e.scope == scope).collect();
+    let local = by_scope.get(scope).map(Vec::as_slice).unwrap_or_default();
     let boundary_sources: BTreeSet<_> = local
         .iter()
         .filter(|e| e.to.node == scope)
         .map(|e| &e.from)
         .collect();
-    for e in &local {
+    for e in local {
         if e.to.node != scope && boundary_sources.contains(&e.from) {
             s.branches
                 .entry(scope.into())
@@ -281,7 +285,7 @@ fn place(
         }
     }
     let edges = local
-        .into_iter()
+        .iter()
         .filter_map(|e| Some((*indices.get(&e.from.node)?, *indices.get(&e.to.node)?)))
         .collect();
     let level = Level {

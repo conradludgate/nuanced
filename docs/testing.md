@@ -23,7 +23,7 @@ For an initial native timing check, run `NUANCED_MEASURE_PAN=1 cargo run --locke
 
 Run `cargo run --locked --release -p nuanced-core --example geometry -- 500` for a single chain and groups of five under expanded parents. Increase the argument to 2000 for a larger comparison. Each operation has one warmup and 21 measured samples. The drag moves the final node down 20 units, causing its parent to grow in the grouped case. Pan geometry measures only transforming cached points. It excludes GPUI drawing, input processing and frame pacing.
 
-On the development Linux machine the 500-node chain took 5.67 ms median to compute bounds with individual routing calls. Sharing sibling obstacles brought that to 0.26 ms including branch detection and route bounds. These fixtures exercise mostly straight paths. Guided detours and congested graphs need separate measurement.
+On the development Linux machine the 500-node chain took 5.67 ms median to compute bounds with individual routing calls. Sharing sibling obstacles brought that to 0.26 ms including branch detection and route bounds. The guided detour connects the first and last nodes above the middle sibling. With 2000 nodes this took 49.1 ms median using grid search. Trying each clear right-angle path to the waypoint first reduced that to 0.07 ms. Congested layouts can still require a grid search.
 
 ## The first regression test
 

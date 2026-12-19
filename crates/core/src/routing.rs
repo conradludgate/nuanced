@@ -30,6 +30,18 @@ fn compact(path: Vec<Point>) -> Vec<Point> {
 // Search the grid induced by obstacle boundaries only on a detour. The cost
 // includes a small turn penalty so equal-length paths favour long segments.
 fn search(a: Point, b: Point, blocks: &[Rect]) -> Option<Vec<Point>> {
+    // A clear elbow already achieves minimum Manhattan distance and
+    // bend count. A guide often splits a long detour into two such legs.
+    for corner in [pt(a.x, b.y), pt(b.x, a.y)] {
+        if clear(a, corner, blocks) && clear(corner, b, blocks) {
+            return Some(compact(vec![a, corner, b]));
+        }
+    }
+    // An impossible waypoint inside a sibling is unreachable from every
+    // grid line. Skip the search and let the caller try the default route.
+    if !clear(a, a, blocks) || !clear(b, b, blocks) {
+        return None;
+    }
     let (mut xs, mut ys) = (vec![a.x, b.x], vec![a.y, b.y]);
     for r in blocks {
         xs.extend([r.pos.x - 6., r.end().x + 6.]);
@@ -294,4 +306,24 @@ fn return_lane(
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // r[verify layout.routing]
+    #[test]
+    fn clear_elbows_and_blocked_guides() {
+        let blocks = [Rect {
+            pos: pt(10., 10.),
+            size: pt(30., 40.),
+        }];
+        let a = pt(0., 30.);
+        let b = pt(70., 0.);
+        assert_eq!(search(a, b, &blocks), Some(vec![a, pt(0., 0.), b]));
+        assert_eq!(search(b, a, &blocks), Some(vec![b, pt(0., 0.), a]));
+        assert!(search(a, pt(20., 20.), &blocks).is_none());
+        let path = search(a, pt(70., 30.), &blocks).unwrap();
+        assert!(path.windows(2).all(|p| clear(p[0], p[1], &blocks)));
+    }
 }
