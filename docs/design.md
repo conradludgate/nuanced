@@ -26,6 +26,16 @@ Each agent has its own identity, even when two agents use the same model. If one
 
 This history could stay local alongside the checkout. Whether to share any of it with collaborators is a separate decision from committing the model and layout to Git.
 
+### Apply edits live and undo by request
+
+Agent edits appear immediately without a per-edit approval step. A reader can undo a request from its conversation even after the agent disconnects.
+
+Suppose an agent moves the pool and PgBouncer. Meanwhile, another agent changes the pool's label. Undoing the first request should restore both positions and keep the new label.
+
+A harder case arises if the reader subsequently drags PgBouncer elsewhere. One possible policy is to restore the pool's position, keep the reader's placement and report that part of the request was skipped. If an agent added a port that another person has since wired up, removing it would also affect their work. Leave that dependency intact and surface the conflict.
+
+The local editor could record each operation's author, request, affected properties and prior values. Undo could use this history to apply a new change against the current model. An agent could help resolve ambiguous cases. The choice of how to synchronise edits across peers remains open.
+
 ### Prepare context before a prompt
 
 As the viewport settles, Nuanced can prepare a local summary of the visible instances, connections, active flow and current selection. Selecting the pool could prioritise its connections to PgBouncer. Preparing context in the background should leave panning and editing responsive.

@@ -140,6 +140,15 @@ A user MUST be able to prompt an agent inline on a selection of one or more comp
 r[agent.history]
 Both inline prompts and integrated chat MUST let a user revisit conversation history and inspect the diff attributable to each request, excluding unrelated concurrent edits.
 
+r[agent.live]
+By default, Nuanced MUST apply agent edits directly to the open diagram without requiring approval for each edit.
+
+r[agent.undo]
+A user MUST be able to undo the edits attributable to a selected agent request while preserving independent changes by other participants.
+
+r[agent.undo.conflict]
+If undoing a request would overwrite a later edit or invalidate a dependent change, Nuanced MUST identify the conflict before discarding anyone else's work.
+
 r[agent.context]
 Nuanced MUST prepare context from the visible diagram and selection before a request without blocking interaction, and refresh stale context to reflect the view when the user submits the prompt.
 
