@@ -186,10 +186,7 @@ pub(crate) fn append(text: &str, n: &KdlNode, added: Vec<String>, edits: &mut Ed
 }
 impl Project {
     // r[impl repository.ownership]
-    pub(crate) fn edited(
-        &self,
-        views: &BTreeMap<String, Layout>,
-    ) -> Result<BTreeMap<PathBuf, String>> {
+    fn edited(&self, views: &BTreeMap<String, Layout>) -> Result<Sources> {
         let mut files = self.files.as_ref().clone();
         let mut changes: BTreeMap<PathBuf, Edits> = BTreeMap::new();
         for (name, l) in views {
@@ -207,8 +204,8 @@ impl Project {
                 .map(|(_, v)| v.clone())
                 .collect();
             let mut found = false;
-            for (path, text) in self.files.iter() {
-                let doc = parse(text)?;
+            for (path, doc) in &self.files.syntax {
+                let text = &self.files.text[path];
                 for block in doc
                     .nodes()
                     .iter()
@@ -246,26 +243,27 @@ impl Project {
                 } else {
                     self.root.join("layouts.kdl")
                 };
-                if files.contains_key(&file) {
+                if files.text.contains_key(&file) {
                     file = self.root.join(format!("{id}.view.kdl"))
                 }
-                ensure!(!files.contains_key(&file), "no free layout filename");
-                files.insert(
+                ensure!(!files.text.contains_key(&file), "no free layout filename");
+                files.replace(
                     file,
                     format!(
                         "nuanced \"draft-1\"\n{kind} {} {{\n    {}\n}}\n",
                         token(id),
                         added.join("\n    ")
                     ),
-                );
+                )?;
             }
         }
         for (path, mut edits) in changes {
             edits.sort_by_key(|(range, _)| range.start);
-            let text = files.get_mut(&path).unwrap();
+            let mut text = files.text[&path].clone();
             for (range, value) in edits.into_iter().rev() {
                 text.replace_range(range, &value)
             }
+            files.replace(path, text)?;
         }
         Ok(files)
     }
@@ -292,7 +290,7 @@ impl Project {
             Revision::SaveOnly(&self.name)
         };
         let prepare = || -> Result<_> {
-            let source = Self::replay(&self.initial_files, self.history.operations(revision))?;
+            let source = self.replay(revision)?;
             let base = Self::load(&self.root, source)?;
             let mut views = base.originals.clone();
             ensure!(
@@ -331,7 +329,7 @@ impl Project {
                 error
             }
         })?;
-        storage::publish(&self.root, &self.files, &files)?;
+        storage::publish(&self.root, &self.files.text, &files.text)?;
         self.files = Arc::new(files);
         self.history
             .mark_saved((!all).then_some(self.name.as_str()));

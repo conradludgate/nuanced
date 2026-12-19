@@ -450,3 +450,47 @@ fn fork_redo_uses_original_snapshot_and_checks_disk_before_removal() {
     assert_eq!(fs::read(path).unwrap(), original);
     assert!(!p.dirty());
 }
+
+// r[verify workspace.history.persistence]
+// r[verify workspace.save]
+#[test]
+fn repeated_labels_keep_each_tabs_saved_revision_and_undo_steps() {
+    use nuanced_core::Direction::*;
+    let d = fixture();
+    let mut p = Project::open(d.path()).unwrap();
+    let rename = |s: &str| Label {
+        component: "client".into(),
+        label: s.into(),
+    };
+    let disk = || {
+        Project::open(d.path()).unwrap().model.nodes["client"]
+            .label
+            .clone()
+    };
+    p.switch("review").unwrap();
+    for name in ["Reader", "Proxy caller", "Backend"] {
+        p.edit_model(rename(name)).unwrap();
+    }
+    p.switch("overview").unwrap();
+    p.edit_model(rename("Frontend")).unwrap();
+    p.switch("review").unwrap();
+    p.save().unwrap();
+    assert_eq!(disk(), "Backend");
+    assert_eq!(p.model.nodes["client"].label, "Frontend");
+    assert!(p.is_dirty("overview"));
+    p.step_history(Undo).unwrap();
+    p.save().unwrap();
+    assert_eq!(disk(), "Proxy caller");
+    p.switch("overview").unwrap();
+    p.step_history(Undo).unwrap();
+    assert_eq!(p.model.nodes["client"].label, "Proxy caller");
+    assert!(!p.dirty());
+    p.step_history(Redo).unwrap();
+    p.save().unwrap();
+    assert_eq!(disk(), "Frontend");
+    p.step_history(Undo).unwrap();
+    p.switch("review").unwrap();
+    p.step_history(Undo).unwrap();
+    p.save_all().unwrap();
+    assert_eq!(disk(), "Reader");
+}

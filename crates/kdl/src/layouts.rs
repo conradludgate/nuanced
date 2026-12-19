@@ -188,8 +188,8 @@ fn entry(l: &mut Layout, n: &KdlNode, m: &Model) -> Result<()> {
 
 // r[impl layout.template]
 // r[impl layout.composition]
-pub fn read(
-    files: &BTreeMap<PathBuf, String>,
+pub(super) fn read(
+    files: &Sources,
     models: &BTreeMap<String, Arc<Model>>,
 ) -> Result<(BTreeMap<String, Layout>, String)> {
     let mut layouts: BTreeMap<String, Layout> = models
@@ -198,8 +198,7 @@ pub fn read(
         .map(|k| (k.clone(), Layout::default()))
         .collect();
     let mut first = None;
-    for (file, text) in files {
-        let doc = parse(text).with_context(|| file.display().to_string())?;
+    for (file, doc) in &files.syntax {
         for n in doc.nodes() {
             let (name, m) = match n.name().value() {
                 "template-layout" => {

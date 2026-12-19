@@ -25,12 +25,32 @@ pub struct Project {
     bindings: BTreeMap<String, String>,
     history: History<editing::Change>,
     initial_catalog: Catalog,
-    initial_files: Arc<BTreeMap<PathBuf, String>>,
+    initial_files: Arc<Sources>,
     inherited: Layout,
     originals: BTreeMap<String, Layout>,
     others: BTreeMap<String, Layout>,
-    files: Arc<BTreeMap<PathBuf, String>>,
+    files: Arc<Sources>,
     root: PathBuf,
+}
+
+/// Keep the token spans and the bytes they index in the same revision.
+/// Candidate saves share syntax trees with the session baseline.
+#[derive(Clone, Debug, Default)]
+struct Sources {
+    text: BTreeMap<PathBuf, String>,
+    syntax: BTreeMap<PathBuf, Arc<KdlDocument>>,
+}
+
+impl Sources {
+    fn replace(&mut self, path: PathBuf, text: String) -> Result<()> {
+        if self.text.get(&path) == Some(&text) {
+            return Ok(());
+        }
+        let doc = parse(&text).with_context(|| path.display().to_string())?;
+        self.syntax.insert(path.clone(), Arc::new(doc));
+        self.text.insert(path, text);
+        Ok(())
+    }
 }
 
 fn parse(text: &str) -> Result<KdlDocument> {
@@ -84,25 +104,20 @@ impl Project {
         let mut paths = vec![];
         files(root, &mut paths).with_context(|| root.display().to_string())?;
         paths.sort();
-        let mut documents = BTreeMap::new();
+        let mut documents = Sources::default();
         for path in paths {
             let text = fs::read_to_string(&path).with_context(|| path.display().to_string())?;
-            documents.insert(path, text);
+            documents.replace(path, text)?;
         }
         Self::load(root, documents)
     }
 
     // r[impl model.views]
-    fn load(root: &Path, documents: BTreeMap<PathBuf, String>) -> Result<Self> {
-        let mut sources = vec![];
-        for (path, text) in &documents {
-            let doc = parse(text).with_context(|| path.display().to_string())?;
-            sources.push((path, doc));
-        }
+    fn load(root: &Path, documents: Sources) -> Result<Self> {
         let mut templates = BTreeMap::new();
         let mut roots = BTreeMap::<String, Vec<Def>>::new();
         let mut bindings = BTreeMap::new();
-        for (path, doc) in &sources {
+        for (path, doc) in &documents.syntax {
             for n in &doc.nodes()[1..] {
                 let def = (path.as_path(), n);
                 match n.name().value() {

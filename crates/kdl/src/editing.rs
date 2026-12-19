@@ -15,7 +15,7 @@ pub(crate) struct Change {
 
 // The empty scope covers draft-1 projects with loose top-level declarations.
 fn locate(
-    files: &Documents,
+    files: &Sources,
     scope: &str,
     component: Option<&str>,
 ) -> Result<(PathBuf, Option<KdlNode>)> {
@@ -23,8 +23,7 @@ fn locate(
         .strip_prefix('@')
         .map_or(("model", scope), |t| ("template", t));
     // New members append to the last fragment, preserving declaration order.
-    for (path, text) in files.iter().rev() {
-        let doc = parse(text)?;
+    for (path, doc) in files.syntax.iter().rev() {
         for n in doc.nodes().iter().rev() {
             if scope.is_empty() {
                 if n.name().value() == "component"
@@ -112,14 +111,14 @@ fn drop_copied_ids(n: &KdlNode, offset: usize, text: &mut String) {
 }
 
 impl Change {
-    fn apply(&self, files: &mut Documents) -> Result<()> {
+    fn apply(&self, files: &mut Sources) -> Result<()> {
         for (path, data) in &self.created {
             ensure!(
-                !files.contains_key(path),
+                !files.text.contains_key(path),
                 "{} already exists",
                 path.display()
             );
-            files.insert(path.clone(), data.clone());
+            files.replace(path.clone(), data.clone())?;
         }
         let component = match &self.edit {
             ModelEdit::Port { component, .. }
@@ -133,7 +132,8 @@ impl Change {
             _ => None,
         };
         let (path, n) = locate(files, &self.scope, component)?;
-        let text = files.get_mut(&path).unwrap();
+        let mut updated = files.text[&path].clone();
+        let text = &mut updated;
         match &self.edit {
             ModelEdit::Add { key, template } => {
                 let suffix = template
@@ -196,7 +196,7 @@ impl Change {
                 text.replace_range(value_range(text, e)?, &token(template));
             }
         }
-        Ok(())
+        files.replace(path, updated)
     }
 }
 
@@ -207,12 +207,23 @@ impl Project {
             .map_or(self.name.as_str(), String::as_str)
     }
 
-    pub(crate) fn replay<'a>(
-        files: &Documents,
-        changes: impl IntoIterator<Item = &'a Change>,
-    ) -> Result<Documents> {
-        let mut result = files.clone();
-        for change in changes {
+    // Labels have no effect on reference resolution and forks carry their
+    // own snapshots. Patch only the final label per declaration in this
+    // revision. All intermediate values remain individually undoable.
+    fn changes<'a>(&'a self, revision: Revision<'a>) -> impl Iterator<Item = &'a Change> {
+        let mut labels = BTreeSet::new();
+        let mut changes: Vec<_> = self.history.operations(revision).collect();
+        changes.reverse();
+        changes.retain(|change| match &change.edit {
+            ModelEdit::Label { component, .. } => labels.insert((&change.scope, component)),
+            _ => true,
+        });
+        changes.into_iter().rev()
+    }
+
+    pub(super) fn replay(&self, revision: Revision<'_>) -> Result<Sources> {
+        let mut result = self.initial_files.as_ref().clone();
+        for change in self.changes(revision) {
             change.apply(&mut result)?;
         }
         Ok(result)
@@ -238,13 +249,10 @@ impl Project {
             .and_then(|n| n.template.as_ref())
             .context("select a template instance")?;
         let source = format!("@{t}");
-        let files = Self::replay(
-            &self.initial_files,
-            self.history.operations(Revision::Current),
-        )?;
+        let files = self.replay(Revision::Current)?;
         let (path, n) = locate(&files, &source, None)?;
         let n = n.unwrap();
-        let text = &files[&path];
+        let text = &files.text[&path];
         let span = n.span();
         let name = value_range(text, n.entry(0).unwrap())?;
         let mut definition = text[span.offset()..span.offset() + span.len()].to_string();
@@ -283,7 +291,7 @@ impl Project {
         }
         for path in created.keys() {
             ensure!(
-                !files.contains_key(path),
+                !files.text.contains_key(path),
                 "{} already exists",
                 path.display()
             );
@@ -313,7 +321,7 @@ impl Project {
             created = self.fork_files(component, template)?;
             let key = format!("@{template}");
             ensure!(
-                !self.files.keys().any(|p| created.contains_key(p)),
+                !self.files.text.keys().any(|p| created.contains_key(p)),
                 "save the previous fork removal first"
             );
             self.history.forget_empty_track(&key);
@@ -345,8 +353,7 @@ impl Project {
     }
 
     pub(crate) fn catalog_for(&self, revision: Revision<'_>) -> Result<Catalog> {
-        self.history
-            .operations(revision)
+        self.changes(revision)
             .try_fold(self.initial_catalog.clone(), |catalog, c| {
                 catalog
                     .edited_with_snapshot(

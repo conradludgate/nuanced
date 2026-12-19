@@ -25,6 +25,10 @@ Run `cargo run --locked --release -p nuanced-core --example geometry -- 500` for
 
 On the development Linux machine the 500-node chain took 5.67 ms median to compute bounds with individual routing calls. Sharing sibling obstacles brought that to 0.26 ms including branch detection and route bounds. The guided detour connects the first and last nodes above the middle sibling. With 2000 nodes this took 49.1 ms median using grid search. Trying each clear right-angle path to the waypoint first reduced that to 0.07 ms. Congested layouts can still require a grid search.
 
+## Workspace timing
+
+Run `cargo run --locked --release -p nuanced-kdl --example workspace -- 100 20` to edit one component label 100 times in a temporary project with 20 other files. The probe verifies the saved label, undoes and redoes one change and saves five placements. The files stay in the temporary directory. In a Linux release run, saving the 100 edits took about 290 ms with repeated parsing. Reusing parsed files and writing the final label took 0.7–1.3 ms. These figures measure repeated replacements of one field. A sequence of distinct component additions needs more work.
+
 ## The first regression test
 
 Use a disposable copy of the [connection study](../example/neon/format/) so tests can exercise real file writes. Capture the original bytes of every file. Use the same input for the core tests and the desktop walkthrough.
