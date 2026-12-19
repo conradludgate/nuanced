@@ -1,0 +1,76 @@
+# Reactive layout milestone
+
+Use the same architecture for several diagrams and keep the author's instructions separate from derived geometry. Each step has an observable check.
+
+| Step | Walkthrough | Tracey |
+| --- | --- | --- |
+| Composition | Open two named views of two template instances. Change one gap and inherit the rest. | `layout.template`, `layout.instance`, `layout.composition` |
+| Constraints and physics | Drag one aligned instance and follow its neighbour. Pin one, compare the same inputs with physics on and off, and try a conflicting rule. | `layout.constraints`, `layout.drag`, `layout.physics` |
+| Reactive expansion | Expand and collapse in different orders. Interrupt the transition and check final positions. | `layout.motion`, `layout.collapse.reflow` |
+| Routing | Move an obstacle and check that a link follows its requested side and port. | `layout.routing` |
+| Visual editing and saving | Inspect tethers, adjust a constraint, undo and save. Check the diff and repeat after an external edit. | `layout.inspector`, `layout.multifile` |
+
+## Try the inspector
+
+Run `cargo run --locked -p nuanced-desktop -- example/reactive` from the workspace root. On NixOS enter `nix-shell` first. Use a disposable checkout for save experiments.
+
+![Proxy A and Proxy B aligned in the constraint inspector](constraints.png)
+
+1. Open **Commands → Open constraint inspector**. Click blank space to see all rules or select a component to narrow the list. Purple dashed lines show relationships. A square on the wire is a route guide.
+2. Drag the header of Proxy B to the right. The left edges stay aligned. Ghost outlines show previous positions. The solver moves A with B and the editor records B's placement. Undo the move.
+3. Select Proxy A and choose **Pin**. Try the same drag. Required alignment and the pin now restrict B's horizontal movement. Undo the pin. Collapse A and watch B maintain the specified gap below it.
+4. Select a child and choose **Align left**, **Align top**, **Right of** or **Below**, then click a sibling. The first selection is positioned relative to the second. Escape cancels picking. Change a gap in increments of eight units. Click the strength to cycle it. Amber marks unmet soft relationships and red marks conflicting required ones. Disable a rule to suspend it, remove a local rule or restore an inherited default.
+5. Drag a port vertically to set its anchor. Select its owner to restore automatic alignment. Choose **Route … past** on a source, click another sibling as the obstacle, choose a side in the inspector and drag the square to adjust clearance.
+6. Search for **Open layout overview**, then return to **review**. Each layout retains its own pending edits and undo history. **Save writes all edited views**. Check `git diff -- example/reactive` and reopen. The command palette also switches seed engines and toggles experimental physics. Those two preferences are local to the session.
+
+## Layout files
+
+The [example](../example/reactive/) has a model, one template layout and two files contributing to `review`. The first named layout in sorted file order opens by default. Blocks with the same name contribute to that layout. A duplicate placement, expansion, rule key, override, anchor or route produces a diagnostic. Each file begins with `nuanced "draft-1"`.
+
+```kdl
+template-layout gateway {
+    right-of outbound pool auth gap=36
+    align-top row pool auth strength=strong
+}
+```
+
+References inside template rules resolve in the instance's scope. Put the template layout alongside the template or in another directory. A view can override the gap, strength or disabled flag separately. The rule key stays stable if its position in the file changes. A missing target fails to load.
+
+```kdl
+layout review {
+    override proxy-b outbound gap=64
+    align-left column proxy-b proxy-a
+    below stack proxy-b proxy-a gap=56
+    pin origin client 0 160
+    anchor db.direct 0.75
+    route direct below=proxy-a gap=24
+}
+```
+
+| Declaration | Meaning |
+| --- | --- |
+| `align-left key a b`, `align-top key a b` | Match the specified edges of siblings. An optional signed gap offsets A from B. |
+| `right-of key a b`, `below key a b` | Place A beyond B's current extent by the specified gap. A zero gap means touching edges. |
+| `pin key a x y` | Keep A's top left at the given parent-relative position. |
+| `strength=required`, `strong`, `preferred` | Required by default. Strong suggestions outweigh authored stays, preferred ones outweigh generated stays. Add `disabled=#true` to suspend a rule. |
+| `anchor component.port fraction` | Set the vertical fraction of the appropriate side between 0 and 1. |
+| `route edge below=component gap=24` | One guide per named edge. Choose above, below, left or right and a gap of at least 4. Use fully qualified references inside nested groups. |
+| `place proxy-b 310 464 priority-x=1` | The editor marks which placement most recently drove a constrained axis. Higher priorities win over earlier stays. An x-only edit lets the y relationship react to height changes. |
+
+The KDL snippets illustrate the vocabulary. Avoid copying the same declaration into both fragments of a layout.
+
+## What the experiment showed
+
+The built-in layered engine or Graphlay seeds each open group. Nuanced resolves siblings bottom up. Kasuari handles linear equalities and containment bounds. Geometry selects separation directions for up to four collision passes. Incompatible required rules are flagged. Review those conflicts before saving. Overlap resolution is best effort for crowded or contradictory layouts.
+
+**Enable experimental physics** adds 48 fixed simulation steps before solving. Springs pull generated nodes toward the seed and their requested relationships. Damping and repulsion soften close placements. Authored positions stay fixed during this proposal phase. Kasuari then applies required relationships to the result. The simulation runs synchronously and does not run on pointer moves. A separate 180 ms interpolation displays expansion and collapse. Frame cadence does not choose the final positions.
+
+In the [collision comparison](../crates/kdl/tests/reactive.rs) the generated client's right edge starts 16 units from Proxy A. The solver alone leaves the gap at 16. With physics the gap settles near 23. The required column alignment and vertical gap hold in both runs. This is a small deterministic example. Physics remains off by default until larger diagrams establish its cost and usefulness.
+
+The router tries an orthogonal path first, then searches a grid around sibling bounds when a guide or obstacle requires a detour. An obstructed waypoint falls back to automatic routing. When no path can be found the initial route remains visible. Dense diagrams can still have crossings. Routing, solving and painting run on the UI thread.
+
+## Saving and recovery
+
+Existing declarations stay in their owning fragments. New entries go into the first block of that layout. Only changed tokens, inserted entries and removed entries are patched. Instance edits never rewrite template defaults. Reset layout clears positions, axis priorities and expansion state, leaving constraints, guides and anchors in place.
+
+The editor reparses and compares the composed candidate, stages replacements and backups, then checks the project's KDL file list and original bytes before publishing. On an external change it leaves pending edits in memory. Preserve those edits before closing. A later replacement failure triggers best-effort rollback. Replacement is atomic per file. A process crash or a concurrent write after the check can still leave inconsistent files. The editor has no filesystem transaction or merge UI.

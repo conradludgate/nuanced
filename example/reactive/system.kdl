@@ -1,0 +1,28 @@
+nuanced "draft-1"
+
+template gateway {
+    in request
+    out session
+    component auth "Authenticate" {
+        in request
+        out allowed
+        component cache "Token cache" { in lookup; out result }
+        wire self.request cache.lookup
+        wire cache.result self.allowed
+    }
+    component pool "Pool" { in open; out session }
+    wire self.request auth.request
+    edge open auth.allowed pool.open
+    wire pool.session self.session
+}
+
+component client "Client" { in ack; out a b }
+component proxy-a "Proxy A" template=gateway
+component proxy-b "Proxy B" template=gateway
+component db "Shared database" { in pooled direct; out ack }
+
+edge first client.a proxy-a.request
+edge second client.b proxy-b.request
+edge pooled proxy-a.session db.pooled
+edge direct proxy-b.session db.direct
+edge ack db.ack client.ack

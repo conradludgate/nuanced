@@ -1,0 +1,5 @@
+nuanced "draft-1"
+template-layout gateway {
+    right-of outbound pool auth gap=36
+    align-top row pool auth strength=strong
+}

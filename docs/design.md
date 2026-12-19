@@ -288,7 +288,7 @@ A layout algorithm could seed a new diagram. People and agents could adjust the 
 
 The Proxy team can publish a default arrangement for the components *inside* Proxy. The surrounding diagram decides where each Proxy sits and whether it is expanded. The default layout references the template by key, so the architecture definition needs no knowledge of presentation files.
 
-The following KDL illustrates the proposal. The desktop prototype does not yet parse these declarations.
+The desktop editor supports the following draft syntax. See the [reactive layout walkthrough](reactive-layout.md) for a runnable example.
 
 In a separate `proxy.layout.kdl` file, the template author gives each constraint a key local to Proxy.
 
@@ -313,7 +313,7 @@ Both instances keep the handshake rule. The outbound rule places each connector 
 
 To test inheritance, change the default gaps to 28 and 40, then reopen the view. Both handshake gaps should be 28. The outbound gaps should be 40 and 64. Delete the override and Proxy B should pick up 40. A second layout with no override should have used 40 for both instances throughout.
 
-The example proposes overriding individual fields by stable constraint key. If a key disappears, report the unresolved override at its source. Matching by declaration order could silently change a different rule.
+The editor overrides individual fields by stable constraint key. If a key disappears, report the unresolved override at its source. Matching by declaration order could silently change a different rule.
 
 ### Edit in text and on the canvas
 

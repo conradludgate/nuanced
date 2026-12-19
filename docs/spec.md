@@ -175,6 +175,30 @@ An author MUST be able to define a template's default internal layout separately
 r[layout.instance]
 Within a layout, an author MUST be able to override one inherited constraint for one instance. Other constraints MUST continue to inherit changes to the defaults. Removing the override MUST restore the current default. Saving the override MUST leave the template defaults, model and other instances unchanged.
 
+r[layout.composition]
+A project MUST support switching between named layouts. A layout MUST be composable from declarations in several files with duplicate definitions diagnosed.
+
+r[layout.constraints]
+Authors MUST be able to constrain sibling alignment, relative spacing and pins with required or softer strengths. The editor MUST flag conflicting requirements and distinguish them from unmet preferences.
+
+r[layout.drag]
+During a drag, required relationships MUST move dependent neighbours on the constrained axes. Required pins MUST limit motion. Only the user's edit belongs in the authored layout.
+
+r[layout.motion]
+Expansion and collapse SHOULD animate changes to surrounding geometry. Interrupted transitions MUST leave the latest view usable and never persist intermediate frames.
+
+r[layout.physics]
+Experimental physics refinement MUST use bounded deterministic steps independent of display cadence, respect feasible required constraints and keep simulation state out of saved files.
+
+r[layout.routing]
+Authors MUST be able to set relative port anchors and request a route past a specified side of a component. Routing MUST recompute from current geometry and avoid unrelated siblings where a clear path exists.
+
+r[layout.inspector]
+An author MUST be able to inspect relationships on the canvas, see indirectly moved neighbours, add constraints and change or remove them with undo. Editing an inherited constraint in a view MUST affect only the selected instance.
+
+r[layout.multifile]
+Saving a layout MUST patch existing entries in their owning files, validate the composed result and check for external changes before replacing any file. On conflict, pending edits MUST remain recoverable.
+
 r[layout.visibility]
 A saved layout MUST preserve visibility choices for individual components and connections, including those inside expanded components.
 
