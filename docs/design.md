@@ -79,6 +79,12 @@ The architecture model could describe components, their internal structure and c
 
 A layout algorithm could seed a new diagram. People and agents could adjust the result. When a processor is added, the layout needs a way to distinguish positions worth preserving from space it can reuse.
 
+## Adjust detail as the reader zooms
+
+Zooming out of Proxy leaves less room for the labels on its ports. When “SQL over HTTP” and “WebSocket” would overlap, the view could hide those labels and keep “Proxy” legible. Zooming back in restores them as space allows. These levels of detail can preserve the positions of Proxy and its neighbours.
+
+Opening Proxy to inspect its internals is a larger change. Showing authentication and the connection pools may require more space and a new layout. One option is to let the reader request that change explicitly, so a zoom gesture can stay smooth without laying out every nested component it passes over.
+
 ## Keep navigation and editing responsive
 
 The diagram should follow the user's input throughout a pan, zoom or drag. For example, when someone drags the Payments router, they should see it move with the pointer even if recalculating all the connection paths takes longer.

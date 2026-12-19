@@ -26,7 +26,10 @@ r[view.collapse]
 A user MUST be able to represent a component and its internal structure as a single component in the diagram.
 
 r[view.expand]
-A user MUST be able to zoom into a component to inspect its modelled subcomponents and zoom back out to the enclosing architecture.
+A user MUST be able to inspect a component's modelled subcomponents and return to the enclosing architecture.
+
+r[view.zoom.detail]
+As the user zooms out, Nuanced SHOULD reduce displayed detail to keep key labels legible and limit overlap, restoring detail as space becomes available.
 
 r[view.responsiveness]
 Nuanced MUST update the visible diagram continuously as the user pans or zooms, including while the gesture is in progress.
