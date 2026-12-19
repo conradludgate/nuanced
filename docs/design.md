@@ -1,0 +1,88 @@
+# Nuanced
+
+Nuanced is an architecture diagram tool for exploring a system at different levels of detail. A team can show its service as a single component in a company-wide diagram. Someone investigating a request can zoom into that same component to see how it works.
+
+The [draft requirements](spec.md) describe the intended behaviour. The example and design choices below are proposals.
+
+## Follow a request through a change
+
+Imagine Checkout calls Payments to authorise a purchase. From Checkout's perspective, Payments is one box. Zoom into Payments and the request passes through a router to a processor. Zoom back out and the diagram shows the call from Checkout to Payments again.
+
+The Payments team is replacing the processor. At first the router sends all requests to the old processor. During the migration both processors serve traffic. Finally the team retires the old one. A reviewer stepping through these stages should be able to keep their eyes on the router. If Checkout jumps across the screen, the reviewer has to work out whether its role changed too.
+
+At the intermediate stage, the model describes two possible paths. Someone planning the migration can define and walk either flow before any traffic reaches the new processor. Both operations work without plugins or telemetry.
+
+## Share components across teams
+
+The Payments team checks its component definition into the company monorepo. The Checkout team finds Payments in the marketplace and references it in its own model. When Payments plans the migration, its maintainers can look up the teams that depend on it.
+
+A starting point for the marketplace is a searchable catalogue of definitions in Git. Looking up references in reverse could answer “Who models a dependency on Payments?” A trace answers a different question, “Who called Payments during this request?” Keeping the distinction visible matters when a team is deciding whether it can retire a component.
+
+## Proposal — follow a component back to code and docs
+
+While following a purchase through Payments, a reviewer selects the router to find out how it chooses a processor. Nuanced shows links to the routing function and the section of the migration guide that explains the rollout.
+
+The author of the function adds an attribute identifying the model component it implements. The guide's author references the same component in the relevant section. For example, using illustrative syntax, the two references might look like this.
+
+```text
+@implements("payments.router")
+function chooseProcessor(purchase) …
+```
+
+```markdown
+## Choosing a processor during rollout
+<!-- documents: payments.router -->
+```
+
+Nuanced discovers these references and builds backlinks on the model component. Every view of that component can offer the same links. If the function moves with its attribute, rediscovery updates the destination without anyone editing the diagram.
+
+## Separate the system from its presentation
+
+The architecture model could describe components, their internal structure and connections. A layout could refer to those components and describe how to draw them. Checkout could then put Payments beside its order service while Payments keeps its own view centred on the router. Moving a box in either view would leave the shared definition untouched.
+
+A layout algorithm could seed a new diagram. People and agents could adjust the result. When a processor is added, the layout needs a way to distinguish positions worth preserving from space it can reuse.
+
+## Keep navigation and editing responsive
+
+The diagram should follow the user's input throughout a pan, zoom or drag. For example, when someone drags the Payments router, they should see it move with the pointer even if recalculating all the connection paths takes longer.
+
+To evaluate responsiveness, measure the time from input to visible feedback and the gaps between frames during sustained interaction. Try both a company-wide overview and a densely connected service expanded in place.
+
+## Stretch goal — live collaboration
+
+As in Lucidchart or Excalidraw, several people could work on the same diagram at once. During a migration review, one person could move the new processor while another adjusts the router. Each would see the other's edits as they happen.
+
+## Stretch goal — live integrations
+
+### Feature flags
+
+During the Payments migration, a feature flag assigns 1% of eligible accounts to the new processor and 99% to the old one. The diagram labels both routes with their configured shares. When the team raises the rollout to 5%, the labels update to 5% and 95% in place. The reviewer can keep watching the same two paths without editing the model or refreshing the view.
+
+The unit matters. If one account sends most of the requests, 1% of accounts could generate much more than 1% of traffic. A trace can show which path one purchase took. Measuring the traffic split would require observations across requests.
+
+One possible plugin interface would let integrations attach live data to model elements. For feature flags, the model identifies the routes and an integration maps provider-specific flag variants to them. The diagram can then display the allocation without knowing how that provider stores or evaluates flags.
+
+### OpenTelemetry
+
+An optional OpenTelemetry extension could map spans from a recorded trace to model components and connections. A reviewer could follow the path of one purchase and use it as a starting point for a reusable flow.
+
+During rollout, the same mapping could highlight paths as live trace samples arrive. A reviewer might see a purchase reach the new processor while the feature flag label still reads “1% of eligible accounts”. The highlight describes one sampled request. It leaves the configured percentage and the saved flow intact.
+
+The extension would handle OpenTelemetry data and pass the mapped paths to Nuanced. Other trace sources could use the same path representation.
+
+## Open questions
+
+- How should a reviewer choose which live samples to follow on a busy diagram?
+
+- How should a viewer select an environment or audience when rollout rules vary? What should appear when the provider cannot supply a meaningful percentage or its data goes stale?
+
+- Should annotations also be able to target connections, flow steps or migration stages?
+- How should Nuanced surface references to missing components? Which Git revision should links open when browsing a historical model?
+- What diagram sizes, devices and latency targets should define a responsive experience?
+- In a shared session, can each participant zoom independently? How should simultaneous edits to the same component be resolved and saved to Git?
+- When a component expands, does it open in place, become the focus of a new view, or support both?
+- How does a call to a collapsed component map to its internal entry point? What should a viewer see when a trace contains an unknown service?
+- Are migration stages planned alternatives within one model, snapshots from Git history, or both?
+- Which positions are fixed during a migration? If the new processor cannot fit, who decides what moves?
+- What identifies a component across file moves and renames? How do we associate a reference with the team that uses it?
+- Should usage discovery include indirect dependencies or observed traffic as well as direct references?

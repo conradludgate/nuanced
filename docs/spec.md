@@ -1,0 +1,108 @@
+# Nuanced product requirements
+
+Draft for discussion. Each requirement describes behaviour a user should be able to verify.
+
+## Exploring a system
+
+r[model.diagram]
+Nuanced MUST render an architecture diagram from a system architecture model.
+
+r[view.collapse]
+A user MUST be able to represent a component and its internal structure as a single component in the diagram.
+
+r[view.expand]
+A user MUST be able to zoom into a component to inspect its modelled subcomponents and zoom back out to the enclosing architecture.
+
+r[view.responsiveness]
+Nuanced MUST update the visible diagram continuously as the user pans or zooms, including while the gesture is in progress.
+
+## Following requests
+
+r[flow.model]
+A user MUST be able to follow a request through successive connections in the model without supplying a recorded trace.
+
+r[flow.definition]
+A user MUST be able to define a flow through modelled connections without installing an extension or supplying telemetry.
+
+## Reviewing migrations
+
+r[migration.stages]
+A user MUST be able to step through a migration from the current architecture through intermediate states to the target architecture.
+
+r[migration.stability]
+When moving between successive stages, Nuanced SHOULD preserve the positions of unchanged components wherever the changed components fit in the available space.
+
+## Controlling layout
+
+r[layout.seed]
+Nuanced MUST support programmatic generation of an initial layout from the architecture model.
+
+r[layout.human]
+A person MUST be able to adjust component placement in a generated layout.
+
+r[layout.agent]
+An agent MUST be able to adjust component placement in a generated layout programmatically.
+
+r[layout.responsiveness]
+When a user drags a component, its displayed position MUST track the pointer throughout the drag without waiting for a full layout calculation to finish.
+
+## Sharing components
+
+r[repository.git]
+Teams MUST be able to version their component definitions together in a shared Git monorepo.
+
+r[catalogue.discovery]
+A team MUST be able to find components published by other teams in the shared catalogue.
+
+r[catalogue.reuse]
+A team MUST be able to reference another team's component in its architecture model without copying the definition.
+
+r[catalogue.consumers]
+A component owner MUST be able to discover which teams use that component in their architecture models.
+
+## Proposal — model backlinks
+
+These requirements are under consideration. The annotation syntax is open.
+
+r[backlinks.discovery]
+Nuanced SHOULD automatically discover references to model components in source code attributes and documentation annotations.
+
+r[backlinks.navigation]
+When a user inspects a component in any diagram, Nuanced SHOULD offer links to each discovered code declaration and documentation section that references it.
+
+r[backlinks.relocation]
+After rediscovering a moved annotation, Nuanced SHOULD link to its new location and drop the obsolete destination without requiring a model or layout edit.
+
+## Stretch goal — live collaboration
+
+This capability is optional for the initial release.
+
+r[collaboration.live]
+Multiple people SHOULD be able to edit the same diagram concurrently and see each other's changes as they happen without manually refreshing.
+
+## Stretch goal — live integrations
+
+r[integrations.plugins]
+Nuanced SHOULD let plugins supply live data for model elements without requiring changes to the diagram renderer for each provider.
+
+### Feature flags
+
+r[integrations.flags.mapping]
+Teams SHOULD be able to associate feature flag outcomes with migration routes and retain those routes when switching flag providers.
+
+r[integrations.flags.allocation]
+When a provider reports a percentage rollout, the diagram SHOULD label the affected routes with their configured shares and identify what the percentages apply to, such as eligible accounts or requests.
+
+r[integrations.flags.live]
+When the integration reports a new allocation, the open diagram SHOULD update the affected labels in place without a manual refresh or model edit.
+
+### Optional OpenTelemetry extension
+
+r[flow.trace]
+With the OpenTelemetry extension enabled, a user SHOULD be able to follow a recorded trace through the corresponding modelled components.
+
+r[integrations.otel.authoring]
+The extension SHOULD let a user draft a flow from the mapped path of a sampled request.
+
+r[integrations.otel.live]
+As live OpenTelemetry samples arrive, the extension SHOULD highlight the corresponding request paths in the open diagram without changing saved flows or configured rollout shares.
