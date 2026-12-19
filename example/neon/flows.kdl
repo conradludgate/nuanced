@@ -1,0 +1,100 @@
+// Ordered interactions. Replies travel backwards along an earlier step.
+// These are selected scenarios, not exhaustive transcripts.
+flow "cold" "TCP login with cold primary and uncached lookups" {
+    step "tcp"
+    step "login"
+    step "lookup"
+    step "auth"
+    reply "auth" "Access information"
+    reply "lookup" "Role information"
+    step "connect"
+    step "address"
+    step "wake"
+    step "start"
+    step "sync"
+    reply "sync" "Commit LSN"
+    step "backup"
+    reply "backup" "Base backup"
+    step "launch"
+    reply "wake" "Compute location"
+    reply "address" "Connection target"
+    step "direct"
+}
+flow "pooled" "WebSocket session with warm caches and a pooled endpoint" {
+    step "ws"
+    step "tunnel"
+    step "login"
+    step "lookup"
+    reply "lookup" "Cached role information"
+    step "connect"
+    step "address"
+    reply "address" "Cached compute address"
+    step "pooled"
+    step "assign"
+}
+flow "http-reuse" "HTTP query with connection reuse enabled and an idle connection" {
+    step "http"
+    step "http-login"
+    reply "http-login" "Authenticated"
+    step "borrow"
+    reply "borrow" "Reusable connection"
+    step "direct"
+    reply "direct" "Rows over the existing Postgres connection"
+    reply "http" "Query results as JSON"
+}
+flow "read-miss" "Page read after local miss with a remote layer fetch and redo" {
+    step "read"
+    step "local"
+    reply "local" "Cache miss"
+    step "page"
+    step "find"
+    step "layers"
+    reply "layers" "Required layer file"
+    step "redo"
+    reply "redo" "Reconstructed page"
+    reply "find" "Page at requested LSN"
+    reply "page" "Page bytes"
+}
+flow "branch" "Read inherited data on a child timeline" {
+    step "page"
+    step "find"
+    step "parent"
+    reply "parent" "Page version inherited from the ancestor"
+    reply "find" "Page on child timeline"
+    reply "page" "Page bytes"
+}
+flow "commit" "Synchronous commit durability" {
+    step "propose"
+    step "wal"
+    reply "wal" "Quorum acknowledges the commit record"
+    reply "propose" "Commit can proceed"
+}
+flow "ingestion" "Background WAL ingestion and layer upload" {
+    step "publish"
+    step "select-source"
+    step "ingest"
+    step "index"
+    step "layers"
+}
+flow "replication" "Read replica catches up and reads shared pages" {
+    step "replay"
+    step "replica-read"
+    reply "replica-read" "Page at replica's requested LSN"
+}
+flow "placement" "Shard placement changes" {
+    step "manage"
+    step "configure"
+    step "notify"
+}
+flow "upscale" "Memory pressure with available capacity" {
+    step "pressure"
+    step "reserve"
+    reply "reserve" "Capacity approved"
+    step "resize"
+    step "resources"
+}
+flow "log-export" "Customer enables Postgres log export" {
+    step "syslog"
+    step "logs"
+    step "export"
+}

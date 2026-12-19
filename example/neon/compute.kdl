@@ -1,0 +1,53 @@
+// The boundary groups compute responsibilities without specifying process placement.
+component "ctl" "compute_ctl" inside="compute" from="C2" {
+    in "start"
+    out "sync" "backup" "launch"
+}
+component "pgb" "PgBouncer" inside="compute" from="C3" {
+    in "pooled"
+    out "backend"
+}
+component "pg" "PostgreSQL" inside="compute" from="C2 C3 S1 S4 O1" {
+    in "session" "start"
+    out "read" "wal" "logs"
+}
+component "smgr" "Neon storage manager" inside="compute" from="S4" {
+    in "read"
+    out "local" "remote"
+}
+component "lfc" "Local file cache" inside="compute" from="S4 A1" {
+    in "read" "size"
+}
+component "proposer" "WAL proposer" inside="compute" from="S1" {
+    in "wal"
+    out "propose"
+}
+component "vm" "VM resources" inside="compute" from="A1" {
+    in "allocation"
+}
+component "monitor" "VM monitor" inside="compute" from="A1 C2" {
+    out "pressure" "size"
+}
+component "syslog" "rsyslogd" inside="compute" from="O1" {
+    in "postgres"
+    out "tcp"
+}
+
+wire "compute.start" "ctl.start"
+wire "compute.direct" "pg.session"
+wire "compute.pooled" "pgb.pooled"
+wire "compute.resize" "vm.allocation"
+wire "ctl.sync" "compute.sync"
+wire "ctl.backup" "compute.backup"
+wire "smgr.remote" "compute.page"
+wire "proposer.propose" "compute.wal"
+wire "monitor.pressure" "compute.pressure"
+wire "syslog.tcp" "compute.logs"
+
+edge "launch" "ctl.launch" "pg.start" "Start PostgreSQL after initialisation" from="C2"
+edge "assign" "pgb.backend" "pg.session" "Use a pooled backend" from="C3"
+edge "read" "pg.read" "smgr.read" "Read a relation block" from="S4"
+edge "local" "smgr.local" "lfc.read" "Check local file cache" from="S4"
+edge "propose" "pg.wal" "proposer.wal" "Supply WAL records" from="S1"
+edge "size" "monitor.size" "lfc.size" "Adjust cache size" from="A1"
+edge "syslog" "pg.logs" "syslog.postgres" "Send Postgres logs when export is enabled" from="O1"

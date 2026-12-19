@@ -1,0 +1,116 @@
+// Connections between collapsed components. See SOURCES.md for the evidence keys.
+component "client" "Postgres client" from="P1" {
+    out "tcp"
+}
+component "driver" "Neon serverless driver" from="D1" {
+    out "http" "ws"
+}
+component "proxy" "Proxy" from="P1 P2 P3 P4 P5" {
+    in "tcp" "http" "ws" "invalidate"
+    out "auth" "wake" "direct" "pooled" "usage"
+}
+component "compute" "Primary compute" from="C1 C2 C3" {
+    in "direct" "pooled" "start" "resize"
+    out "sync" "backup" "page" "wal" "pressure" "logs"
+}
+component "control" "Control plane" from="P3 C1 S5" {
+    in "auth" "wake" "placement"
+    out "start" "state"
+}
+component "control-db" "Control plane database" from="C1" {
+    in "state"
+}
+component "redis" "Redis notifications" from="P5" {
+    out "events"
+}
+component "usage" "Usage ingestion" from="P5" {
+    in "http"
+}
+component "replica" "Read-only compute" from="R1" {
+    in "wal"
+    out "page"
+}
+component "keepers" "Safekeeper group" from="S1 S2 R1" {
+    in "wal" "sync" "subscribe"
+    out "stream" "status" "archive"
+}
+component "pages" "Pageservers" from="S3 S4 S5" {
+    in "page" "backup" "stream" "status" "manage"
+    out "layers" "upcall"
+}
+component "broker" "Storage broker" from="S2" {
+    in "publish"
+    out "status"
+}
+component "bucket" "Object storage (S3)" from="S2 S3" {
+    in "layers" "wal" "maintenance"
+}
+component "scrubber" "Storage scrubber" from="S6" {
+    out "maintenance"
+}
+component "admin" "Storage API client" from="S5" {
+    out "manage"
+}
+component "controller" "Storage controller" from="S5" {
+    in "manage" "upcall"
+    out "configure" "notify" "persist"
+}
+component "controller-db" "Controller PostgreSQL" from="S5" {
+    in "persist"
+}
+component "agent" "Autoscaler agent" from="A1" {
+    in "pressure"
+    out "reserve" "resize"
+}
+component "scheduler" "Kubernetes scheduler" from="A1" {
+    in "reserve"
+}
+component "neonvm" "NeonVM" from="A1" {
+    in "resize"
+    out "resources"
+}
+component "collector" "OpenTelemetry Collector" from="O1" {
+    in "syslog"
+    out "export"
+}
+component "destination" "Customer observability platform" from="O1" {
+    in "logs"
+}
+
+edge "tcp" "client.tcp" "proxy.tcp" "PostgreSQL over TCP" from="P1"
+edge "ws" "driver.ws" "proxy.ws" "PostgreSQL over WebSocket" from="D1 P1"
+edge "http" "driver.http" "proxy.http" "SQL over HTTPS" from="D1 P1"
+edge "auth" "proxy.auth" "control.auth" "Request access information" from="P3"
+edge "wake" "proxy.wake" "control.wake" "Resolve or wake compute" from="P3 C1"
+edge "state" "control.state" "control-db.state" "Control plane state" from="C1"
+edge "start" "control.start" "compute.start" "Request compute startup" from="C1 C2"
+edge "direct" "proxy.direct" "compute.direct" "Direct Postgres session" from="P2 P4 C3"
+edge "pooled" "proxy.pooled" "compute.pooled" "Pooled connection" from="C3"
+edge "invalidate" "redis.events" "proxy.invalidate" "Cache invalidation notifications" from="P5"
+edge "usage" "proxy.usage" "usage.http" "Report usage" from="P5"
+
+edge "sync" "compute.sync" "keepers.sync" "Synchronise and obtain commit LSN" from="C2"
+edge "backup" "compute.backup" "pages.backup" "Request base backup at LSN" from="C2"
+edge "page" "compute.page" "pages.page" "GetPage at LSN" from="S3 S4"
+edge "wal" "compute.wal" "keepers.wal" "Propose WAL" from="S1"
+edge "ingest" "keepers.stream" "pages.stream" "Stream committed WAL" from="S1 S2"
+edge "replay" "keepers.stream" "replica.wal" "Asynchronous WAL replay" from="R1"
+edge "replica-read" "replica.page" "pages.page" "Read from shared storage" from="R1 S3"
+edge "publish" "keepers.status" "broker.publish" "Publish timeline status" from="S2"
+edge "select-source" "broker.status" "pages.status" "Discover WAL sources" from="S2"
+edge "peers" "broker.status" "keepers.subscribe" "Share peer progress" from="S2"
+edge "archive" "keepers.archive" "bucket.wal" "Back up WAL segments" from="S2"
+edge "layers" "pages.layers" "bucket.layers" "Upload or fetch layer files" from="S3"
+edge "cleanup" "scrubber.maintenance" "bucket.maintenance" "Housekeeping for retired data" from="S6"
+edge "manage" "admin.manage" "controller.manage" "Manage tenants and timelines" from="S5"
+edge "persist" "controller.persist" "controller-db.persist" "Persist controller objects and generations" from="S5"
+edge "configure" "controller.configure" "pages.manage" "Reconcile shard placements" from="S5"
+edge "upcall" "pages.upcall" "controller.upcall" "Reattach or validate generations" from="S5"
+edge "notify" "controller.notify" "control.placement" "Report attachment changes" from="S5"
+
+edge "pressure" "compute.pressure" "agent.pressure" "Signal memory pressure" from="A1"
+edge "reserve" "agent.reserve" "scheduler.reserve" "Seek resource approval" from="A1"
+edge "resize" "agent.resize" "neonvm.resize" "Request VM resize" from="A1"
+edge "resources" "neonvm.resources" "compute.resize" "Change CPU and memory allocation" from="A1"
+edge "logs" "compute.logs" "collector.syslog" "TCP syslog" from="O1"
+edge "export" "collector.export" "destination.logs" "Export enriched Postgres logs" from="O1"

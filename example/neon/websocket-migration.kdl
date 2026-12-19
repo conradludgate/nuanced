@@ -1,0 +1,20 @@
+// A self-contained projection of the two designs described in M1.
+// Local names and coordinates are illustrative. No rollout stages are inferred.
+migration "WebSocket termination" from="M1" {
+    place "driver" 0 100
+    place "bridge" 260 100
+    place "proxy" 520 100
+
+    checkpoint "Separate WebSocket bridge" {
+        component "driver" "Driver" { out "ws"; }
+        component "bridge" "WebSocket to TCP bridge" { in "ws"; out "tcp"; }
+        component "proxy" "Postgres proxy" { in "tcp"; }
+        edge "socket" "driver.ws" "bridge.ws" "WebSocket"
+        edge "forward" "bridge.tcp" "proxy.tcp" "Postgres over TCP"
+    }
+    checkpoint "Integrated WebSocket listener" {
+        component "driver" "Driver" { out "ws"; }
+        component "proxy" "Postgres proxy" { in "tcp" "ws"; }
+        edge "socket" "driver.ws" "proxy.ws" "WebSocket"
+    }
+}

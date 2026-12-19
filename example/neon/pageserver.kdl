@@ -1,0 +1,36 @@
+// One logical expansion represents a pageserver handling a selected tenant shard.
+component "service" "Page service" inside="pages" from="S3 S4" {
+    in "get" "backup"
+    out "lookup"
+}
+component "receiver" "WAL receiver" inside="pages" from="S2 S3" {
+    in "status" "wal"
+    out "ingest"
+}
+component "timeline" "Timeline and layer map" inside="pages" from="S3 B1" {
+    in "lookup" "ingest"
+    out "ancestor" "apply" "remote"
+}
+component "ancestor" "Ancestor timeline" inside="pages" from="B1" {
+    in "lookup"
+}
+component "redo" "Postgres WAL redo" inside="pages" from="S3" {
+    in "apply"
+}
+component "management" "Pageserver management" inside="pages" from="S5" {
+    in "configure"
+    out "upcall"
+}
+
+wire "pages.page" "service.get"
+wire "pages.backup" "service.backup"
+wire "pages.stream" "receiver.wal"
+wire "pages.status" "receiver.status"
+wire "pages.manage" "management.configure"
+wire "management.upcall" "pages.upcall"
+wire "timeline.remote" "pages.layers"
+
+edge "find" "service.lookup" "timeline.lookup" "Find page versions by key and LSN" from="S3"
+edge "index" "receiver.ingest" "timeline.ingest" "Ingest WAL into timeline layers" from="S3"
+edge "parent" "timeline.ancestor" "ancestor.lookup" "Consult history through the branch point" from="B1"
+edge "redo" "timeline.apply" "redo.apply" "Replay required WAL on a page image" from="S3"

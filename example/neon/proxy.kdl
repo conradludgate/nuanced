@@ -1,0 +1,61 @@
+// Logical responsibilities inside the public proxy. The optional HTTP connection
+// pool and the pooled Postgres endpoint represent different kinds of reuse.
+component "session" "Postgres handshake" inside="proxy" from="P2" {
+    in "tcp" "ws"
+    out "login"
+}
+component "upgrade" "WebSocket upgrade" inside="proxy" from="P2" {
+    in "ws"
+    out "pg"
+}
+component "sql" "SQL over HTTP and JSON results" inside="proxy" from="P4" {
+    in "post"
+    out "login" "borrow" "query"
+}
+component "pool" "HTTP request connection pool" inside="proxy" from="P4" {
+    in "borrow"
+    out "open"
+}
+component "access" "Authentication and access checks" inside="proxy" from="P2 P3 P4" {
+    in "login"
+    out "lookup" "connect" "hash"
+}
+component "hash" "Password hashing workers" inside="proxy" from="P5" {
+    in "work"
+}
+component "project" "Project information cache" inside="proxy" from="P3 P5" {
+    in "lookup" "invalidate"
+    out "miss"
+}
+component "connector" "Compute connector" inside="proxy" from="P2 P3" {
+    in "open"
+    out "lookup" "direct" "pooled"
+}
+component "nodes" "Compute address cache" inside="proxy" from="P3" {
+    in "lookup"
+    out "miss"
+}
+component "meter" "Usage reporter" inside="proxy" from="P5" {
+    out "report"
+}
+
+wire "proxy.tcp" "session.tcp"
+wire "proxy.ws" "upgrade.ws"
+wire "proxy.http" "sql.post"
+wire "proxy.invalidate" "project.invalidate"
+wire "project.miss" "proxy.auth"
+wire "nodes.miss" "proxy.wake"
+wire "connector.direct" "proxy.direct"
+wire "sql.query" "proxy.direct"
+wire "connector.pooled" "proxy.pooled"
+wire "meter.report" "proxy.usage"
+
+edge "tunnel" "upgrade.pg" "session.ws" "Pass upgraded stream to Postgres handler" from="P2"
+edge "login" "session.login" "access.login" "Authenticate session" from="P2"
+edge "http-login" "sql.login" "access.login" "Authenticate HTTP request" from="P4"
+edge "borrow" "sql.borrow" "pool.borrow" "Look for reusable connection when enabled" from="P4"
+edge "new-session" "pool.open" "connector.open" "Establish a fresh connection if needed" from="P4"
+edge "password" "access.hash" "hash.work" "Password hashing work when required" from="P5"
+edge "lookup" "access.lookup" "project.lookup" "Look up role or endpoint information" from="P3"
+edge "connect" "access.connect" "connector.open" "Continue authenticated Postgres session" from="P2"
+edge "address" "connector.lookup" "nodes.lookup" "Resolve compute address" from="P3"

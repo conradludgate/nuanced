@@ -1,0 +1,32 @@
+// Positions in diagram units. A layout shows the named flow's participants
+// and their parents. Other components are hidden. Unplaced nodes use auto layout.
+layout "connections" "Establish a pooled session" flow="pooled" {
+    expand "proxy" "compute"
+    focus "connector" "pgb"
+    place "driver" 0 160
+    place "proxy" 240 80
+    place "compute" 920 80
+    place "connector" 410 100
+    place "pgb" 40 100
+}
+layout "durability" "Commit path" flow="commit" {
+    expand "compute"
+    focus "proposer" "keepers"
+    place "compute" 0 0
+    place "keepers" 640 90
+}
+layout "storage" "Reconstruct a page" flow="read-miss" {
+    expand "compute" "pages"
+    focus "smgr" "timeline"
+    place "compute" 0 40
+    place "pages" 540 40
+    place "bucket" 1080 160
+}
+layout "scaling" "Scale a running VM" flow="upscale" {
+    expand "compute"
+    focus "agent" "scheduler"
+    place "compute" 0 120
+    place "agent" 460 0
+    place "scheduler" 760 0
+    place "neonvm" 460 260
+}
