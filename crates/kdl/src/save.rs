@@ -1,6 +1,5 @@
 use super::*;
 use kdl::KdlValue;
-use tempfile::NamedTempFile;
 type Edits = Vec<(std::ops::Range<usize>, String)>;
 type Records = BTreeMap<(String, String), String>;
 
@@ -335,67 +334,10 @@ impl Project {
                 error
             }
         })?;
-        let mut pending = vec![];
-        for (path, text) in &files {
-            if self.files.get(path) == Some(text) {
-                continue;
-            }
-            let mut tmp = NamedTempFile::new_in(path.parent().unwrap())?;
-            tmp.write_all(text.as_bytes())?;
-            let backup = if let Some(old) = self.files.get(path) {
-                let mut backup = NamedTempFile::new_in(path.parent().unwrap())?;
-                backup.write_all(old.as_bytes())?;
-                let mode = fs::metadata(path)?.permissions();
-                backup.as_file().set_permissions(mode.clone())?;
-                tmp.as_file().set_permissions(mode)?;
-                Some(backup)
-            } else {
-                None
-            };
-            pending.push((path, tmp, backup));
-        }
-        let mut current = vec![];
-        super::files(&self.root, &mut current)?;
-        ensure!(
-            current.len() == self.files.len() && current.iter().all(|p| self.files.contains_key(p)),
-            "project files changed on disk"
-        );
-        for (path, old) in &self.files {
-            ensure!(
-                &fs::read_to_string(path)? == old,
-                "{} changed on disk. Reopen before saving.",
-                path.display()
-            );
-        }
-        let mut done: Vec<(&Path, Option<NamedTempFile>)> = vec![];
-        for (path, tmp, backup) in pending {
-            let result = if backup.is_some() {
-                tmp.persist(path).map_err(|e| e.error)
-            } else {
-                tmp.persist_noclobber(path).map_err(|e| e.error)
-            };
-            if let Err(err) = result {
-                let mut failures = vec![];
-                for (path, backup) in done.into_iter().rev() {
-                    if let Err(e) = restore(path, backup) {
-                        failures.push(format!("{}: {e}", path.display()))
-                    }
-                }
-                bail!("{}: {err}. Rollback errors: {failures:?}", path.display());
-            }
-            done.push((path, backup));
-        }
+        storage::publish(&self.root, &self.files, &files)?;
         *self = next;
         Ok(())
     }
-}
-fn restore(path: &Path, backup: Option<NamedTempFile>) -> Result<()> {
-    if let Some(b) = backup {
-        b.persist(path)?;
-    } else {
-        fs::remove_file(path)?
-    }
-    Ok(())
 }
 fn remove(text: &str, n: &KdlNode, edits: &mut Vec<(std::ops::Range<usize>, String)>) {
     let start = n.span().offset();
