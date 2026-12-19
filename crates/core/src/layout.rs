@@ -14,24 +14,44 @@ pub struct Scene {
     // Outputs feeding both a sibling and the enclosing component.
     pub(crate) branches: BTreeMap<String, Vec<(Port, String)>>,
 }
+fn enclosing<'a>(rects: impl IntoIterator<Item = &'a Rect>) -> Option<Rect> {
+    let mut iter = rects.into_iter();
+    let first = iter.next()?;
+    let (mut lo, mut hi) = (first.pos, first.end());
+    for r in iter {
+        lo = pt(lo.x.min(r.pos.x), lo.y.min(r.pos.y));
+        hi = pt(hi.x.max(r.end().x), hi.y.max(r.end().y));
+    }
+    Some(Rect {
+        pos: lo,
+        size: hi - lo,
+    })
+}
+
 impl Scene {
     pub fn bounds(&self) -> Rect {
-        let mut lo = pt(f32::INFINITY, f32::INFINITY);
-        let mut hi = pt(f32::NEG_INFINITY, f32::NEG_INFINITY);
-        for r in self.boxes.values() {
-            lo = pt(lo.x.min(r.pos.x), lo.y.min(r.pos.y));
-            hi = pt(hi.x.max(r.end().x), hi.y.max(r.end().y));
-        }
-        if self.boxes.is_empty() {
-            return Rect {
-                pos: pt(0., 0.),
-                size: pt(1., 1.),
-            };
-        }
-        Rect {
-            pos: lo,
-            size: hi - lo,
-        }
+        enclosing(self.boxes.values()).unwrap_or(Rect {
+            pos: pt(0., 0.),
+            size: pt(1., 1.),
+        })
+    }
+
+    /// A collapsed ancestor stands in for its children. Explicitly hidden
+    /// targets never cause a component to be shown or expanded.
+    pub fn focus_bounds(&self, l: &Layout) -> Option<Rect> {
+        enclosing(l.focus.iter().filter_map(|id| {
+            let mut scope = id.as_str();
+            while !scope.is_empty() {
+                if l.hidden.contains(scope) {
+                    return None;
+                }
+                if let Some(r) = self.boxes.get(scope) {
+                    return Some(r);
+                }
+                scope = parent(scope);
+            }
+            None
+        }))
     }
     pub fn hit(&self, p: Point) -> Option<&str> {
         self.order

@@ -6,6 +6,7 @@ use nuanced_core::Direction as HistoryDirection;
 mod inspector;
 mod paint;
 mod palette;
+mod sharing;
 mod tabs;
 mod visibility;
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,10 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod tests;
 
 fn main() -> anyhow::Result<()> {
-    let path = std::env::args_os()
-        .nth(1)
-        .unwrap_or_else(|| "example/neon/format".into());
-    let project = Project::open(path)?;
+    let (project, frame_focus) = sharing::startup()?;
     gpui_platform::application().run(move |cx| {
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -35,7 +33,13 @@ fn main() -> anyhow::Result<()> {
                 ..Default::default()
             },
             move |w, cx| {
-                let editor = cx.new(|cx| Editor::new(project, w, cx));
+                let editor = cx.new(|cx| {
+                    let mut editor = Editor::new(project, w, cx);
+                    if frame_focus {
+                        editor.frame_focus(w);
+                    }
+                    editor
+                });
                 if std::env::var_os("NUANCED_MEASURE_PAN").is_some() {
                     measure_pan(w, editor.clone(), Vec::new());
                 }
@@ -151,6 +155,9 @@ enum Action {
     Commands,
     SwitchEngine,
     ToggleGroup,
+    ToggleFocus,
+    ClearFocus,
+    FrameFocus,
     ResetLayout,
     Undo,
     Fit,
@@ -301,6 +308,19 @@ impl Editor {
                     self.edit(|l| l.toggle(&id))
                 }
             }
+            Action::ToggleFocus => {
+                if let Some(id) = self.selected.clone() {
+                    self.edit(|l| {
+                        if l.focus.contains(&id) {
+                            l.focus.retain(|key| key != &id);
+                        } else {
+                            l.focus.push(id);
+                        }
+                    });
+                }
+            }
+            Action::ClearFocus => self.edit(|l| l.focus.clear()),
+            Action::FrameFocus => self.frame_focus(w),
             Action::ResetLayout => {
                 self.edit(|l| {
                     l.expanded.clear();
@@ -496,7 +516,7 @@ impl Editor {
     }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         if self.palette.is_some() {
-            self.palette_key(&e.keystroke, w);
+            self.palette_key(&e.keystroke, w, cx);
             cx.stop_propagation();
             cx.notify();
             return;

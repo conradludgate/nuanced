@@ -43,7 +43,7 @@ The editor session owns the following state. The type names describe the propose
 | `Viewport` | Camera origin, zoom and canvas bounds | Per window |
 | `Gesture` | Current pointer target, grab offset and provisional displacement | Until release or cancellation |
 
-The editor saves placements, constraints, routing and expansion state. It retains focus references while fitting the complete diagram. Panning, zooming, hover, selection and temporary reflow have no effect on the saved bytes. The [command palette](model-editing.md) also edits the underlying architecture.
+The editor saves placements, constraints, routing and expansion state. An explicit view name or layout link frames the saved focus in the available viewport. A collapsed ancestor represents a nested target. Hidden targets stay hidden. With no visible focus the camera fits the routed scene. Panning, zooming, hover, selection and temporary reflow have no effect on the saved bytes. The [command palette](model-editing.md) also edits the underlying architecture.
 
 ## Load and resolve
 

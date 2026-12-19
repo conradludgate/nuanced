@@ -10,6 +10,7 @@ nuanced-kdl = { path = "../kdl" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["wayland", "x11"] }
 anyhow = "1"
+percent-encoding = "2"
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }

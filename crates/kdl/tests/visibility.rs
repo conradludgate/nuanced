@@ -130,3 +130,44 @@ fn hand_authored_files_restore_visibility_and_keep_unrelated_bytes() {
         assert!(Project::open(root).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn focus_spans_fragments_and_frames_the_visible_ancestors() {
+    let dir = fixture();
+    let file = dir.path().join("focus.kdl");
+    let second = dir.path().join("second.kdl");
+    fs::write(
+        &file,
+        "nuanced draft-1\nlayout review { focus client \"proxy-a.auth.cache\" }\n",
+    )
+    .unwrap();
+    fs::write(
+        &second,
+        "nuanced draft-1\nlayout review {\n    focus proxy-b // keep\n}\n",
+    )
+    .unwrap();
+    let mut p = Project::open(dir.path()).unwrap();
+    p.edit_layout(|l| l.focus = vec!["proxy-a.auth.cache".into(), "db".into()])
+        .unwrap();
+    p.save().unwrap();
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "nuanced draft-1\nlayout review { focus \"proxy-a.auth.cache\" }\n"
+    );
+    assert!(
+        fs::read_to_string(&second)
+            .unwrap()
+            .contains("focus db // keep")
+    );
+    let mut p = Project::open(dir.path()).unwrap();
+    p.edit_layout(|l| {
+        l.expanded.remove("proxy-a");
+        l.hidden.insert("db".into());
+    })
+    .unwrap();
+    let scene = Layered.arrange(&p.model, &p.resolved());
+    assert_eq!(scene.focus_bounds(&p.layout), Some(scene.boxes["proxy-a"]));
+    p.edit_layout(|l| l.focus.clear()).unwrap();
+    p.save().unwrap();
+    assert!(Project::open(dir.path()).unwrap().layout.focus.is_empty());
+}

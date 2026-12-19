@@ -915,3 +915,42 @@ fn hide_and_show_through_commands(cx: &mut TestAppContext) {
     keys(cx, "ctrl-z ctrl-z ctrl-z");
     view.read_with(cx, |v, _| assert!(!v.project.dirty()));
 }
+
+// r[verify layout.sharing]
+#[gpui::test]
+fn share_focused_layout_across_window_sizes(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    for file in fs::read_dir("../../example/reactive").unwrap() {
+        let file = file.unwrap();
+        fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
+    }
+    let project = Project::open(dir.path()).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    for id in ["proxy-a.pool", "db"] {
+        view.update(cx, |v, _| v.selected = Some(id.into()));
+        keys(cx, "ctrl-shift-p a d d space f o c u s enter");
+    }
+    view.update(cx, |v, _| v.selected = Some("proxy-b".into()));
+    keys(cx, "ctrl-shift-p h i d e space c o m p enter ctrl-s");
+    let saved = Project::open(dir.path()).unwrap();
+    assert_eq!(saved.layout.focus, ["proxy-a.pool", "db"]);
+    keys(cx, "ctrl-shift-p c o p y space l i n k enter");
+    keys(cx, "ctrl-shift-p o v e r enter");
+    view.read_with(cx, |v, _| assert_eq!(v.project.name, "overview"));
+    cx.simulate_resize(size(px(920.), px(600.)));
+    keys(cx, "ctrl-shift-p o p e n space l i n k enter");
+    cx.run_until_parked();
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.project.name, "review", "{}", v.status);
+        assert_eq!(v.project.layout, saved.layout);
+        assert!(!v.scene.boxes.contains_key("proxy-b"));
+        let bounds = v.scene.focus_bounds(&v.project.layout).unwrap();
+        assert_eq!(v.camera.origin, Camera::fit(bounds, pt(920., 600.)).origin);
+        assert!(v.camera.screen(bounds.pos).x >= 39.);
+        assert!(v.camera.screen(bounds.end()).x <= 881.);
+        assert!(!v.project.dirty());
+    });
+    keys(cx, "ctrl-shift-p c l e a r space f o c u s enter ctrl-z");
+    view.read_with(cx, |v, _| assert!(!v.project.dirty()));
+}

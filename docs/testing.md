@@ -31,6 +31,10 @@ For an initial native timing check, run `NUANCED_MEASURE_PAN=1 cargo run --locke
 
 These are CPU measurements. They exclude GPU readback, display pacing and input latency. The fixture has regular straight wires and a small source catalogue. Measuring real frame rates with crowded diagrams and a large catalogue is still open.
 
+## Sharing checks
+
+The GPUI clipboard test adds two focus targets, hides a component, saves and reopens the KDL. It copies a link from a 1280 × 780 window, switches tabs and opens the link at 920 × 600. It checks that the camera frames the saved targets and that hidden content remains hidden. The KDL tests also edit focus lists split across files and check that surviving quoted tokens and trailing comments retain their formatting.
+
 ## Geometry timing
 
 Run `cargo run --locked --release -p nuanced-core --example geometry -- 500` for a single chain and groups of five under expanded parents. Increase the argument to 2000 for a larger comparison. Each operation has one warmup and 21 measured samples. The drag moves the final node down 20 units, causing its parent to grow in the grouped case. Pan geometry measures only transforming cached points. It excludes GPUI drawing, input processing and frame pacing.

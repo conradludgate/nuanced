@@ -7,6 +7,13 @@ pub const HINT: &str = if cfg!(target_os = "macos") {
     "Ctrl+Shift+P for commands"
 };
 
+#[derive(Clone, Copy)]
+enum Choice {
+    Editor(Action),
+    CopyLink,
+    FollowLink,
+}
+
 pub struct Palette {
     query: String,
     prompt: Option<Command>,
@@ -14,7 +21,7 @@ pub struct Palette {
     scroll: ScrollHandle,
     error: String,
     selected: usize,
-    commands: Vec<(Action, String)>,
+    commands: Vec<(Choice, String)>,
 }
 
 impl Editor {
@@ -151,6 +158,18 @@ impl Editor {
             commands.push((Action::Redo, "Redo last edit".into()));
         }
         self.visibility_commands(&mut commands);
+        if let Some(id) = &self.selected {
+            let label = if self.project.layout.focus.contains(id) {
+                format!("Remove {id} from layout focus")
+            } else {
+                format!("Add {id} to layout focus")
+            };
+            commands.push((Action::ToggleFocus, label));
+        }
+        if !self.project.layout.focus.is_empty() {
+            commands.push((Action::FrameFocus, "Frame layout focus".into()));
+            commands.push((Action::ClearFocus, "Clear layout focus".into()));
+        }
         commands.push((Action::Save, "Save current view".into()));
         commands.push((Action::SaveAll, "Save all documents".into()));
         commands.push((Action::ResetLayout, "Reset layout".into()));
@@ -161,7 +180,14 @@ impl Editor {
             scroll: ScrollHandle::new(),
             error: String::new(),
             selected: 0,
-            commands,
+            commands: commands
+                .into_iter()
+                .map(|(a, s)| (Choice::Editor(a), s))
+                .chain([
+                    (Choice::CopyLink, "Copy layout link".into()),
+                    (Choice::FollowLink, "Open layout link from clipboard".into()),
+                ])
+                .collect(),
         }
     }
     pub fn show_model_prompt(&mut self, command: Command) {
@@ -170,14 +196,18 @@ impl Editor {
             self.palette = Some(Palette::prompt(command, title));
         }
     }
-    fn run_command(&mut self, action: Action, w: &Window) {
-        if !matches!(action, Action::Model(_)) {
+    fn run_command(&mut self, choice: Choice, w: &Window, cx: &mut Context<Self>) {
+        if !matches!(choice, Choice::Editor(Action::Model(_))) {
             self.palette = None;
         }
-        self.action(action, w);
+        match choice {
+            Choice::Editor(a) => self.action(a, w),
+            Choice::CopyLink => self.copy_link(cx),
+            Choice::FollowLink => self.follow_link(w, cx),
+        }
     }
 
-    pub fn palette_key(&mut self, key: &Keystroke, w: &Window) {
+    pub fn palette_key(&mut self, key: &Keystroke, w: &Window, cx: &mut Context<Self>) {
         let Some(p) = self.palette.as_mut() else {
             return;
         };
@@ -194,7 +224,7 @@ impl Editor {
             "enter" => {
                 let choice = p.results().nth(p.selected).map(|entry| entry.0);
                 if let Some(action) = choice {
-                    self.run_command(action, w);
+                    self.run_command(action, w, cx);
                 }
             }
             "up" | "down" => {
@@ -228,7 +258,7 @@ impl Palette {
     fn command_title(&self, command: Command) -> String {
         self.commands
             .iter()
-            .find(|(a, _)| matches!(a, Action::Model(c) if *c==command))
+            .find(|(a, _)| matches!(a, Choice::Editor(Action::Model(c)) if *c==command))
             .unwrap()
             .1
             .clone()
@@ -246,7 +276,7 @@ impl Palette {
         }
     }
 
-    fn results(&self) -> impl Iterator<Item = &(Action, String)> {
+    fn results(&self) -> impl Iterator<Item = &(Choice, String)> {
         let query = self.query.to_lowercase();
         self.commands.iter().filter(move |(_, label)| {
             let label = label.to_lowercase();
@@ -355,7 +385,7 @@ impl Palette {
                         d.bg(rgb(0xd5f6ee)).text_color(rgb(0x006357))
                     })
                     .child(div().flex().flex_col().child(label.clone()).when(
-                        matches!(action, Action::ResetLayout),
+                        matches!(action, Choice::Editor(Action::ResetLayout)),
                         |d| {
                             d.child(div().text_size(px(12.)).text_color(rgb(0x586b83)).child(
                                 "Clear manual positions and collapse all groups. Undo to restore.",
@@ -369,7 +399,7 @@ impl Palette {
                         MouseButton::Left,
                         cx.listener(move |this, _, w, cx| {
                             cx.stop_propagation();
-                            this.run_command(action, w);
+                            this.run_command(action, w, cx);
                             cx.notify();
                         }),
                     ),

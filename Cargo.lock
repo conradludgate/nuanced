@@ -3359,6 +3359,7 @@ dependencies = [
  "image",
  "nuanced-core",
  "nuanced-kdl",
+ "percent-encoding",
  "tempfile",
 ]
 

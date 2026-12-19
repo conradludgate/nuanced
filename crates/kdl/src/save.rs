@@ -203,6 +203,60 @@ pub(crate) fn append(text: &str, n: &KdlNode, added: Vec<String>, edits: &mut Ed
     edits.push((at..at, extra));
     Ok(())
 }
+// A focus list can span several files. Keep surviving tokens in their
+// original fragments and append new references at the last focus node.
+struct FocusEdit<'a> {
+    keep: Vec<bool>,
+    cursor: usize,
+    suffix: &'a [String],
+}
+
+impl<'a> FocusEdit<'a> {
+    fn new(old: &[String], new: &'a [String]) -> Self {
+        let mut i = 0;
+        let keep = old
+            .iter()
+            .map(|key| {
+                let retained = new.get(i) == Some(key);
+                i += usize::from(retained);
+                retained
+            })
+            .collect();
+        Self {
+            keep,
+            cursor: 0,
+            suffix: &new[i..],
+        }
+    }
+
+    fn patch(&mut self, text: &str, n: &KdlNode, edits: &mut Edits) {
+        let end = self.cursor + n.entries().len();
+        let retained = &self.keep[self.cursor..end];
+        self.cursor = end;
+        let last = end == self.keep.len();
+        if !retained.iter().any(|&keep| keep) && (!last || self.suffix.is_empty()) {
+            remove(text, n, edits);
+            return;
+        }
+        for (entry, &keep) in n.entries().iter().zip(retained) {
+            if !keep {
+                let span = entry.span();
+                let start = span.offset() - usize::from(text[..span.offset()].ends_with(' '));
+                edits.push((start..span.offset() + span.len(), String::new()));
+            }
+        }
+        if last && !self.suffix.is_empty() {
+            let span = n.entries().last().unwrap().span();
+            let at = span.offset() + span.len();
+            edits.push((at..at, focus_args(self.suffix)));
+        }
+    }
+}
+
+fn focus_args(keys: &[String]) -> String {
+    keys.iter().map(|id| format!(" {}", token(id))).collect()
+}
+
 impl Project {
     // r[impl repository.ownership]
     fn edited(&self, views: &BTreeMap<String, Layout>) -> Result<Sources> {
@@ -222,6 +276,10 @@ impl Project {
                 .filter(|(k, _)| !old.contains_key(*k))
                 .map(|(_, v)| v.clone())
                 .collect();
+            let mut focus = FocusEdit::new(&self.originals[name].focus, &l.focus);
+            if focus.keep.is_empty() && !l.focus.is_empty() {
+                added.push(format!("focus{}", focus_args(&l.focus)));
+            }
             let mut found = false;
             for (path, doc) in &self.files.syntax {
                 let text = &self.files.text[path];
@@ -237,6 +295,7 @@ impl Project {
                     }
                     for n in body(block) {
                         if n.name().value() == "focus" {
+                            focus.patch(text, n, edits);
                             continue;
                         }
                         let k = identity(n)?;

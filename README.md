@@ -37,6 +37,19 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 
 **Save writes to the project you opened.** Use a copy of the example if you want to experiment without changing tracked files. Run `git diff -- example/neon/format` to inspect your edit. The editor reads the [draft-1 connection study](example/neon/format/), including definitions in subdirectories. Reopen to reload external text edits. Flow and migration declarations are left untouched.
 
+## Share a saved view
+
+Select a component and choose **Add … to layout focus** in Commands. Repeat for another component. **Frame layout focus** frames them together. **Fit** still shows the whole diagram. Save, choose **Copy layout link** and share the KDL changes through Git.
+
+A colleague with the same checkout can use **Open layout link from clipboard**. The link identifies a document within the current project. It omits local paths, Git revisions and unsaved edits. Opening a link in an active session keeps local drafts. The link format is provisional and there is no OS protocol handler.
+
+You can also launch the connection study at its saved connector and PgBouncer focus.
+
+```sh
+cargo run --locked -p nuanced-desktop -- example/neon/format --link 'nuanced://view/connections'
+cargo run --locked -p nuanced-desktop -- example/reactive --view overview
+```
+
 ## Try reactive layout
 
 Below 45% zoom, small boxes use short keys where space permits. Hover to see the full label and component path in the status bar. Zoom in to restore port markers and anchor editing. Zooming leaves the layout unchanged.
