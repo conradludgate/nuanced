@@ -7,6 +7,18 @@ Draft for discussion. Each requirement describes behaviour a user should be able
 r[model.diagram]
 Nuanced MUST render an architecture diagram from a system architecture model.
 
+r[component.interfaces]
+A component MUST be able to describe multiple named inputs and outputs.
+
+r[component.instances]
+A model MUST support multiple distinct instances of one component template, each with its own connections.
+
+r[component.sharing]
+Multiple routes MUST be able to reference the same component instance when they pass through a shared deployment.
+
+r[view.detail]
+Views MUST be able to show or omit an upstream component while preserving the underlying route and the identity of the components that remain visible.
+
 r[view.collapse]
 A user MUST be able to represent a component and its internal structure as a single component in the diagram.
 

@@ -4,6 +4,27 @@ Nuanced is an architecture diagram tool for exploring a system at different leve
 
 The [draft requirements](spec.md) describe the intended behaviour. The example and design choices below are proposals.
 
+## Model a component and its instances
+
+Consider a simplified example based on [Neon's Postgres proxy](https://github.com/neondatabase/neon/tree/main/proxy). The shards below illustrate a possible deployment.
+
+The **Proxy template** describes what each proxy accepts, what it connects to and what a reader can explore inside it.
+
+- Inputs include SQL over HTTP, WebSockets and the PostgreSQL wire protocol (pq).
+- Outgoing connections reach the control plane, metrics and log collectors, and Compute.
+- Expanding Proxy reveals authentication, JSON-to-SQL and result-to-JSON conversion, password hashing pools and PostgreSQL connection pools. Expanding Compute reveals PgBouncer, Postgres and NeonVM.
+
+Suppose a region has two deployment shards, each with its own network load balancer (NLB) and Proxy.
+
+```text
+Shard A     NLB A → Proxy A
+Shard B     NLB B → Proxy B
+```
+
+Proxy A and Proxy B are **instances** of the same template. A request entering NLB A reaches Proxy A. Reusing the template gives no reason to route that request through Proxy B. If both shards send traffic to the same Compute, both routes can reference one Compute instance.
+
+A Proxy engineer needs to see NLB A immediately upstream of Proxy A. A reader following a SQL request may skip that hop. Both views refer to the same Proxy A. Hiding the NLB leaves the underlying route intact.
+
 ## Follow a request through a change
 
 Imagine Checkout calls Payments to authorise a purchase. From Checkout's perspective, Payments is one box. Zoom into Payments and the request passes through a router to a processor. Zoom back out and the diagram shows the call from Checkout to Payments again.
