@@ -9,6 +9,7 @@ This draft describes the intended product. Release scope is still open. **MUST**
 - A **view** is the diagram currently on screen, including any unsaved edits and active filters.
 - A **flow** describes an ordered sequence of interactions over modelled connections. A call and its reply can be separate steps on the same connection.
 - A **checkpoint** records one architecture state in a migration. The **canonical architecture** is the project's current reference model.
+- A **runbook** describes the possible paths through an operation. A **run** records one occurrence of that operation.
 
 ## Local desktop application
 
@@ -97,7 +98,7 @@ r[migration.checkpoints]
 An author MUST be able to save the current architecture as a checkpoint, edit it and save subsequent checkpoints without manually describing differences or changing earlier states.
 
 r[migration.stages]
-A user MUST be able to inspect each checkpoint independently and step through the ordered checkpoints from the initial architecture to the target.
+A user MUST be able to inspect each checkpoint independently and step through the checkpoints in order along a chosen migration path, including paths that stop before the target.
 
 r[migration.diff]
 A user MUST be able to compare two selected checkpoints in a separate diff that identifies the source, target and all added, removed or modified components and connections.
@@ -234,6 +235,17 @@ A user SHOULD be able to find instances by combining attributes such as applicat
 
 r[component.metadata]
 Authors SHOULD be able to attach arbitrary key-value metadata to a component and readers SHOULD be able to inspect it without Nuanced assigning ownership semantics to the keys.
+
+## Visual runbooks
+
+r[runbook.paths]
+An author MUST be able to define multiple named paths from a shared checkpoint, including success, failure, retry, alternate destination, rollback and stopping without completing the operation.
+
+r[runbook.explore]
+A reader MUST be able to choose an alternative at a decision point, inspect the resulting checkpoints and follow request flows at each checkpoint without changing a recorded run.
+
+r[runbook.history]
+A recorded run MUST preserve the sequence of attempts and outcomes, including failures that leave the topology unchanged and rollbacks that restore a previous state.
 
 ## Proposal — repeatable operational migrations
 

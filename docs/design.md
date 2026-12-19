@@ -185,6 +185,26 @@ The first transition changes placement policy while every connection stays put. 
 
 A later run could retire B. It would start from its own initial state and keep its own history. The procedure would remain available for reuse. At the service level, the architecture might still show a single Pageservers box throughout both runs.
 
+### Visual runbooks and onboarding
+
+A visual runbook can show several paths through the same operation. In the fictional example above, suppose C becomes unavailable before shard 2 moves. Shard 1 is already on B and shard 2 is still on A. A new team member can pause here and trace a read for either shard before exploring the choices.
+
+```mermaid
+flowchart TD
+    partial["Partially drained · B / A"] -->|Transfer succeeds| ready["Drained · B / C"]
+    partial -->|C unavailable| blocked["Transfer failed · B / A"]
+    blocked -->|Retry after C recovers| ready
+    blocked -->|Use D instead| alternate["Drained · B / D"]
+    blocked -->|Roll back| original["A active again · A / A"]
+    blocked -->|Stop and escalate| paused["Drain paused · B / A"]
+    ready --> retired["A retired · B / C"]
+    alternate --> other["A retired · B / D"]
+```
+
+Each pair shows the serving nodes for shards 1 and 2, in that order. A failed transfer is worth showing even when neither placement changes. A rollback adds a new checkpoint to the run, so a reviewer can still see the failed attempt and what was reversed.
+
+The procedure describes the possible paths. A run records the path taken. Exploring alternatives for training leaves that record intact. The author can give each alternative a name and describe when it applies without writing executable recovery logic.
+
 ### Plan the layout across checkpoints
 
 Consider a Proxy authentication migration. The two rows below describe the space available inside Proxy at each checkpoint.
