@@ -29,14 +29,14 @@ fn walkthrough(cx: &mut TestAppContext) {
     let project = Project::open(dir.path()).unwrap();
     let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
     cx.simulate_resize(size(px(1360.), px(820.)));
-    cx.simulate_keystrokes("f");
+    keys(cx, "ctrl-shift-p f i t enter");
     cx.run_until_parked();
-    cx.simulate_keystrokes("l");
+    keys(cx, "ctrl-shift-p e n g enter");
     view.read_with(cx, |v, _| {
         assert_eq!(v.engine.name(), "Graphlay");
         assert!(!v.project.dirty())
     });
-    cx.simulate_keystrokes("l");
+    keys(cx, "ctrl-shift-p e n g enter");
     let initial = view.read_with(cx, |v, _| v.camera.origin);
     drag(cx, pt(40., 100.), pt(64., 116.));
     assert_eq!(
@@ -60,7 +60,7 @@ fn walkthrough(cx: &mut TestAppContext) {
         cx.simulate_mouse_up(pixel(end), MouseButton::Left, Modifiers::default());
         view.read_with(cx, |v, _| assert_eq!(v.scene.local(ID), pt(410., 100.)));
         if pass == 0 {
-            cx.simulate_keystrokes("ctrl-z");
+            keys(cx, "ctrl-z");
             cx.simulate_event(ScrollEvent {
                 position: pixel(anchor),
                 delta: ScrollDelta::Lines(point(0., 1.)),
@@ -85,7 +85,7 @@ fn walkthrough(cx: &mut TestAppContext) {
             assert!(v.scene.boxes.contains_key("db.pool"));
         });
     }
-    cx.simulate_keystrokes("ctrl-s");
+    keys(cx, "ctrl-s");
     view.read_with(cx, |v, _| assert!(!v.project.dirty(), "{}", v.status));
     let mut reopened = Project::open(dir.path()).unwrap();
     assert_eq!(reopened.layout.places[ID], pt(410., 100.));
@@ -111,7 +111,7 @@ fn snapshots() -> anyhow::Result<()> {
     );
     let out = std::path::Path::new("../../target/frames");
     fs::create_dir_all(out)?;
-    for name in ["expanded", "collapsed", "moved"] {
+    for name in ["expanded", "collapsed", "moved", "palette"] {
         let mut project = Project::open(STUDY)?;
         match name {
             "collapsed" => project.layout = Layout::default(),
@@ -119,7 +119,13 @@ fn snapshots() -> anyhow::Result<()> {
             _ => {}
         }
         let win = cx.open_window(size(px(1280.), px(780.)), |w, cx| {
-            cx.new(|cx| Editor::new(project, w, cx))
+            cx.new(|cx| {
+                let mut editor = Editor::new(project, w, cx);
+                if name == "palette" {
+                    editor.action(Action::Commands, w);
+                }
+                editor
+            })
         })?;
         cx.run_until_parked();
         cx.simulate_window_scale_factor_change(win.into(), 1.0);
@@ -143,7 +149,7 @@ fn generate_cancel_and_restore(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(1280.), px(780.)));
     cx.run_until_parked();
     let click = |cx: &mut VisualTestContext, at| cx.simulate_click(pixel(at), Modifiers::default());
-    click(cx, pt(button_x(1280., 0) + 24., 32.));
+    click(cx, pt(button_x(1280., 1) + 24., 32.));
     view.read_with(cx, |v, _| assert_eq!(v.scene.boxes.len(), 5));
     for id in ["proxy-a", "db"] {
         let at = view.read_with(cx, |v, _| {
@@ -151,7 +157,7 @@ fn generate_cancel_and_restore(cx: &mut TestAppContext) {
             v.camera.screen(r.pos + pt(r.size.x - 20., 20.))
         });
         click(cx, at);
-        cx.simulate_keystrokes("f");
+        keys(cx, "ctrl-shift-p f i t enter");
     }
     let at = view.read_with(cx, |v, _| {
         assert!(v.scene.boxes.contains_key("db.pool"));
@@ -163,7 +169,7 @@ fn generate_cancel_and_restore(cx: &mut TestAppContext) {
         MouseButton::Left,
         Modifiers::default(),
     );
-    cx.simulate_keystrokes("escape");
+    keys(cx, "escape");
     cx.simulate_mouse_up(
         pixel(at + pt(15., 8.)),
         MouseButton::Left,
@@ -176,9 +182,68 @@ fn generate_cancel_and_restore(cx: &mut TestAppContext) {
             v.engine.arrange(&v.project.model, &v.project.layout)
         );
     });
-    cx.simulate_keystrokes("ctrl-z ctrl-z ctrl-z");
+    keys(cx, "ctrl-z ctrl-z ctrl-z");
     view.read_with(cx, |v, _| {
         assert!(!v.project.dirty());
         assert_eq!(v.scene.local(ID), pt(462., 100.));
+    });
+}
+
+fn keys(cx: &mut VisualTestContext, sequence: &str) {
+    if cfg!(target_os = "macos") {
+        cx.simulate_keystrokes(&sequence.replace("ctrl-", "cmd-"))
+    } else {
+        cx.simulate_keystrokes(sequence)
+    }
+}
+
+#[gpui::test]
+fn palette_filters_and_isolates_input(cx: &mut TestAppContext) {
+    let project = Project::open(STUDY).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    cx.run_until_parked();
+    let click = |cx: &mut VisualTestContext, p| cx.simulate_click(pixel(p), Modifiers::default());
+    let button = pt(button_x(1280., 0) + 20., 32.);
+    let header = view.read_with(cx, |v, _| {
+        v.camera.screen(v.scene.boxes["proxy-a"].pos + pt(24., 20.))
+    });
+    click(cx, header);
+    drag(cx, pt(50., 120.), pt(70., 130.));
+    click(cx, header + pt(20., 10.));
+    let origin = view.read_with(cx, |v, _| v.camera.origin);
+    keys(cx, "f l enter");
+    click(cx, button);
+    keys(cx, "x x enter");
+    cx.simulate_event(ScrollEvent {
+        position: pixel(pt(400., 400.)),
+        delta: ScrollDelta::Lines(point(0., 1.)),
+        ..Default::default()
+    });
+    view.read_with(cx, |v, _| {
+        assert!(v.palette.is_some());
+        assert_eq!(v.engine.name(), "Layered");
+        assert_eq!(v.camera.origin, origin);
+        assert_eq!(v.selected.as_deref(), Some("proxy-a"));
+        assert!(!v.project.dirty());
+    });
+    keys(cx, "escape");
+    click(cx, button);
+    click(cx, pt(45., 120.));
+    view.read_with(cx, |v, _| {
+        assert!(v.palette.is_none());
+        assert_eq!(v.selected.as_deref(), Some("proxy-a"));
+    });
+    keys(cx, "ctrl-shift-p c o l z backspace enter");
+    view.read_with(cx, |v, _| assert!(!v.scene.boxes.contains_key(ID)));
+    keys(cx, "ctrl-shift-p down up down enter");
+    view.read_with(cx, |v, _| assert!(v.scene.boxes.contains_key(ID)));
+    click(cx, button);
+    keys(cx, "g r a p h");
+    click(cx, pt(550., 155.));
+    view.read_with(cx, |v, _| {
+        assert!(v.palette.is_none());
+        assert_eq!(v.engine.name(), "Graphlay");
+        assert!(!v.project.dirty());
     });
 }

@@ -2,6 +2,7 @@ use gpui::{prelude::*, *};
 use nuanced_core::{Camera, Layered, Layout, LayoutEngine, Point as XY, Scene, parent, pt};
 use nuanced_kdl::Project;
 mod paint;
+mod palette;
 #[cfg(test)]
 mod tests;
 
@@ -106,24 +107,29 @@ struct Editor {
     selected: Option<String>,
     gesture: Option<Gesture>,
     history: Vec<Layout>,
+    palette: Option<palette::Palette>,
     status: String,
     focus: FocusHandle,
 }
 #[derive(Clone, Copy)]
 enum Action {
+    Commands,
+    SwitchEngine,
+    ToggleGroup,
     Generate,
     Undo,
     Fit,
     Save,
 }
-const BUTTONS: [(Action, &str); 4] = [
+const BUTTONS: [(Action, &str); 5] = [
+    (Action::Commands, "Commands"),
     (Action::Generate, "Generate"),
     (Action::Undo, "Undo"),
     (Action::Fit, "Fit"),
     (Action::Save, "Save"),
 ];
 fn button_x(width: f32, i: usize) -> f32 {
-    width - 356. + 86. * i as f32
+    width - 442. + 86. * i as f32
 }
 
 impl Editor {
@@ -141,6 +147,7 @@ impl Editor {
             selected: None,
             gesture: None,
             history: vec![],
+            palette: None,
             status: String::new(),
             focus,
         }
@@ -169,6 +176,24 @@ impl Editor {
         }
         self.status.clear();
         match a {
+            Action::Commands => self.palette = Some(self.commands()),
+            Action::SwitchEngine => {
+                self.engine = if self.engine.name() == "Layered" {
+                    Box::new(nuanced_core::Graphlay)
+                } else {
+                    Box::new(Layered)
+                };
+                self.rebuild();
+                self.action(Action::Fit, w);
+                self.status = format!("Layout engine   ·   {}", self.engine.name());
+            }
+            Action::ToggleGroup => {
+                if let Some(id) = self.selected.clone()
+                    && !self.project.model.nodes[&id].children.is_empty()
+                {
+                    self.edit(|l| l.toggle(&id))
+                }
+            }
             Action::Generate => {
                 self.edit(|l| {
                     l.expanded.clear();
@@ -193,6 +218,9 @@ impl Editor {
         }
     }
     fn down(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if self.palette.is_some() {
+            return;
+        }
         cx.notify();
         let at = xy(e.position);
         if at.y <= 64. {
@@ -216,7 +244,7 @@ impl Editor {
             if !self.project.model.nodes[&id].children.is_empty()
                 && (e.click_count == 2 || (p.x > r.end().x - 32. && p.y < r.pos.y + 36.))
             {
-                self.edit(|l| l.toggle(&id));
+                self.action(Action::ToggleGroup, w);
             } else {
                 self.gesture = Some(Gesture::Move {
                     id,
@@ -263,33 +291,27 @@ impl Editor {
         cx.notify();
     }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if self.palette.is_some() {
+            self.palette_key(&e.keystroke, w);
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         let m = e.keystroke.modifiers;
+        let primary = if cfg!(target_os = "macos") {
+            m.platform
+        } else {
+            m.control
+        };
         match e.keystroke.key.as_str() {
             "escape" => {
                 self.gesture = None;
                 self.selected = None;
                 self.rebuild()
             }
-            "s" if m.control || m.platform => self.action(Action::Save, w),
-            "z" if m.control || m.platform => self.action(Action::Undo, w),
-            "l" if self.gesture.is_none() && !m.control && !m.platform => {
-                self.engine = if self.engine.name() == "Layered" {
-                    Box::new(nuanced_core::Graphlay)
-                } else {
-                    Box::new(Layered)
-                };
-                self.rebuild();
-                self.action(Action::Fit, w);
-                self.status = format!("{}   ·   L to switch layout engine", self.engine.name());
-            }
-            "f" => self.action(Action::Fit, w),
-            "enter" if self.gesture.is_none() => {
-                if let Some(id) = self.selected.clone()
-                    && !self.project.model.nodes[&id].children.is_empty()
-                {
-                    self.edit(|l| l.toggle(&id))
-                }
-            }
+            "s" if primary && !m.shift && !m.alt => self.action(Action::Save, w),
+            "z" if primary && !m.shift && !m.alt => self.action(Action::Undo, w),
+            "p" if primary && m.shift && !m.alt => self.action(Action::Commands, w),
             _ => return,
         }
         cx.notify();
@@ -313,7 +335,7 @@ impl Render for Editor {
                 }
             }))
             .on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
-                if this.gesture.is_none() {
+                if this.gesture.is_none() && this.palette.is_none() {
                     let delta: f32 = e.delta.pixel_delta(px(30.)).y.into();
                     this.camera.zoom(xy(e.position), (delta * 0.004).exp());
                     cx.notify()
@@ -327,5 +349,6 @@ impl Render for Editor {
                 )
                 .size_full(),
             )
+            .when_some(self.palette.as_ref(), |root, p| root.child(p.render(cx)))
     }
 }

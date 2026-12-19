@@ -20,10 +20,11 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 
 | Control | Action |
 | --- | --- |
-| Double-click a group, click its plus or minus, or press Enter after selecting it | Expand or collapse |
-| Drag the background, scroll, press F | Pan, zoom about the pointer, fit the diagram |
+| Commands or Ctrl/Cmd+Shift+P | Open the command palette. Type to filter, use the arrow keys and Enter to run a command, or Escape to dismiss. |
+| Double-click a group or click its plus or minus | Expand or collapse. The palette also offers this action for the selected group. |
+| Drag the background, scroll, click Fit | Pan, zoom about the pointer, fit the diagram |
 | Drag a component, press Escape during a drag | Move it or cancel the move |
-| L | Switch between the built-in layered layout and Graphlay for generated positions |
+| Search for “engine” in the palette | Switch between the built-in layered layout and Graphlay for generated positions |
 | Generate | Clear placements and expansions in memory and fit a fresh layout |
 | Ctrl/Cmd+Z | Undo an edit, including Generate |
 | Ctrl/Cmd+S | Save changes to the layout file in the checkout |

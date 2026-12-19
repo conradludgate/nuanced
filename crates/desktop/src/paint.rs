@@ -247,13 +247,13 @@ impl Editor {
             );
         }
         b.text(pt(58., 18.), "Nuanced", 20., WHITE, 102., true);
-        if size.x > 650. {
+        if size.x > 735. {
             b.text(
                 pt(180., 22.),
                 &self.project.name,
                 14.,
                 0xb6c8da,
-                size.x - 556.,
+                size.x - 642.,
                 false,
             );
         }
@@ -277,12 +277,16 @@ impl Editor {
             )
         }
         b.rect(pt(0., size.y - 36.), pt(size.x, 36.), 0., WHITE, WHITE);
+        let help = format!(
+            "Drag to pan or move   ·   Scroll to zoom   ·   Double-click to expand   ·   {}",
+            palette::HINT
+        );
         let status = if !self.status.is_empty() {
             self.status.as_str()
         } else if let Some(id) = &self.selected {
             id
         } else {
-            "Drag to pan or move   ·   Scroll to zoom   ·   Double-click to expand   ·   F to fit   ·   L for layout engine"
+            help.as_str()
         };
         b.text(
             pt(20., size.y - 26.),
