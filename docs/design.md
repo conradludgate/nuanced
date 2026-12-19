@@ -160,6 +160,12 @@ Graphical edits should produce small, reviewable Git diffs. For example, draggin
 
 A useful round-trip check is to open and save both files without edits and expect an empty Git diff. After a single edit, unrelated formatting, comments and entry order should survive.
 
+### Choosing a file format
+
+We plan to use an existing format. KDL is the current preference for its expressiveness. YAML has good tooling, though deeply nested definitions may make small changes harder to review. The choice remains open.
+
+Once we have representative examples, we can try the same edits in each format and compare both the files and their Git diffs. Start by adding a second shard, reconnecting one Proxy port and moving a single component. Can a reviewer tell which instance changed and whether the edit affects routing or only presentation? Try different ways of organising the same data before settling on a format.
+
 ### Save and share a layout
 
 A Proxy engineer saves a layout with Proxy and Compute expanded in shard A and shares a link with a colleague. Opening it brings the connection pool and PgBouncer into view together, with the engineer's placements intact. Shard B can stay collapsed because the layout records expansion by instance.
