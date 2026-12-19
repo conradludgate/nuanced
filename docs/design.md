@@ -4,6 +4,20 @@ Nuanced is an architecture diagram tool for exploring a system at different leve
 
 The [draft requirements](spec.md) describe the intended behaviour. The example and design choices below are proposals.
 
+## Start with a local desktop app
+
+The initial target is a native Rust application using GPUI. A reader opens a local checkout, explores the architecture and saves changes directly to its files. Core browsing and editing work offline without an account or a running server.
+
+### Agent access
+
+People and agents can edit the same text files directly. A local Model Context Protocol (MCP) server is the preferred option to explore for working with an open diagram. For example, a reader could select Proxy and ask an agent to bring its connection pool closer to PgBouncer. The agent would need the current selection, computed positions and any unsaved edits to make a useful adjustment.
+
+A CLI could also be useful for scripted tasks such as checking references in CI. The choice of interfaces and whether an MCP server runs with the app or as a separate daemon remain open.
+
+### Future browser access
+
+Keeping the Rust model and layout logic separate from GPUI and local file access would leave room to reuse them through WebAssembly in a JavaScript web app. A server could provide access to files or GitHub repositories and enforce permissions.
+
 ## Model a component and its instances
 
 Consider a simplified example based on [Neon's Postgres proxy](https://github.com/neondatabase/neon/tree/main/proxy). The shards below illustrate a possible deployment.
@@ -256,6 +270,8 @@ The diagram should follow the user's input throughout a pan, zoom or drag. For e
 To evaluate responsiveness, measure the time from input to visible feedback and the gaps between frames during sustained interaction. Try both a company-wide overview and a densely connected service expanded in place.
 
 ## Stretch goal — live collaboration
+
+One option is to connect desktop peers using iroh. How peers coordinate edits remains open. For example, a session could have a host that orders changes, or peers could merge concurrent edits. Raft and conflict-free replicated data types (CRDTs) are possibilities to investigate. A useful design test is what happens when the host disconnects while two people are editing the same layout.
 
 As in Lucidchart or Excalidraw, several people could work on the same diagram at once. During a migration review, one person could move the new processor while another adjusts the router. Each would see the other's edits as they happen.
 

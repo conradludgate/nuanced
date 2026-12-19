@@ -2,6 +2,14 @@
 
 Draft for discussion. Each requirement describes behaviour a user should be able to verify.
 
+## Local desktop application
+
+r[desktop.files]
+The native desktop application MUST let a user open a local project and save model and layout changes directly to its files.
+
+r[desktop.offline]
+A user MUST be able to browse and edit a local project offline without an account or a separate server.
+
 ## Exploring a system
 
 r[model.diagram]
