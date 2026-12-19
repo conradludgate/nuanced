@@ -99,7 +99,23 @@ A saved layout can hide the metrics collector and omit individual logging connec
 
 Hiding can also reduce the work needed to display a large system. The renderer can skip hidden elements, and the layout algorithm can avoid placing the internals of hidden subtrees. Dimming keeps context on screen, so those elements still need to be drawn.
 
+Selecting a flow respects the layout's visibility choices. Suppose an authentication request passes through a hidden Proxy cache on its way to the control plane. The view could show `Auth → … → Control plane` to indicate that the flow continues through an omitted step. The cache stays hidden until the reader explicitly reveals it.
+
 One option is to apply flow selection temporarily. Clearing it would restore the layout's visibility choices without editing the saved file.
+
+### Proposal — layers panel
+
+A separate panel could list component instances in a tree, including those hidden on the canvas. Expanding a branch in the panel would let the reader inspect its children without changing the diagram.
+
+```text
+▾ Proxy A
+  ├─ Auth                 visible
+  ├─ Cache                hidden by layout
+  └─ Metrics exporter     hidden by flow filter
+▸ Compute A               visible
+```
+
+The reader could toggle Cache on to follow the request in more detail while leaving the flow filter active and the metrics exporter hidden.
 
 ## Adjust detail as the reader zooms
 
@@ -164,7 +180,6 @@ The extension would handle OpenTelemetry data and pass the mapped paths to Nuanc
 
 ## Open questions
 
-- If a saved layout hides a component on the selected flow, should selection temporarily reveal it or indicate a hidden step?
 - How should a reviewer choose which live samples to follow on a busy diagram?
 
 - How should a viewer select an environment or audience when rollout rules vary? What should appear when the provider cannot supply a meaningful percentage or its data goes stale?

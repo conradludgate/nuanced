@@ -51,6 +51,9 @@ When a user selects a flow, Nuanced MUST automatically hide or dim components an
 r[flow.connections]
 Nuanced MUST apply the selected mode to connections outside the flow even when both endpoints participate in it.
 
+r[flow.abstraction]
+When a selected flow passes through components hidden by the layout, Nuanced MUST preserve the flow between visible steps while keeping those components abstracted until the user explicitly reveals them.
+
 ## Reviewing migrations
 
 r[migration.stages]
