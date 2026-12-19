@@ -494,3 +494,47 @@ fn repeated_labels_keep_each_tabs_saved_revision_and_undo_steps() {
     p.save_all().unwrap();
     assert_eq!(disk(), "Reader");
 }
+
+// r[verify authoring.diff]
+// r[verify workspace.history.persistence]
+#[test]
+fn batched_additions_keep_format_and_individual_undo() {
+    use nuanced_core::Direction::*;
+    for src in [
+        "nuanced draft-1\r\nmodel m { component app }\r\n",
+        "nuanced draft-1\r\nmodel m {\r\n    component app\r\n}\r\n",
+        "nuanced draft-1\r\ncomponent app\r\n",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("model.kdl");
+        fs::write(&file, src).unwrap();
+        let mut p = Project::open(dir.path()).unwrap();
+        p.edit_model(add("a")).unwrap();
+        p.edit_model(add("b")).unwrap();
+        for name in ["inbound", "metrics"] {
+            p.edit_model(Port {
+                component: "a".into(),
+                name: name.into(),
+                output: false,
+            })
+            .unwrap();
+        }
+        p.save().unwrap();
+        let saved = fs::read_to_string(&file).unwrap();
+        assert!(!saved.replace("\r\n", "").contains('\n'));
+        let m = Project::open(dir.path()).unwrap().model;
+        assert_eq!(m.nodes[""].children, ["app", "a", "b"]);
+        assert_eq!(m.nodes["a"].inputs, ["inbound", "metrics"]);
+        p.step_history(Undo).unwrap();
+        p.save().unwrap();
+        assert_eq!(
+            Project::open(dir.path()).unwrap().model.nodes["a"].inputs,
+            ["inbound"]
+        );
+        for _ in 0..3 {
+            p.step_history(Undo).unwrap();
+        }
+        p.save_all().unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), src);
+    }
+}

@@ -311,7 +311,12 @@ impl Project {
             let files = base.edited(&views)?;
             let (verified, _) = layouts::read(&files, &base.models)?;
             ensure!(verified == views, "layout did not round trip");
-            let expected = if all {
+            let expected = if all
+                || !self
+                    .others
+                    .keys()
+                    .any(|name| self.history.model_dirty(name))
+            {
                 &self.catalog
             } else {
                 &self.catalog_for(revision)?

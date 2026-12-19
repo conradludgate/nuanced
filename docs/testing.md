@@ -27,7 +27,7 @@ On the development Linux machine the 500-node chain took 5.67 ms median to compu
 
 ## Workspace timing
 
-Run `cargo run --locked --release -p nuanced-kdl --example workspace -- 100 20` to edit one component label 100 times in a temporary project with 20 other files. The probe verifies the saved label, undoes and redoes one change and saves five placements. The files stay in the temporary directory. In a Linux release run, saving the 100 edits took about 290 ms with repeated parsing. Reusing parsed files and writing the final label took 0.7–1.3 ms. These figures measure repeated replacements of one field. A sequence of distinct component additions needs more work.
+Run `cargo run --locked --release -p nuanced-kdl --example workspace -- 100 20` to edit one component label 100 times in a temporary project with 20 other files. The probe verifies the saved label, undoes and redoes one change and saves five placements. It then adds 100 distinct components to the same model and checks the saved model after reopening. The files stay in the temporary directory. In a Linux release run, saving the 100 edits took about 290 ms with repeated parsing. Reusing parsed files and writing the final label took 0.7–1.3 ms. These figures measure repeated replacements of one field. Batching adjacent additions to the same declaration reduced the 100-component save from 48 ms to about 2 ms on the same machine.
 
 ## The first regression test
 

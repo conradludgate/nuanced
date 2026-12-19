@@ -58,7 +58,7 @@ fn value_range(text: &str, entry: &kdl::KdlEntry) -> Result<std::ops::Range<usiz
     Ok(end - repr.len()..end)
 }
 
-fn append(text: &mut String, node: Option<&KdlNode>, line: String) -> Result<()> {
+fn append(text: &mut String, node: Option<&KdlNode>, lines: Vec<String>) -> Result<()> {
     if let Some(n) = node {
         // Preserve compact one-line port declarations and their indentation.
         let span = n.span();
@@ -73,11 +73,12 @@ fn append(text: &mut String, node: Option<&KdlNode>, line: String) -> Result<()>
             } else {
                 "; "
             };
+            let line = lines.join("; ");
             text.insert_str(span.offset() + before.len(), &format!("{separator}{line}"));
             return Ok(());
         }
         let mut edits = vec![];
-        save::append(text, n, vec![line], &mut edits)?;
+        save::append(text, n, lines, &mut edits)?;
         for (range, value) in edits {
             text.replace_range(range, &value)
         }
@@ -86,7 +87,7 @@ fn append(text: &mut String, node: Option<&KdlNode>, line: String) -> Result<()>
         if !text.ends_with('\n') {
             text.push_str(eol)
         }
-        text.push_str(&line);
+        text.push_str(&lines.join(eol));
         text.push_str(eol);
     }
     Ok(())
@@ -111,7 +112,45 @@ fn drop_copied_ids(n: &KdlNode, offset: usize, text: &mut String) {
 }
 
 impl Change {
-    fn apply(&self, files: &mut Sources) -> Result<()> {
+    fn declaration(&self) -> Option<&str> {
+        match &self.edit {
+            ModelEdit::Port { component, .. }
+                if component == "self" && self.scope.starts_with('@') =>
+            {
+                None
+            }
+            ModelEdit::Label { component, .. }
+            | ModelEdit::Port { component, .. }
+            | ModelEdit::Fork { component, .. } => Some(component),
+            _ => None,
+        }
+    }
+
+    fn addition(&self) -> Option<String> {
+        Some(match &self.edit {
+            ModelEdit::Add { key, template } => {
+                let suffix = template
+                    .as_ref()
+                    .map(|t| format!(" template={}", token(t)))
+                    .unwrap_or_default();
+                format!("component {}{suffix}", token(key))
+            }
+            ModelEdit::Wire { from, to } => format!("wire {} {}", token(from), token(to)),
+            ModelEdit::Connect { key, from, to } => {
+                format!("edge {} {} {}", token(key), token(from), token(to))
+            }
+            ModelEdit::Port { name, output, .. } => {
+                format!("{} {}", if *output { "out" } else { "in" }, token(name))
+            }
+            _ => return None,
+        })
+    }
+
+    fn apply<'a>(
+        &self,
+        files: &mut Sources,
+        remaining: &mut std::iter::Peekable<impl Iterator<Item = &'a Change>>,
+    ) -> Result<()> {
         for (path, data) in &self.created {
             ensure!(
                 !files.text.contains_key(path),
@@ -120,63 +159,11 @@ impl Change {
             );
             files.replace(path.clone(), data.clone())?;
         }
-        let component = match &self.edit {
-            ModelEdit::Port { component, .. }
-                if component == "self" && self.scope.starts_with('@') =>
-            {
-                None
-            }
-            ModelEdit::Label { component, .. }
-            | ModelEdit::Port { component, .. }
-            | ModelEdit::Fork { component, .. } => Some(component.as_str()),
-            _ => None,
-        };
+        let component = self.declaration();
         let (path, n) = locate(files, &self.scope, component)?;
         let mut updated = files.text[&path].clone();
         let text = &mut updated;
         match &self.edit {
-            ModelEdit::Add { key, template } => {
-                let suffix = template
-                    .as_ref()
-                    .map(|t| format!(" template={}", token(t)))
-                    .unwrap_or_default();
-                append(
-                    text,
-                    n.as_ref(),
-                    format!("component {}{suffix}", token(key)),
-                )?;
-            }
-            ModelEdit::Wire { from, to } => {
-                ensure!(
-                    self.scope.starts_with('@'),
-                    "Open a template to wire its boundary"
-                );
-                append(
-                    text,
-                    n.as_ref(),
-                    format!("wire {} {}", token(from), token(to)),
-                )?;
-            }
-            ModelEdit::Connect { key, from, to } => {
-                append(
-                    text,
-                    n.as_ref(),
-                    format!("edge {} {} {}", token(key), token(from), token(to)),
-                )?;
-            }
-            ModelEdit::Port { name, output, .. } => {
-                let n = n.as_ref().unwrap();
-                ensure!(
-                    n.get("template").is_none(),
-                    "Open the template to edit its interface"
-                );
-                ensure!(!name.is_empty() && !name.contains('.'), "invalid port name");
-                append(
-                    text,
-                    Some(n),
-                    format!("{} {}", if *output { "out" } else { "in" }, token(name)),
-                )?;
-            }
             ModelEdit::Label { label, .. } => {
                 let n = n.as_ref().unwrap();
                 ensure!(!label.trim().is_empty(), "empty label");
@@ -194,6 +181,21 @@ impl Change {
                     .entry("template")
                     .context("select a template instance")?;
                 text.replace_range(value_range(text, e)?, &token(template));
+            }
+            _ => {
+                // Adjacent additions to the same declaration are one text
+                // insertion. A label or fork needs a fresh span, so it ends
+                // the batch even if it concerns the same component.
+                let mut lines = vec![self.addition().unwrap()];
+                while let Some(next) = remaining.peek()
+                    && next.scope == self.scope
+                    && next.declaration() == component
+                    && let Some(line) = next.addition()
+                {
+                    lines.push(line);
+                    remaining.next();
+                }
+                append(text, n.as_ref(), lines)?;
             }
         }
         files.replace(path, updated)
@@ -223,8 +225,9 @@ impl Project {
 
     pub(super) fn replay(&self, revision: Revision<'_>) -> Result<Sources> {
         let mut result = self.initial_files.as_ref().clone();
-        for change in self.changes(revision) {
-            change.apply(&mut result)?;
+        let mut changes = self.changes(revision).peekable();
+        while let Some(change) = changes.next() {
+            change.apply(&mut result, &mut changes)?;
         }
         Ok(result)
     }

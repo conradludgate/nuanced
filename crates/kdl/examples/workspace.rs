@@ -69,5 +69,18 @@ fn main() -> anyhow::Result<()> {
     }
     println!("Subsequent placement save mean: {:?}", total / 5);
     assert_eq!(Project::open(root)?.layout.places["client"], pt(10., 5.));
+    for i in 0..count {
+        p.edit_model(ModelEdit::Add {
+            key: format!("worker{i}"),
+            template: None,
+        })?;
+    }
+    let start = Instant::now();
+    p.save()?;
+    println!("Save {count} additions: {:?}", start.elapsed());
+    assert_eq!(
+        Project::open(root)?.model.nodes[""].children.len(),
+        count + 1
+    );
     Ok(())
 }
