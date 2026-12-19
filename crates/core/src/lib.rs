@@ -1,5 +1,7 @@
 //! Framework-independent resolved graph and editor geometry.
 use std::collections::{BTreeMap, BTreeSet};
+mod catalog;
+pub use catalog::*;
 mod constraints;
 mod engines;
 mod routing;
@@ -11,7 +13,7 @@ pub use layout::*;
 
 // r[impl component.interfaces]
 // r[impl component.instances]
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, PartialEq, Eq)]
 pub struct Node {
     pub label: String,
     pub inputs: Vec<String>,
@@ -27,7 +29,7 @@ pub struct Port {
     pub name: String,
     pub output: bool,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Link {
     pub scope: String,
     pub name: String,
@@ -36,7 +38,7 @@ pub struct Link {
 }
 
 // r[impl component.sharing]
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, PartialEq, Eq)]
 pub struct Model {
     // Empty key denotes the document root.
     pub nodes: BTreeMap<String, Node>,

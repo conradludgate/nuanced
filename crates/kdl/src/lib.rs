@@ -10,7 +10,7 @@ use std::{
     sync::Arc,
 };
 mod editing;
-pub use editing::ModelEdit;
+pub use nuanced_core::ModelEdit;
 mod layouts;
 mod save;
 mod workspace;
@@ -20,6 +20,7 @@ pub struct Project {
     pub model: Arc<Model>,
     pub layout: Layout,
     pub name: String,
+    catalog: Catalog,
     models: BTreeMap<String, Arc<Model>>,
     bindings: BTreeMap<String, String>,
     pending: Vec<editing::Change>,
@@ -136,50 +137,26 @@ impl Project {
             }
         }
         ensure!(!roots.is_empty(), "no components in {}", root.display());
-        let mut resolved = BTreeMap::new();
+        let default = roots.keys().next().unwrap().clone();
+        let ambiguous = roots.len() > 1 && !default.is_empty();
+        let mut definitions = BTreeMap::new();
         for (name, defs) in roots {
-            let mut model = Model::default();
-            model.nodes.insert(String::new(), Node::default());
-            resolve(&mut model, "", defs, &templates, &mut vec![])?;
-            resolved.insert(name, Arc::new(model));
+            definitions.insert(name, definition(defs)?);
         }
-        let default = resolved.keys().next().unwrap().clone();
-        let mut models = BTreeMap::from([(String::new(), resolved[&default].clone())]);
-        for (name, target) in &bindings {
-            let m = resolved
-                .get(target)
-                .with_context(|| format!("unknown model {target} for layout {name}"))?;
-            models.insert(name.clone(), m.clone());
+        for (t, (path, n)) in templates {
+            let mut def = definition(body(n).iter().map(|child| (path, child)).collect())?;
+            def.label = n
+                .get("label")
+                .and_then(|v| v.as_string())
+                .map(str::to_owned);
+            definitions.insert(format!("@{t}"), def);
         }
-        for (t, (path, n)) in &templates {
-            let mut local = Model::default();
-            local.nodes.insert(
-                String::new(),
-                Node {
-                    template: Some(t.to_string()),
-                    ..Node::default()
-                },
-            );
-            resolve(
-                &mut local,
-                "",
-                body(n).iter().map(|c| (*path, c)).collect(),
-                &templates,
-                &mut vec![t.to_string()],
-            )?;
-            // An isolated template has no external connections to draw.
-            local
-                .links
-                .retain(|e| !e.from.node.is_empty() && !e.to.node.is_empty());
-            models.insert(format!("@{t}"), Arc::new(local));
-        }
+        let catalog = Catalog::new(definitions).map_err(anyhow::Error::msg)?;
+        let models = catalog.views(&bindings).map_err(anyhow::Error::msg)?;
         let (mut others, name) = layouts::read(&documents, &models)?;
         for view in others.keys().filter(|k| !k.starts_with('@')) {
             if !bindings.contains_key(view) {
-                ensure!(
-                    resolved.len() == 1 || default.is_empty(),
-                    "layout {view} must name a model"
-                );
+                ensure!(!ambiguous, "layout {view} must name a model");
                 bindings.insert(view.clone(), default.clone());
             }
         }
@@ -188,6 +165,7 @@ impl Project {
         let layout = others.remove(&name).unwrap();
         let mut project = Self {
             model,
+            catalog,
             models,
             bindings,
             pending: vec![],
@@ -223,116 +201,65 @@ impl Project {
     }
 }
 
-// r[impl component.definition]
-fn resolve<'a>(
-    m: &mut Model,
-    scope: &str,
-    defs: Vec<Def<'a>>,
-    templates: &BTreeMap<&str, Def<'a>>,
-    stack: &mut Vec<String>,
-) -> Result<()> {
-    let mut links = vec![];
-    let mut names = BTreeSet::new();
+// Only decode source syntax here. Graph expansion and reference validation
+// belong to the same core used for live edits.
+fn definition<'a>(defs: Vec<Def<'a>>) -> Result<Definition> {
+    let mut def = Definition::default();
     for (path, n) in defs {
-        let context = || format!("{} at byte {} ({scope})", path.display(), n.span().offset());
+        let site = || format!("{} at byte {}", path.display(), n.span().offset());
         match n.name().value() {
             "component" => {
-                let id = child(scope, key(n).with_context(context)?);
-                ensure!(names.insert(key(n)?), "{}: duplicate {id}", context());
                 let template = n
                     .get("template")
-                    .map(|v| v.as_string().context("expected template key"))
+                    .map(|v| {
+                        v.as_string()
+                            .context("expected template key")
+                            .map(str::to_owned)
+                    })
                     .transpose()
-                    .with_context(context)?;
-                let (file, definition) = if let Some(t) = template {
-                    ensure!(
-                        !stack.iter().any(|s| s == t),
-                        "{}: recursive template {t}",
-                        context()
-                    );
-                    stack.push(t.into());
-                    *templates
-                        .get(t)
-                        .with_context(|| format!("{}: unknown template {t}", context()))?
+                    .with_context(site)?;
+                let inline = if template.is_none() {
+                    definition(body(n).iter().map(|child| (path, child)).collect())?
                 } else {
-                    (path, n)
+                    Definition::default()
                 };
-                let label = n
-                    .get(1)
-                    .or(n.get("label"))
-                    .or(definition.get("label"))
-                    .and_then(|v| v.as_string())
-                    .unwrap_or(key(n)?);
-                m.nodes.get_mut(scope).unwrap().children.push(id.clone());
-                m.nodes.insert(
-                    id.clone(),
-                    Node {
-                        label: label.into(),
-                        template: template.map(str::to_string),
-                        persistent_id: n.get("id").and_then(|v| v.as_string()).map(str::to_owned),
-                        ..Node::default()
-                    },
-                );
-                resolve(
-                    m,
-                    &id,
-                    body(definition).iter().map(|c| (file, c)).collect(),
-                    templates,
-                    stack,
-                )?;
-                if template.is_some() {
-                    stack.pop();
-                }
+                def.components.push(Component {
+                    key: key(n).with_context(site)?.into(),
+                    label: n
+                        .get(1)
+                        .or(n.get("label"))
+                        .and_then(|v| v.as_string())
+                        .map(str::to_owned),
+                    template,
+                    inline,
+                    persistent_id: n.get("id").and_then(|v| v.as_string()).map(str::to_owned),
+                    origin: Some(site()),
+                });
             }
             "in" | "out" => {
-                let node = m.nodes.get_mut(scope).unwrap();
                 for i in 0..n.entries().len() {
-                    let p = arg(n, i).with_context(context)?.to_owned();
-                    ensure!(
-                        !node.inputs.contains(&p) && !node.outputs.contains(&p),
-                        "{}: duplicate port {p}",
-                        context()
-                    );
-                    if n.name().value() == "in" {
-                        node.inputs.push(p)
-                    } else {
-                        node.outputs.push(p)
-                    }
+                    def.port(arg(n, i).with_context(site)?, n.name().value() == "out")
+                        .map_err(anyhow::Error::msg)
+                        .with_context(site)?;
                 }
             }
-            "edge" | "wire" => links.push((path, n)),
+            "edge" | "wire" => {
+                let edge = n.name().value() == "edge";
+                let i = usize::from(edge);
+                def.links.push(Connection {
+                    key: if edge {
+                        Some(key(n).with_context(site)?.into())
+                    } else {
+                        None
+                    },
+                    from: arg(n, i).with_context(site)?.into(),
+                    to: arg(n, i + 1).with_context(site)?.into(),
+                    origin: Some(site()),
+                });
+            }
             "attributes" | "path" => {}
-            _ => bail!("{}: unknown {}", context(), n.name()),
+            _ => bail!("{}: unknown {}", site(), n.name()),
         }
     }
-    for (path, n) in links {
-        let wire = n.name().value() == "wire";
-        let i = usize::from(!wire);
-        let context = || format!("{} at byte {} ({scope})", path.display(), n.span().offset());
-        let end = |idx, source| {
-            m.endpoint(scope, arg(n, idx)?, source, wire)
-                .map_err(anyhow::Error::msg)
-        };
-        let from = end(i, true).with_context(context)?;
-        let to = end(i + 1, false).with_context(context)?;
-        ensure!(
-            !wire || (from.node == scope) != (to.node == scope),
-            "{}: wire needs one boundary",
-            context()
-        );
-        let name = if wire {
-            format!("{} → {}", arg(n, 0)?, arg(n, 1)?)
-        } else {
-            let k = key(n).with_context(context)?;
-            ensure!(names.insert(k), "{}: duplicate {k}", context());
-            child(scope, k)
-        };
-        m.links.push(Link {
-            scope: scope.into(),
-            name,
-            from,
-            to,
-        });
-    }
-    Ok(())
+    Ok(def)
 }

@@ -318,3 +318,31 @@ fn return_lane_and_shared_output_leave_room_for_arrows() {
         assert_eq!(manual.local("proxy-b.metrics"), placed);
     }
 }
+
+// r[verify workspace.incremental]
+#[test]
+fn edits_preserve_fragment_order_and_unrelated_allocations() {
+    use std::sync::Arc;
+    let dir = fixture();
+    let fragment = dir.path().join("z-region.kdl");
+    fs::write(
+        &fragment,
+        "nuanced draft-1\nmodel region { component last }\n",
+    )
+    .unwrap();
+    let mut p = Project::open(dir.path()).unwrap();
+    p.switch("@authentication").unwrap();
+    let other = p.model.clone();
+    p.switch("review").unwrap();
+    let old = p.model.clone();
+    p.edit_model(add("append")).unwrap();
+    let updated = p.model.clone();
+    assert_eq!(updated.nodes[""].children.last().unwrap(), "append");
+    assert!(!Arc::ptr_eq(&old, &updated));
+    p.switch("overview").unwrap();
+    assert!(Arc::ptr_eq(&updated, &p.model));
+    p.switch("@authentication").unwrap();
+    assert!(Arc::ptr_eq(&other, &p.model));
+    p.save_all().unwrap();
+    assert_eq!(Project::open(dir.path()).unwrap().model, updated);
+}

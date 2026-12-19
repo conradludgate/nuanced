@@ -37,7 +37,7 @@ Select the command, type its arguments and press Enter. Escape cancels the promp
 
 ## File format and saving
 
-A named model contains components and edges. Multiple files can contribute to the same model. A new top-level component or edge lands in the first matching block in sorted file order. Edits to existing declarations stay in their owning files. The template catalogue is shared across models.
+A named model contains components and edges. Multiple files can contribute to the same model. A new top-level component or edge lands in the last matching block in sorted file order. Edits to existing declarations stay in their owning files. The template catalogue is shared across models.
 
 ```kdl
 nuanced "draft-1"

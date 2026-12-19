@@ -322,6 +322,10 @@ impl Project {
                 );
             }
             let next = self.rebase(files.clone(), remaining)?;
+            ensure!(
+                next.catalog.same_graphs(&self.catalog),
+                "model did not round trip"
+            );
             Ok((files, next))
         };
         let (files, next) = prepare().map_err(|error| {

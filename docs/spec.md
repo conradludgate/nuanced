@@ -187,6 +187,9 @@ New views MUST have their own files. The editor MUST keep separate tabs, selecti
 r[workspace.history.references]
 Undo and redo MUST validate references against the current workspace. If another document has removed a dependency, the editor MUST explain the conflict, leave the current document unchanged and keep the operation available for retry.
 
+r[workspace.incremental]
+Structural editing MUST reuse the resolved graphs of unrelated models and update transitive consumers of a changed template. Ordinary edits MUST operate on in-memory definitions without reparsing project files.
+
 r[workspace.navigation]
 Holding Ctrl MUST highlight visible template instances. Ctrl-click MUST open the instance's template layout without editing or expanding the instance.
 

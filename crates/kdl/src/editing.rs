@@ -5,36 +5,6 @@ use save::token;
 
 type Documents = BTreeMap<PathBuf, String>;
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum ModelEdit {
-    Add {
-        key: String,
-        template: Option<String>,
-    },
-    Label {
-        component: String,
-        label: String,
-    },
-    Port {
-        component: String,
-        name: String,
-        output: bool,
-    },
-    Connect {
-        key: String,
-        from: String,
-        to: String,
-    },
-    Wire {
-        from: String,
-        to: String,
-    },
-    Fork {
-        component: String,
-        template: String,
-    },
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct Change {
     pub owner: String,
@@ -52,9 +22,10 @@ fn locate(
     let (kind, name) = scope
         .strip_prefix('@')
         .map_or(("model", scope), |t| ("template", t));
-    for (path, text) in files {
+    // New members append to the last fragment, preserving declaration order.
+    for (path, text) in files.iter().rev() {
         let doc = parse(text)?;
-        for n in doc.nodes() {
+        for n in doc.nodes().iter().rev() {
             if scope.is_empty() {
                 if n.name().value() == "component"
                     && component.is_none_or(|c| arg(n, 0).ok() == Some(c))
@@ -311,21 +282,46 @@ impl Project {
     // r[impl model.edit]
     // r[impl model.template.edit]
     pub fn edit_model(&mut self, edit: ModelEdit) -> Result<()> {
-        let created = match &edit {
-            ModelEdit::Fork {
-                component,
-                template,
-            } => self.fork_files(component, template)?,
-            _ => Documents::new(),
-        };
-        let mut changes = self.pending.clone();
-        changes.push(Change {
+        let scope = self.model_name().to_string();
+        let next = self
+            .catalog
+            .edited(&scope, &edit)
+            .map_err(anyhow::Error::msg)?;
+        let models = next.views(&self.bindings).map_err(anyhow::Error::msg)?;
+        let mut created = Documents::new();
+        if let ModelEdit::Fork {
+            component,
+            template,
+        } = &edit
+        {
+            // A fork must also snapshot source-only declarations such as
+            // attributes and paths. Ordinary edits do not touch KDL here.
+            created = self.fork_files(component, template)?;
+            let paths = Self::replay(&self.files, &self.pending)?;
+            for path in created.keys() {
+                ensure!(
+                    !paths.contains_key(path),
+                    "{} already exists",
+                    path.display()
+                );
+            }
+            let source = self.model.nodes[component].template.as_ref().unwrap();
+            let mut defaults = self.document(&format!("@{source}")).clone();
+            defaults.defaults.clear();
+            self.originals
+                .insert(format!("@{template}"), defaults.clone());
+            self.others.insert(format!("@{template}"), defaults);
+        }
+        self.model = models[&self.name].clone();
+        self.catalog = next;
+        self.models = models;
+        self.pending.push(Change {
             owner: self.name.clone(),
-            scope: self.model_name().into(),
+            scope,
             edit,
             created,
         });
-        *self = self.rebase(self.files.clone(), changes)?;
+        self.refresh();
         Ok(())
     }
 

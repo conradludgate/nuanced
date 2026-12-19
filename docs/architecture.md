@@ -91,7 +91,9 @@ Start with synchronous pure layout on small fixtures. Read and parse files off t
 
 ## Shared model edits
 
-A `model` key selects a resolved graph. Views referencing the same key share an immutable Rust `Arc<Model>` for that revision. Each template has its own local graph. The KDL adapter records structural operations with the originating tab and declaration scope. An edit replays those operations against the saved source bytes, reparses references and reapplies pending layouts. Only a valid candidate replaces the current workspace. New models are resolved synchronously, so editing very large projects still needs performance work.
+A `model` key selects a resolved graph. Views referencing the same key share an immutable Rust `Arc<Model>` for that revision. Each template has its own local graph. The core catalog stores unexpanded definitions and a reverse index of template consumers. A structural command creates a candidate definition and resolves its graph and any consuming graphs. Unrelated views retain their existing graph allocations. Only a valid candidate replaces the current workspace. Projection is still synchronous.
+
+The KDL adapter records structural operations with the originating tab and declaration scope. Ordinary edits avoid text processing. Save applies the changes to the source, then compares the reloaded graphs with the in-memory projections before publishing. A fork also captures source-only attributes and paths.
 
 A fork captures the source template and authored defaults at edit time. The adapter patches the selected component’s template token and stages new files beside the original template. Save validates both the prospective files on disk and the remaining in-memory edits. When splitting structural changes across saves would change their meaning, the editor asks for Save all.
 
