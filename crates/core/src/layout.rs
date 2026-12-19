@@ -298,40 +298,59 @@ fn place(
             )
         })
         .collect();
-    if s.physics
-        || s.rules
-            .values()
-            .any(|r| !r.disabled && parent(&r.a) == scope)
-    {
-        s.solve_level(scope, l, &mut candidates, None);
-        let mut extent = pt(0., 0.);
-        for (id, r) in candidates {
-            extent = pt(extent.x.max(r.end().x), extent.y.max(r.end().y));
-            s.boxes.insert(id.clone(), r);
-        }
-        return extent + pt(24., 32.);
-    }
-    // Authored coordinates win over generated ones. Displacements stay in the scene.
-    candidates.sort_by_key(|(id, _)| !l.places.contains_key(*id));
-    let mut taken: Vec<Rect> = vec![];
-    let mut extent = pt(0., 0.);
-    for (id, mut r) in candidates {
-        // A small horizontal correction keeps a generated neighbour on
-        // the same row when an authored offset narrows its gap.
-        if !l.places.contains_key(id) {
-            for other in &taken {
-                let dx = other.end().x + 16. - r.pos.x;
-                if r.conflicts(*other) && dx > 0. && dx <= 24. {
-                    r.pos.x += dx
-                }
-            }
-        }
-        while let Some(other) = taken.iter().find(|b| r.conflicts(**b)) {
-            r.pos.y = other.end().y + 32.;
-        }
-        extent = pt(extent.x.max(r.end().x), extent.y.max(r.end().y));
-        taken.push(r);
+    s.position_level(scope, l, &mut candidates, None);
+    let size = container_size(&candidates);
+    for (id, r) in candidates {
         s.boxes.insert(id.clone(), r);
     }
-    extent + pt(24., 32.)
+    size
+}
+
+pub(crate) fn container_size(children: &[(&String, Rect)]) -> Point {
+    children.iter().fold(pt(0., 0.), |extent, (_, r)| {
+        pt(extent.x.max(r.end().x), extent.y.max(r.end().y))
+    }) + pt(24., 32.)
+}
+
+impl Scene {
+    pub(crate) fn position_level(
+        &mut self,
+        scope: &str,
+        l: &Layout,
+        candidates: &mut [(&String, Rect)],
+        drag: Option<(&str, Point)>,
+    ) {
+        if self.physics
+            || self
+                .rules
+                .values()
+                .any(|r| !r.disabled && parent(&r.a) == scope)
+        {
+            return self.solve_level(scope, l, candidates, drag);
+        }
+        let active = |id: &String| drag.is_some_and(|(key, _)| key == id);
+        // Authored coordinates win over generated ones. Displacements stay in the scene.
+        candidates.sort_by_key(|(id, _)| (!active(id), !l.places.contains_key(*id)));
+        if let Some((_, target)) = drag {
+            // Sorting puts the component under the pointer first.
+            candidates[0].1.pos = target;
+        }
+        let mut taken: Vec<Rect> = vec![];
+        for (id, r) in candidates {
+            // A small horizontal correction keeps a generated neighbour on
+            // the same row when an authored offset narrows its gap.
+            if !l.places.contains_key(*id) {
+                for other in &taken {
+                    let dx = other.end().x + 16. - r.pos.x;
+                    if r.conflicts(*other) && dx > 0. && dx <= 24. {
+                        r.pos.x += dx
+                    }
+                }
+            }
+            while let Some(other) = taken.iter().find(|b| r.conflicts(**b)) {
+                r.pos.y = other.end().y + 32.;
+            }
+            taken.push(*r);
+        }
+    }
 }

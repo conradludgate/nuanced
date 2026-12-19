@@ -197,7 +197,11 @@ impl Editor {
         }
         if let Some(old) = &self.before_drag {
             for (id, r) in &old.boxes {
-                if s.boxes.get(id) == Some(r) {
+                // A translated group needs one outline. Its children have
+                // kept their local positions and would obscure current labels.
+                if s.boxes.get(id) == Some(r)
+                    || (s.boxes[id].size == r.size && s.local(id) == old.local(id))
+                {
                     continue;
                 }
                 let a = cam.screen(r.pos);

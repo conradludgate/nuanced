@@ -219,18 +219,11 @@ impl Editor {
             }
             let inherited = self.project.layout.defaults.contains_key(key);
             let overridden = self.project.layout.overrides.contains_key(key);
-            let origin = if overridden {
-                "Override"
-            } else if inherited {
-                "Inherited"
-            } else {
-                "Local"
-            };
             let state = match self.scene.issues.get(key) {
                 Some(Weight::Required) => "Conflict",
                 Some(_) => "Under tension",
                 None if r.disabled => "Disabled",
-                None => origin,
+                None => "",
             };
             let mut card = div()
                 .flex()
@@ -248,7 +241,11 @@ impl Editor {
                         } else {
                             0x007d72
                         }))
-                        .child(format!("{key}   ·   {state}")),
+                        .child(if state.is_empty() {
+                            key.clone()
+                        } else {
+                            format!("{key}   ·   {state}")
+                        }),
                 );
             let details = if r.kind == Relation::Pin {
                 format!("Pin {} at {}, {}", r.a, r.pin.x, r.pin.y)

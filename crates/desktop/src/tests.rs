@@ -111,8 +111,15 @@ fn snapshots() -> anyhow::Result<()> {
     );
     let out = std::path::Path::new("../../target/frames");
     fs::create_dir_all(out)?;
-    for name in ["expanded", "collapsed", "moved", "palette", "constraints"] {
-        let mut project = Project::open(if name == "constraints" {
+    for name in [
+        "expanded",
+        "collapsed",
+        "moved",
+        "palette",
+        "constraints",
+        "reflow",
+    ] {
+        let mut project = Project::open(if matches!(name, "constraints" | "reflow") {
             "../../example/reactive"
         } else {
             STUDY
@@ -125,8 +132,24 @@ fn snapshots() -> anyhow::Result<()> {
         let win = cx.open_window(size(px(1280.), px(780.)), |w, cx| {
             cx.new(|cx| {
                 let mut editor = Editor::new(project, w, cx);
-                if name == "constraints" {
+                if matches!(name, "constraints" | "reflow") {
                     editor.action(Action::Inspect, w);
+                }
+                if name == "reflow" {
+                    let start = editor
+                        .camera
+                        .screen(editor.scene.boxes["proxy-a.auth"].pos + pt(44., 26.));
+                    editor.down(
+                        &MouseDownEvent {
+                            position: pixel(start),
+                            button: MouseButton::Left,
+                            click_count: 1,
+                            ..Default::default()
+                        },
+                        w,
+                        cx,
+                    );
+                    editor.motion(start + pt(0., 60.) * editor.camera.scale);
                 }
                 if name == "palette" {
                     editor.action(Action::Commands, w);
@@ -359,4 +382,47 @@ fn inspect_drag_switch_and_save(cx: &mut TestAppContext) {
         Layered.arrange(&p.model, &p.layout).boxes["proxy-a"].pos.x,
         310.
     );
+}
+
+// r[verify layout.drag.reflow]
+#[gpui::test]
+fn drag_auth_resizes_and_moves_the_stack_before_release(cx: &mut TestAppContext) {
+    let project = Project::open("../../example/reactive").unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(cx, "ctrl-shift-p f i t enter");
+    let id = "proxy-a.auth";
+    let (base, start, end) = view.read_with(cx, |v, _| {
+        let start = v.camera.screen(v.scene.boxes[id].pos + pt(44., 26.));
+        (v.scene.clone(), start, start + pt(0., 60.) * v.camera.scale)
+    });
+    cx.simulate_mouse_down(pixel(start), MouseButton::Left, Modifiers::default());
+    let motion = |cx: &mut VisualTestContext, at| {
+        cx.simulate_mouse_move(pixel(at), MouseButton::Left, Modifiers::default())
+    };
+    motion(cx, end);
+    let preview = view.read_with(cx, |v, _| {
+        assert!(!v.project.dirty());
+        for key in ["proxy-b", "proxy-b.pool", "proxy-a.auth.cache"] {
+            assert!(
+                (v.scene.boxes[key].pos.y - base.boxes[key].pos.y - 60.).abs() < 0.01,
+                "{key}"
+            );
+        }
+        assert!(
+            (v.scene.boxes["proxy-a"].size.y - base.boxes["proxy-a"].size.y - 60.).abs() < 0.01
+        );
+        v.scene.clone()
+    });
+    motion(cx, start);
+    view.read_with(cx, |v, _| assert_eq!(v.scene, base));
+    motion(cx, end);
+    cx.simulate_mouse_up(pixel(end), MouseButton::Left, Modifiers::default());
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.project.layout.places[id], base.local(id) + pt(0., 60.));
+        assert!(!v.project.layout.places.contains_key("proxy-b"));
+        assert!((v.scene.boxes["proxy-b"].pos.y - preview.boxes["proxy-b"].pos.y).abs() < 0.01);
+    });
+    keys(cx, "ctrl-z");
+    view.read_with(cx, |v, _| assert_eq!(v.scene, base));
 }

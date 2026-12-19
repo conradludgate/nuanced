@@ -201,7 +201,7 @@ impl Scene {
         apply(&solver, boxes);
         // Pick a separating axis from geometry, then let the linear solver
         // distribute the correction among neighbours in the same group.
-        if drag.is_none() {
+        {
             let mut separated = BTreeSet::new();
             for _ in 0..4 {
                 let mut changed = false;
@@ -244,29 +244,67 @@ impl Scene {
         }
     }
 
-    // r[impl layout.drag]
     pub fn drag(&mut self, m: &Model, l: &Layout, id: &str, target: Point) {
-        if !self.rules.values().any(|r| r.touches(id) && !r.disabled) {
-            return self.translate(m, id, target - self.boxes[id].pos);
-        }
-        let scope = parent(id);
-        let origin = self.boxes.get(scope).map_or(Point::default(), |r| r.pos);
-        let mut siblings: Vec<_> = m.nodes[scope]
-            .children
-            .iter()
-            .map(|key| {
-                let mut r = self.boxes[key];
-                r.pos = r.pos - origin;
-                (key, r)
-            })
-            .collect();
-        self.solve_level(scope, l, &mut siblings, Some((id, target - origin)));
-        for (key, r) in siblings {
-            let delta = r.pos + origin - self.boxes[key].pos;
-            if delta != Point::default() {
-                self.translate(m, key, delta)
+        self.preview_drag(&self.clone(), m, l, id, target);
+    }
+
+    /// Reuse the scene captured on pointer down for every sample of a gesture.
+    /// This allows displaced siblings to return as the container shrinks.
+    // r[impl layout.drag]
+    // r[impl layout.drag.reflow]
+    pub fn preview_drag(&mut self, base: &Scene, m: &Model, l: &Layout, id: &str, target: Point) {
+        self.boxes.clone_from(&base.boxes);
+        self.issues.clone_from(&base.issues);
+        if target != base.boxes[id].pos {
+            // Propagate new extents up the tree until a group stops resizing.
+            let mut branch = id;
+            loop {
+                let scope = parent(branch);
+                let origin = base.boxes.get(scope).map_or(Point::default(), |r| r.pos);
+                let mut siblings: Vec<_> = m.nodes[scope]
+                    .children
+                    .iter()
+                    .map(|key| {
+                        (
+                            key,
+                            Rect {
+                                pos: base.boxes[key].pos - origin,
+                                size: self.boxes[key].size,
+                            },
+                        )
+                    })
+                    .collect();
+                let pos = if branch == id {
+                    target
+                } else {
+                    base.boxes[branch].pos
+                };
+                self.position_level(scope, l, &mut siblings, Some((branch, pos - origin)));
+                let size = container_size(&siblings);
+                for (key, rect) in siblings {
+                    self.boxes.get_mut(key).unwrap().pos = origin + rect.pos;
+                }
+                let Some(container) = self.boxes.get_mut(scope) else {
+                    break;
+                };
+                if container.size == size {
+                    break;
+                }
+                container.size = size;
+                branch = scope;
+            }
+            // Each solved position is still relative to its original parent.
+            // Carry parent motion down once, including through untouched groups.
+            for key in &self.order {
+                let scope = parent(key);
+                if let Some(old) = base.boxes.get(scope) {
+                    let delta = self.boxes[scope].pos - old.pos;
+                    let r = self.boxes.get_mut(key).unwrap();
+                    r.pos = r.pos + delta;
+                }
             }
         }
+        self.align_boundaries(m);
     }
 
     // r[impl layout.motion]

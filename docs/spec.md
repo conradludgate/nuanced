@@ -184,6 +184,9 @@ Authors MUST be able to constrain sibling alignment, relative spacing and pins w
 r[layout.drag]
 During a drag, required relationships MUST move dependent neighbours on the constrained axes. Required pins MUST limit motion. Only the user's edit belongs in the authored layout.
 
+r[layout.drag.reflow]
+While dragging a nested component, expanded containers MUST resize to fit their contents and affected neighbours and routes MUST follow before release. Returning the pointer to its starting position MUST restore the starting geometry.
+
 r[layout.motion]
 Expansion and collapse SHOULD animate changes to surrounding geometry. Interrupted transitions MUST leave the latest view usable and never persist intermediate frames.
 

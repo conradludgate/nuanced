@@ -254,3 +254,30 @@ fn sparse_overrides_and_axis_priority_round_trip() {
         collapsed.boxes["proxy-a"].end().y + 56.
     );
 }
+
+// r[verify layout.drag.reflow]
+#[test]
+fn nested_drag_updates_ancestors_and_route() {
+    let d = fixture();
+    let p = Project::open(d.path()).unwrap();
+    let (m, l) = (&p.model, &p.layout);
+    for physics in [false, true] {
+        let base = Layered.arrange_with(m, l, physics);
+        let mut scene = base.clone();
+        let id = "proxy-a.auth.cache";
+        for dy in [70., 30., -20.] {
+            scene.preview_drag(&base, m, l, id, base.boxes[id].pos + pt(0., dy));
+            for key in ["proxy-a.auth", "proxy-a"] {
+                assert!((scene.boxes[key].size.y - base.boxes[key].size.y - dy).abs() < 0.01);
+            }
+            assert_eq!(
+                scene.boxes["proxy-b"].pos.y,
+                scene.boxes["proxy-a"].end().y + 56.
+            );
+            assert_eq!(
+                scene.waypoint(m, "direct").unwrap().y,
+                scene.boxes["proxy-a"].end().y + 24.
+            );
+        }
+    }
+}

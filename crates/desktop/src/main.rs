@@ -330,13 +330,19 @@ impl Editor {
         match &self.gesture {
             Some(Gesture::Pan { at, origin }) => self.camera.origin = *origin + (p - *at),
             Some(Gesture::Move { id, at, start }) => {
+                let base = self.before_drag.as_ref().unwrap();
                 let mut target = *start + (p - *at) * (1. / self.camera.scale);
-                if let Some(r) = self.scene.boxes.get(parent(id)) {
+                if let Some(r) = base.boxes.get(parent(id)) {
                     target.x = target.x.max(r.pos.x + 12.);
                     target.y = target.y.max(r.pos.y + 48.);
                 }
-                self.scene
-                    .drag(&self.project.model, &self.project.layout, id, target);
+                self.scene.preview_drag(
+                    base,
+                    &self.project.model,
+                    &self.project.layout,
+                    id,
+                    target,
+                );
             }
             Some(Gesture::Anchor(port, _)) => {
                 let r = self.scene.boxes[&port.node];
@@ -363,7 +369,7 @@ impl Editor {
     // r[impl layout.human]
     fn up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.motion(xy(e.position));
-        self.before_drag = None;
+        let before = self.before_drag.take();
         match self.gesture.take() {
             Some(Gesture::Anchor(port, at)) => {
                 if (at.y - self.camera.world(xy(e.position)).y).abs() < 0.5 {
@@ -386,16 +392,12 @@ impl Editor {
                     });
                 }
             }
-            Some(Gesture::Move { id, start, .. }) => {
-                let pos = self.scene.boxes[&id].pos;
-                if (pos.x - start.x).abs().max((pos.y - start.y).abs()) >= 0.5 {
-                    let local = self.scene.local(&id);
+            Some(Gesture::Move { id, .. }) => {
+                let start = before.unwrap().local(&id);
+                let local = self.scene.local(&id);
+                if (local.x - start.x).abs().max((local.y - start.y).abs()) >= 0.5 {
                     self.edit(|l| {
-                        l.set_position(
-                            id,
-                            start + (local - pos),
-                            pt(local.x.round(), local.y.round()),
-                        );
+                        l.set_position(id, start, pt(local.x.round(), local.y.round()));
                     });
                 } else {
                     self.rebuild()
