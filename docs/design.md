@@ -79,6 +79,20 @@ The architecture model could describe components, their internal structure and c
 
 A layout algorithm could seed a new diagram. People and agents could adjust the result. When a processor is added, the layout needs a way to distinguish positions worth preserving from space it can reuse.
 
+### Save and share a layout
+
+A Proxy engineer saves a layout with Proxy and Compute expanded in shard A and shares a link with a colleague. Opening it brings the connection pool and PgBouncer into view together, with the engineer's placements intact. Shard B can stay collapsed because the layout records expansion by instance.
+
+The layout can be reviewed in Git independently of the architecture. For example, if Proxy was already open, expanding Compute and saving might produce this entire diff. The syntax is illustrative.
+
+```diff
+ expanded:
+   - shard-a/proxy
++  - shard-a/compute
+```
+
+Temporary shifts to make room for Compute can be calculated when the layout opens. Keeping them out of the saved file avoids changes to every neighbouring component. A shared view could identify its focus by component references so the viewer can frame the same interaction on a different screen.
+
 ## Adjust detail as the reader zooms
 
 Zooming out of Proxy leaves less room for the labels on its ports. When “SQL over HTTP” and “WebSocket” would overlap, the view could hide those labels and keep “Proxy” legible. Zooming back in restores them as space allows. These levels of detail can preserve the positions of Proxy and its neighbours.

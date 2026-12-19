@@ -55,6 +55,15 @@ When moving between successive stages, Nuanced SHOULD preserve the positions of 
 
 ## Controlling layout
 
+r[layout.persistence]
+The layout model MUST store authored placements and the expansion state of individual component instances independently of the architecture model.
+
+r[layout.sharing]
+A user MUST be able to share a link to a saved layout that opens with the chosen instances expanded, the authored placements preserved and the intended components in view.
+
+r[layout.git]
+Saved layouts MUST use a human-readable text representation suitable for versioning in Git. Saving an expansion change alone MUST leave unrelated entries and authored coordinates unchanged.
+
 r[layout.seed]
 Nuanced MUST support programmatic generation of an initial layout from the architecture model.
 
