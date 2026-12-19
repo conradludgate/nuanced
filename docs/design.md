@@ -91,6 +91,19 @@ A reader studying Client → Proxy → Compute expands Proxy to follow a connect
 
 When Proxy opens, first use nearby empty space. If the expanded box still needs room, ease Client and Compute a short distance apart. When Compute opens, try to keep the pool the reader was following in place. A useful test is whether the reader can keep following the connection without having to find the pool again.
 
+### Collapse and restore positions
+
+Start with Proxy and Compute both collapsed. What should happen when the reader closes Proxy depends on what else changed.
+
+| Actions | Expected layout |
+| --- | --- |
+| Expand Proxy, then collapse it | Client, Proxy and Compute return to their original positions. |
+| Expand Proxy, move Client, then collapse Proxy | Client stays where the reader placed it. The layout adjusts around it. |
+| Expand Proxy, move its connection pool, collapse Proxy, then reopen it | The pool retains its new position within Proxy. |
+| Expand Proxy, expand Compute, then collapse Proxy | Compute stays expanded. Nuanced recalculates the layout for the visible components, preserving manual placements. |
+
+One way to support this is to track manual placements separately from temporary shifts made to accommodate expanded components. A previous layout can be reused when the expanded components and manual placements match.
+
 ### Proposal — prepare layouts locally
 
 A person or agent could arrange the internals of Proxy and Compute independently. Reusing these arrangements would give the renderer a starting point without having to prepare every combination of expanded components. It could also use idle time to prepare likely next expansions in the current view.

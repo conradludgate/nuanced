@@ -70,6 +70,15 @@ When no prepared layout is available, Nuanced MUST provide an initial expanded l
 r[layout.expansion.stability]
 Expanding a component SHOULD use available space before moving neighbours, limit how far they move and animate any necessary displacement smoothly.
 
+r[layout.collapse.restore]
+When collapsing a component restores the previous set of expanded components and no other layout edits have intervened, Nuanced MUST restore the component positions from before expansion.
+
+r[layout.collapse.placement]
+Nuanced MUST preserve manual placements across collapse and re-expansion, including the positions of subcomponents within their parent.
+
+r[layout.collapse.reflow]
+When another component expanded in the meantime remains open, Nuanced MUST keep it expanded and recalculate the layout for the remaining visible components.
+
 r[layout.responsiveness]
 When a user drags a component, its displayed position MUST track the pointer throughout the drag without waiting for a full layout calculation to finish.
 
