@@ -8,7 +8,10 @@ r[model.diagram]
 Nuanced MUST render an architecture diagram from a system architecture model.
 
 r[component.interfaces]
-A component MUST be able to describe multiple named inputs and outputs.
+A component MUST be able to expose multiple named logical input and output ports that connections can reference individually.
+
+r[component.ports.routing]
+Flows entering through distinct logical ports MUST be able to follow different internal paths even when those ports share a network listener.
 
 r[component.instances]
 A model MUST support multiple distinct instances of one component template, each with its own connections.

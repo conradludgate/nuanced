@@ -14,6 +14,16 @@ The **Proxy template** describes what each proxy accepts, what it connects to an
 - Outgoing connections reach the control plane, metrics and log collectors, and Compute.
 - Expanding Proxy reveals authentication, JSON-to-SQL and result-to-JSON conversion, password hashing pools and PostgreSQL connection pools. Expanding Compute reveals PgBouncer, Postgres and NeonVM.
 
+### Logical ports
+
+A port names an input or output that a connection can target. Proxy exposes separate SQL-over-HTTP and WebSocket inputs even though both use TCP port 443. When a reader expands Proxy, the SQL-over-HTTP flow can lead through JSON conversion while the WebSocket flow follows its own path. The listener number alone cannot tell the reader which path to follow.
+
+One option is to let a port reference an existing API contract, such as an OpenAPI operation or an RPC method declared in a `.proto` file. A reader could then open the relevant definition from the diagram. A port could also describe a whole service, with individual flows pointing to specific operations. This keeps the level of detail a modelling choice.
+
+Whether Nuanced should use those references to check compatibility between connected ports remains open.
+
+### Instances and views
+
 Suppose a region has two deployment shards, each with its own network load balancer (NLB) and Proxy.
 
 ```text
