@@ -91,6 +91,16 @@ Once the checkpoints are known, Nuanced can lay out both implementations and the
 
 This trades some empty space for stability. If two components never coexist, the layout could reuse the same space for both.
 
+### Inspect a checkpoint or compare two
+
+A reader can open any checkpoint on its own or select two checkpoints for a diff. Comparing Initial with Complete marks Existing Auth and its connections as removed and New Auth and its connections as added. Opening Gradual rollout shows both implementations as active parts of that architecture. The diff and the rollout can contain the same boxes, so the diff needs to identify both endpoints and the direction of comparison.
+
+### Proposal — pause a transition
+
+A transition could start at the first checkpoint, bring the diff into focus halfway through and finish at the second checkpoint. The reader could pause anywhere to inspect a change and resume from there. At the midpoint, green plus signs could mark additions, red minus signs removals and amber change labels modified components or connections. The same markings could appear in the standalone diff.
+
+The midpoint represents a comparison. Pausing halfway says nothing about how much traffic has moved to New Auth.
+
 ## Share components across teams
 
 The Payments team checks its component definition into the company monorepo. The Checkout team finds Payments in the marketplace and references it in its own model. When Payments plans the migration, its maintainers can look up the teams that depend on it.

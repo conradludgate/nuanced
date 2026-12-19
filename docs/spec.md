@@ -77,6 +77,12 @@ An author MUST be able to save the current architecture as a checkpoint, edit it
 r[migration.stages]
 A user MUST be able to step through a migration from the current architecture through intermediate states to the target architecture.
 
+r[migration.diff]
+A user MUST be able to inspect either checkpoint independently or open a separate diff identifying the source and target checkpoints and the added, removed and modified components and connections.
+
+r[migration.transition]
+Nuanced SHOULD let a reader pause and resume a transition between checkpoints at any point, with changes distinguished by colour and visible markers. A paused transition SHOULD be identifiable as a comparison between the two checkpoints.
+
 r[migration.layout]
 Nuanced SHOULD plan the layout using components and connections across all known checkpoints, including those introduced later or retired before the final checkpoint.
 
