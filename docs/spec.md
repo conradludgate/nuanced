@@ -169,6 +169,12 @@ Nuanced MUST prepare context from the visible diagram and selection before a req
 r[layout.persistence]
 The layout model MUST store authored placements and the expansion state of individual component instances independently of the architecture model.
 
+r[layout.template]
+An author MUST be able to define a template's default internal layout separately from its architecture definition. Each instance MUST inherit those constraints with references resolved relative to that instance.
+
+r[layout.instance]
+Within a layout, an author MUST be able to override one inherited constraint for one instance. Other constraints MUST continue to inherit changes to the defaults. Removing the override MUST restore the current default. Saving the override MUST leave the template defaults, model and other instances unchanged.
+
 r[layout.visibility]
 A saved layout MUST preserve visibility choices for individual components and connections, including those inside expanded components.
 

@@ -284,6 +284,37 @@ The architecture model could describe components, their internal structure and c
 
 A layout algorithm could seed a new diagram. People and agents could adjust the result. When a processor is added, the layout needs a way to distinguish positions worth preserving from space it can reuse.
 
+### Inherit a template's internal layout
+
+The Proxy team can publish a default arrangement for the components *inside* Proxy. The surrounding diagram decides where each Proxy sits and whether it is expanded. The default layout references the template by key, so the architecture definition needs no knowledge of presentation files.
+
+The following KDL illustrates the proposal. The desktop prototype does not yet parse these declarations.
+
+In a separate `proxy.layout.kdl` file, the template author gives each constraint a key local to Proxy.
+
+```kdl
+template-layout proxy {
+    right-of handshake session upgrade gap=24
+    right-of outbound connector access gap=32
+}
+```
+
+In the shared connections layout, a reader makes room for a label in shard B.
+
+```kdl
+layout connections "Connection review" {
+    expand proxy-a
+    expand proxy-b
+    override proxy-b outbound gap=64
+}
+```
+
+Both instances keep the handshake rule. The outbound rule places each connector to the right of its own authentication component. Proxy A gets the default gap of 32 and Proxy B gets 64. Only the override is saved in the shared layout. No resolved coordinates or copies of the inherited rules need to appear in Git.
+
+To test inheritance, change the default gaps to 28 and 40, then reopen the view. Both handshake gaps should be 28. The outbound gaps should be 40 and 64. Delete the override and Proxy B should pick up 40. A second layout with no override should have used 40 for both instances throughout.
+
+The example proposes overriding individual fields by stable constraint key. If a key disappears, report the unresolved override at its source. Matching by declaration order could silently change a different rule.
+
 ### Edit in text and on the canvas
 
 A typical workflow is to describe the architecture in text, open the diagram and arrange components visually. Both the model and the layout support editing in either direction. People and agents can edit either file directly. A connection added on the canvas appears in the model text, and a placement edited in text appears on the canvas.
