@@ -2,7 +2,7 @@ use super::*;
 
 // r[impl workspace.documents]
 impl Project {
-    fn document(&self, name: &str) -> &Layout {
+    pub(crate) fn document(&self, name: &str) -> &Layout {
         if self.name == name {
             &self.layout
         } else {
@@ -14,7 +14,8 @@ impl Project {
         let l = self.document(name);
         let saved = &self.originals[name];
         // Defaults are a cache, never part of the document's edit history.
-        l.expanded != saved.expanded
+        self.pending.iter().any(|change| change.owner == name)
+            || l.expanded != saved.expanded
             || l.places != saved.places
             || l.focus != saved.focus
             || l.rules != saved.rules

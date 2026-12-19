@@ -1,4 +1,4 @@
 nuanced "draft-1"
-layout overview {
+layout overview model=region {
     place db 680 100
 }

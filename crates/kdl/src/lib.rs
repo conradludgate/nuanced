@@ -9,6 +9,8 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+mod editing;
+pub use editing::ModelEdit;
 mod layouts;
 mod save;
 mod workspace;
@@ -19,6 +21,8 @@ pub struct Project {
     pub layout: Layout,
     pub name: String,
     models: BTreeMap<String, Arc<Model>>,
+    bindings: BTreeMap<String, String>,
+    pending: Vec<editing::Change>,
     inherited: Layout,
     originals: BTreeMap<String, Layout>,
     others: BTreeMap<String, Layout>,
@@ -77,17 +81,25 @@ impl Project {
         let mut paths = vec![];
         files(root, &mut paths).with_context(|| root.display().to_string())?;
         paths.sort();
-        let mut sources = vec![];
+        let mut documents = BTreeMap::new();
         for path in paths {
             let text = fs::read_to_string(&path).with_context(|| path.display().to_string())?;
-            let doc = parse(&text).with_context(|| path.display().to_string())?;
-            sources.push((path, text, doc));
+            documents.insert(path, text);
+        }
+        Self::load(root, documents)
+    }
+
+    // r[impl model.views]
+    fn load(root: &Path, documents: BTreeMap<PathBuf, String>) -> Result<Self> {
+        let mut sources = vec![];
+        for (path, text) in &documents {
+            let doc = parse(text).with_context(|| path.display().to_string())?;
+            sources.push((path, doc));
         }
         let mut templates = BTreeMap::new();
-        let mut top = vec![];
-        let mut documents = BTreeMap::new();
-        for (path, text, doc) in &sources {
-            documents.insert(path.clone(), text.clone());
+        let mut roots = BTreeMap::<String, Vec<Def>>::new();
+        let mut bindings = BTreeMap::new();
+        for (path, doc) in &sources {
             for n in &doc.nodes()[1..] {
                 let def = (path.as_path(), n);
                 match n.name().value() {
@@ -99,19 +111,46 @@ impl Project {
                             path.display()
                         );
                     }
-                    "component" | "edge" => top.push(def),
-                    "layout" | "template-layout" => {}
+                    "component" | "edge" => roots.entry(String::new()).or_default().push(def),
+                    "model" => {
+                        let name = key(n)?;
+                        ensure!(!name.starts_with('@'), "invalid model name {name}");
+                        roots
+                            .entry(name.into())
+                            .or_default()
+                            .extend(body(n).iter().map(|node| (path.as_path(), node)));
+                    }
+                    "layout" => {
+                        if let Some(value) = n.get("model") {
+                            let target = value.as_string().context("expected model name")?;
+                            let name = key(n)?;
+                            if let Some(old) = bindings.insert(name.to_owned(), target.to_owned()) {
+                                ensure!(old == target, "conflicting models for layout {name}");
+                            }
+                        }
+                    }
+                    "template-layout" => {}
                     "migration" | "flow" => {}
                     _ => bail!("{}: unknown declaration {}", path.display(), n.name()),
                 }
             }
         }
-        let mut model = Model::default();
-        model.nodes.insert(String::new(), Node::default());
-        resolve(&mut model, "", top, &templates, &mut vec![])?;
-        ensure!(model.nodes.len() > 1, "no components in {}", root.display());
-        let model = Arc::new(model);
-        let mut models = BTreeMap::from([(String::new(), model.clone())]);
+        ensure!(!roots.is_empty(), "no components in {}", root.display());
+        let mut resolved = BTreeMap::new();
+        for (name, defs) in roots {
+            let mut model = Model::default();
+            model.nodes.insert(String::new(), Node::default());
+            resolve(&mut model, "", defs, &templates, &mut vec![])?;
+            resolved.insert(name, Arc::new(model));
+        }
+        let default = resolved.keys().next().unwrap().clone();
+        let mut models = BTreeMap::from([(String::new(), resolved[&default].clone())]);
+        for (name, target) in &bindings {
+            let m = resolved
+                .get(target)
+                .with_context(|| format!("unknown model {target} for layout {name}"))?;
+            models.insert(name.clone(), m.clone());
+        }
         for (t, (path, n)) in &templates {
             let mut local = Model::default();
             local.nodes.insert(
@@ -135,11 +174,23 @@ impl Project {
             models.insert(format!("@{t}"), Arc::new(local));
         }
         let (mut others, name) = layouts::read(&documents, &models)?;
+        for view in others.keys().filter(|k| !k.starts_with('@')) {
+            if !bindings.contains_key(view) {
+                ensure!(
+                    resolved.len() == 1 || default.is_empty(),
+                    "layout {view} must name a model"
+                );
+                bindings.insert(view.clone(), default.clone());
+            }
+        }
+        let model = models.get(&name).unwrap_or(&models[""]).clone();
         let originals = others.clone();
         let layout = others.remove(&name).unwrap();
         let mut project = Self {
             model,
             models,
+            bindings,
+            pending: vec![],
             inherited: Layout::default(),
             layout,
             name,

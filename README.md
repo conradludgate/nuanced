@@ -27,13 +27,13 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 | Drag a component, press Escape during a drag | Move it or cancel the move |
 | Search for “engine” in the palette | Switch between the built-in layered layout and Graphlay for generated positions |
 | Commands → Reset layout | Clear manual positions and collapse all groups in memory. Save to write the reset to disk. |
-| Ctrl/Cmd+Z | Undo an edit, including Reset layout |
+| Ctrl/Cmd+Z | Undo a layout edit or pending structural edit |
 | Hold Ctrl and click a highlighted component | Open or focus its template layout |
 | Ctrl/Cmd+S | Save the active tab |
 | Commands → Save all documents | Save every edited layout and template |
 | Commands → Go back or Go forward | Return to a document with its previous camera and selection |
 
-**Save writes to the project you opened.** Use a copy of the example if you want to experiment without changing tracked files. Run `git diff -- example/neon/format` to inspect your edit. The editor reads the [draft-1 connection study](example/neon/format/), including definitions in subdirectories. Edit the model in text and reopen to reload. Flow and migration declarations are left untouched.
+**Save writes to the project you opened.** Use a copy of the example if you want to experiment without changing tracked files. Run `git diff -- example/neon/format` to inspect your edit. The editor reads the [draft-1 connection study](example/neon/format/), including definitions in subdirectories. Reopen to reload external text edits. Flow and migration declarations are left untouched.
 
 ## Try reactive layout
 
@@ -42,6 +42,12 @@ Run `cargo run --locked -p nuanced-desktop -- example/reactive`. Ctrl-click Prox
 ![Review with unsaved changes in the nested Authentication template](docs/workspace.png)
 
 The [reactive layout walkthrough](docs/reactive-layout.md) covers template overrides, the constraint inspector, experimental physics and saving.
+
+## Edit the system
+
+In the reactive example, **review** and **overview** both reference the **region** model. Select Proxy B, choose **Fork template** in Commands and enter `green`. Ctrl-click Proxy B and use **Add component** to add `metrics`. Switch back to Review to see the change. For a shared change, edit the original template directly.
+
+The [model editing walkthrough](docs/model-editing.md) covers ports, connections, template boundaries and how to save related edits across tabs.
 
 ## Project documents
 

@@ -44,7 +44,7 @@ Each pointer move starts from the geometry at mouse down. The editor resolves si
 
 ## Layout files
 
-The [example](../example/reactive/) keeps `review`, `overview` and the gateway template layout in separate files. The architecture model can span multiple files. The first named layout in sorted file order opens by default. Names beginning with `@` are reserved for template tabs. A template without a layout starts with generated positions. Its first save creates a separate file such as `authentication.layout.kdl`. Existing projects may still use several blocks with the same layout name across files. A duplicate placement, expansion, rule key, override, anchor or route produces a diagnostic. Each file begins with `nuanced "draft-1"`.
+The [example](../example/reactive/) keeps `review`, `overview` and the gateway template layout in separate files. The [region model](model-editing.md) can span multiple files. Both views reference it with `model=region`. The first named layout in sorted file order opens by default. Names beginning with `@` are reserved for template tabs. A template without a layout starts with generated positions. Its first save creates a separate file such as `authentication.layout.kdl`. Existing projects may still use several blocks with the same layout name across files. A duplicate placement, expansion, rule key, override, anchor or route produces a diagnostic. Each file begins with `nuanced "draft-1"`.
 
 ```kdl
 template-layout gateway {

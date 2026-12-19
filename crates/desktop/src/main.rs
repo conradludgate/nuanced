@@ -1,6 +1,8 @@
 use gpui::{prelude::*, *};
 use nuanced_core::{Camera, Layered, Layout, LayoutEngine, Point as XY, Scene, parent, pt};
-use nuanced_kdl::Project;
+use nuanced_kdl::{ModelEdit, Project};
+mod model;
+use model::History;
 mod inspector;
 mod paint;
 mod palette;
@@ -120,8 +122,8 @@ struct Editor {
     camera: Camera,
     selected: Option<String>,
     gesture: Option<Gesture>,
-    history: Vec<Layout>,
-    redo: Vec<Layout>,
+    history: Vec<History>,
+    redo: Vec<History>,
     tabs: Vec<String>,
     back: Vec<String>,
     forward: Vec<String>,
@@ -142,6 +144,7 @@ struct Editor {
 #[derive(Clone, Copy)]
 enum Action {
     Inspect,
+    Model(model::Command),
     Physics,
     Open(usize),
     Commands,
@@ -219,7 +222,7 @@ impl Editor {
         f(&mut self.project.layout);
         let from = (old.expanded != self.project.layout.expanded).then(|| self.frame());
         if old != self.project.layout {
-            self.history.push(old);
+            self.history.push(History::Layout(Box::new(old)));
             self.redo.clear();
         }
         self.status.clear();
@@ -293,18 +296,8 @@ impl Editor {
                 self.action(Action::Fit, w);
                 self.status = "Layout reset   ·   Undo to restore".into();
             }
-            Action::Undo | Action::Redo => {
-                let (from, to) = if matches!(a, Action::Undo) {
-                    (&mut self.history, &mut self.redo)
-                } else {
-                    (&mut self.redo, &mut self.history)
-                };
-                if let Some(l) = from.pop() {
-                    to.push(std::mem::replace(&mut self.project.layout, l));
-                    self.project.refresh();
-                    self.rebuild()
-                }
-            }
+            Action::Undo | Action::Redo => self.step_history(matches!(a, Action::Undo)),
+            Action::Model(command) => self.show_model_prompt(command),
             Action::Fit => {
                 self.camera = Camera::fit(
                     self.scene.bounds(),
@@ -318,6 +311,9 @@ impl Editor {
                 } else {
                     self.project.save()
                 };
+                if result.is_ok() {
+                    self.saved_history(all);
+                }
                 self.dirty_instances = self.project.dirty_instances();
                 self.status = match result {
                     Ok(()) if all => "Saved all documents".into(),

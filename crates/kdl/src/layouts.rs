@@ -194,7 +194,7 @@ pub fn read(
 ) -> Result<(BTreeMap<String, Layout>, String)> {
     let mut layouts: BTreeMap<String, Layout> = models
         .keys()
-        .filter(|k| !k.is_empty())
+        .filter(|k| k.starts_with('@'))
         .map(|k| (k.clone(), Layout::default()))
         .collect();
     let mut first = None;
@@ -216,7 +216,8 @@ pub fn read(
                         "layout names starting with @ are reserved"
                     );
                     first.get_or_insert(name.clone());
-                    (name, &models[""])
+                    let m = models.get(&name).unwrap_or(&models[""]);
+                    (name, m)
                 }
                 _ => continue,
             };

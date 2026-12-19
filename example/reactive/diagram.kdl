@@ -1,5 +1,5 @@
 nuanced "draft-1"
-layout review {
+layout review model=region {
     expand proxy-a
     expand proxy-b
     expand proxy-a.auth

@@ -3,13 +3,31 @@ use super::*;
 pub struct Tab {
     camera: Camera,
     selected: Option<String>,
-    history: Vec<Layout>,
-    redo: Vec<Layout>,
+    history: Vec<History>,
+    redo: Vec<History>,
 }
 
 // r[impl workspace.documents]
 // r[impl workspace.navigation]
 impl Editor {
+    pub fn saved_history(&mut self, all: bool) {
+        let layout = |entry: &History| matches!(entry, History::Layout(_));
+        self.history.retain(layout);
+        if all {
+            for tab in self.inactive.values_mut() {
+                tab.history.retain(layout);
+            }
+        }
+    }
+
+    pub fn prune_tabs(&mut self) {
+        let names = self.project.names();
+        self.tabs.retain(|key| names.contains(key));
+        self.back.retain(|key| names.contains(key));
+        self.forward.retain(|key| names.contains(key));
+        self.inactive.retain(|name, _| names.contains(name));
+    }
+
     pub fn open(&mut self, name: &str, w: &Window) {
         if self.gesture.is_some() || name == self.project.name {
             return;

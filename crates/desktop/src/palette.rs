@@ -1,4 +1,5 @@
 use super::*;
+use model::Command;
 
 pub const HINT: &str = if cfg!(target_os = "macos") {
     "Cmd+Shift+P for commands"
@@ -8,6 +9,10 @@ pub const HINT: &str = if cfg!(target_os = "macos") {
 
 pub struct Palette {
     query: String,
+    prompt: Option<Command>,
+    title: String,
+    scroll: ScrollHandle,
+    error: String,
     selected: usize,
     commands: Vec<(Action, String)>,
 }
@@ -24,6 +29,74 @@ impl Editor {
                 "Expand"
             };
             commands.push((Action::ToggleGroup, format!("{verb} {id}")));
+        }
+        let scope = match self.project.model_name() {
+            "" => "system",
+            other => other,
+        };
+        for (cmd, label) in [
+            (Command::Add, "Add component"),
+            (Command::Instance, "Add template instance"),
+            (Command::Connect, "Connect ports"),
+        ] {
+            commands.push((Action::Model(cmd), format!("{label} in {scope}")));
+        }
+        if let Some(id) = &self.selected {
+            let template = self.project.model.nodes[id].template.as_ref();
+            if let Some(t) = template
+                && let Some(i) = self
+                    .project
+                    .names()
+                    .iter()
+                    .position(|n| n == &format!("@{t}"))
+            {
+                commands.push((Action::Open(i), format!("Edit template {t}")));
+            }
+            let mut owner = parent(id);
+            while !owner.is_empty() {
+                if let Some(t) = &self.project.model.nodes[owner].template {
+                    if let Some(i) = self
+                        .project
+                        .names()
+                        .iter()
+                        .position(|n| n == &format!("@{t}"))
+                    {
+                        commands.push((Action::Open(i), format!("Open owning template {t}")));
+                    }
+                    break;
+                }
+                owner = parent(owner);
+            }
+            if parent(id).is_empty() {
+                commands.push((
+                    Action::Model(Command::Label),
+                    format!("Change display label of {id}"),
+                ));
+                if template.is_some() {
+                    commands.push((
+                        Action::Model(Command::Fork),
+                        format!("Fork template for {id}"),
+                    ));
+                } else {
+                    commands.push((
+                        Action::Model(Command::Input),
+                        format!("Add input port to {id}"),
+                    ));
+                    commands.push((
+                        Action::Model(Command::Output),
+                        format!("Add output port to {id}"),
+                    ));
+                }
+            }
+        }
+        if self.project.name.starts_with('@') {
+            for (cmd, label) in [
+                (Command::TemplateIn, "Add template input"),
+                (Command::TemplateOut, "Add template output"),
+                (Command::Wire, "Wire template port"),
+            ] {
+                commands.push((Action::Model(cmd), format!("{label} in {scope}")));
+            }
         }
         let next = if self.engine.name() == "Layered" {
             "Graphlay"
@@ -82,26 +155,51 @@ impl Editor {
         commands.push((Action::ResetLayout, "Reset layout".into()));
         Palette {
             query: String::new(),
+            prompt: None,
+            title: String::new(),
+            scroll: ScrollHandle::new(),
+            error: String::new(),
             selected: 0,
             commands,
         }
     }
+    pub fn show_model_prompt(&mut self, command: Command) {
+        if let Some(menu) = self.palette.take() {
+            let title = menu.command_title(command);
+            self.palette = Some(Palette::prompt(command, title));
+        }
+    }
+    fn run_command(&mut self, action: Action, w: &Window) {
+        if !matches!(action, Action::Model(_)) {
+            self.palette = None;
+        }
+        self.action(action, w);
+    }
+
     pub fn palette_key(&mut self, key: &Keystroke, w: &Window) {
         let Some(p) = self.palette.as_mut() else {
             return;
         };
         match key.key.as_str() {
             "escape" => self.palette = None,
+            "enter" if p.prompt.is_some() => {
+                let command = p.prompt.unwrap();
+                let text = p.query.clone();
+                match self.submit_model(command, &text, w) {
+                    Ok(()) => self.palette = None,
+                    Err(e) => self.palette.as_mut().unwrap().error = format!("{e:#}"),
+                }
+            }
             "enter" => {
                 let choice = p.results().nth(p.selected).map(|entry| entry.0);
                 if let Some(action) = choice {
-                    self.palette = None;
-                    self.action(action, w);
+                    self.run_command(action, w);
                 }
             }
             "up" | "down" => {
                 let n = p.results().count().max(1);
                 p.selected = (p.selected + if key.key == "up" { n - 1 } else { 1 }) % n;
+                p.scroll.scroll_to_item(p.selected);
             }
             _ if !key.modifiers.control && !key.modifiers.platform && !key.modifiers.alt => {
                 match key.key.as_str() {
@@ -111,19 +209,42 @@ impl Editor {
                     "space" => p.query.push(' '),
                     _ => {
                         let text = key.key_char.as_deref().unwrap_or(&key.key);
-                        if text.chars().count() != 1 || p.query.len() >= 64 {
+                        if text.chars().count() != 1 || p.query.len() >= 180 {
                             return;
                         }
                         p.query.push_str(text);
                     }
                 }
+                p.error.clear();
                 p.selected = 0;
+                p.scroll.scroll_to_item(0);
             }
             _ => {}
         }
     }
 }
 impl Palette {
+    fn command_title(&self, command: Command) -> String {
+        self.commands
+            .iter()
+            .find(|(a, _)| matches!(a, Action::Model(c) if *c==command))
+            .unwrap()
+            .1
+            .clone()
+    }
+
+    pub fn prompt(command: Command, title: String) -> Self {
+        Self {
+            query: String::new(),
+            selected: 0,
+            prompt: Some(command),
+            title,
+            scroll: ScrollHandle::new(),
+            error: String::new(),
+            commands: vec![],
+        }
+    }
+
     fn results(&self) -> impl Iterator<Item = &(Action, String)> {
         let query = self.query.to_lowercase();
         self.commands.iter().filter(move |(_, label)| {
@@ -143,6 +264,15 @@ impl Palette {
             .text_size(px(14.))
             .text_color(rgb(0x15273b))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .when(self.prompt.is_some(), |d| {
+                d.child(
+                    div()
+                        .px_3()
+                        .py_2()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(self.title.clone()),
+                )
+            })
             .child(
                 div()
                     .px_3()
@@ -159,7 +289,11 @@ impl Palette {
                             .whitespace_nowrap()
                             .when(self.query.is_empty(), |d| d.text_color(rgb(0x586b83)))
                             .child(if self.query.is_empty() {
-                                "Search commands…".to_string()
+                                if self.prompt.is_some() {
+                                    "Type here…".to_string()
+                                } else {
+                                    "Search commands…".to_string()
+                                }
                             } else {
                                 self.query.clone()
                             }),
@@ -171,7 +305,26 @@ impl Palette {
                             .child("Esc"),
                     ),
             );
-        if self.results().next().is_none() {
+        if let Some(command) = self.prompt {
+            panel = panel
+                .child(div().px_3().py_2().child(command.hint()))
+                .child(
+                    div()
+                        .px_3()
+                        .pb_2()
+                        .text_size(px(12.))
+                        .text_color(rgb(0x586b83))
+                        .child("Enter to apply   ·   Esc to cancel"),
+                );
+            if !self.error.is_empty() {
+                panel = panel.child(
+                    div()
+                        .p_3()
+                        .text_color(rgb(0xb83d27))
+                        .child(self.error.clone()),
+                );
+            }
+        } else if self.results().next().is_none() {
             panel = panel.child(
                 div()
                     .p_3()
@@ -179,9 +332,14 @@ impl Palette {
                     .child("No matching commands"),
             );
         }
+        let mut list = div()
+            .id("command-results")
+            .max_h(px(390.))
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll);
         for (i, (action, label)) in self.results().enumerate() {
             let action = *action;
-            panel = panel.child(
+            list = list.child(
                 div()
                     .id(i)
                     .flex()
@@ -210,13 +368,13 @@ impl Palette {
                         MouseButton::Left,
                         cx.listener(move |this, _, w, cx| {
                             cx.stop_propagation();
-                            this.palette = None;
-                            this.action(action, w);
+                            this.run_command(action, w);
                             cx.notify();
                         }),
                     ),
             );
         }
+        panel = panel.child(list);
         div()
             .absolute()
             .inset_0()

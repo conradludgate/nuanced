@@ -1,0 +1,252 @@
+use nuanced_core::pt;
+use nuanced_kdl::{ModelEdit::*, Project};
+use std::fs;
+
+fn fixture() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for file in fs::read_dir("../../example/reactive").unwrap() {
+        let file = file.unwrap();
+        fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
+    }
+    dir
+}
+
+fn add(name: &str) -> nuanced_kdl::ModelEdit {
+    Add {
+        key: name.into(),
+        template: None,
+    }
+}
+
+// r[verify model.views]
+// r[verify model.edit]
+// r[verify authoring.graphical]
+#[test]
+fn edits_follow_model_bindings_and_keep_layout_bytes() {
+    let d = fixture();
+    let root = d.path();
+    fs::write(
+        root.join("other.kdl"),
+        "nuanced draft-1\nmodel staging { component client }\nlayout stage model=staging\n",
+    )
+    .unwrap();
+    let file = root.join("system.kdl");
+    let original = fs::read_to_string(&file).unwrap();
+    let view = root.join("diagram.kdl");
+    let layout = fs::read(&view).unwrap();
+    let mut p = Project::open(root).unwrap();
+    assert_eq!(p.model_name(), "region");
+    p.edit_model(add("audit")).unwrap();
+    assert!(p.edit_model(add("audit")).is_err());
+    p.edit_model(Port {
+        component: "audit".into(),
+        name: "write".into(),
+        output: false,
+    })
+    .unwrap();
+    let edge = Connect {
+        key: "events".into(),
+        from: "client.events".into(),
+        to: "audit.write".into(),
+    };
+    assert!(p.edit_model(edge.clone()).is_err());
+    p.edit_model(Port {
+        component: "client".into(),
+        name: "events".into(),
+        output: true,
+    })
+    .unwrap();
+    p.edit_model(edge).unwrap();
+    p.edit_model(Label {
+        component: "audit".into(),
+        label: "Audit log".into(),
+    })
+    .unwrap();
+    p.edit_model(Add {
+        key: "third".into(),
+        template: Some("gateway".into()),
+    })
+    .unwrap();
+    p.switch("overview").unwrap();
+    assert_eq!(p.model.nodes["audit"].label, "Audit log");
+    assert!(p.model.nodes.contains_key("third.auth.cache"));
+    assert!(!p.is_dirty("overview"));
+    assert!(
+        p.model
+            .links
+            .iter()
+            .any(|e| e.name == "events" && e.to.node == "audit")
+    );
+    p.switch("stage").unwrap();
+    assert!(!p.model.nodes.contains_key("audit"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    p.switch("review").unwrap();
+    p.save().unwrap();
+    assert_eq!(fs::read(&view).unwrap(), layout);
+    let saved = fs::read_to_string(&file).unwrap();
+    assert!(
+        saved.contains("component audit \"Audit log\" {\n        in write\n    }"),
+        "{saved}"
+    );
+    let mut reopened = Project::open(root).unwrap();
+    reopened.switch("overview").unwrap();
+    assert_eq!(reopened.model.nodes["audit"].inputs, ["write"]);
+    reopened.save_all().unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), saved);
+}
+
+// r[verify model.fork]
+// r[verify model.template.edit]
+// r[verify authoring.diff]
+#[test]
+fn fork_snapshots_defaults_and_retargets_only_the_selected_declaration() {
+    let d = fixture();
+    let root = d.path();
+    let file = root.join("system.kdl");
+    let original = fs::read_to_string(&file).unwrap().replace(
+        "B\" template=gateway",
+        "B\" template=gateway id=keep // retain",
+    );
+    fs::write(&file, &original).unwrap();
+    let mut p = Project::open(root).unwrap();
+    p.switch("@gateway").unwrap();
+    p.edit_model(add("metrics")).unwrap();
+    p.layout.places.insert("metrics".into(), pt(70., 190.));
+    p.switch("review").unwrap();
+    for id in ["proxy-a.metrics", "proxy-b.metrics"] {
+        assert!(p.model.nodes.contains_key(id));
+        assert_eq!(p.resolved().places[id], pt(70., 190.));
+    }
+    let fork = Fork {
+        component: "proxy-b".into(),
+        template: "gateway-v2".into(),
+    };
+    p.edit_model(fork.clone()).unwrap();
+    assert_eq!(
+        p.model.nodes["proxy-b"].persistent_id.as_deref(),
+        Some("keep")
+    );
+    assert_eq!(p.layout.effective()["proxy-b.outbound"].gap, 64);
+    assert!(p.edit_model(fork.clone()).is_err());
+    p.undo_model(&fork).unwrap();
+    assert!(!p.names().contains(&"@gateway-v2".into()));
+    p.edit_model(fork).unwrap();
+    p.save().unwrap();
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        original.replace("B\" template=gateway", "B\" template=gateway-v2")
+    );
+    assert!(p.is_dirty("@gateway"));
+    p.switch("@gateway-v2").unwrap();
+    p.edit_model(add("local")).unwrap();
+    p.switch("overview").unwrap();
+    assert!(p.model.nodes.contains_key("proxy-b.local"));
+    assert!(!p.model.nodes.contains_key("proxy-a.local"));
+    assert_eq!(
+        p.model.nodes["proxy-b.auth"].template.as_deref(),
+        Some("authentication")
+    );
+    p.save_all().unwrap();
+    let p = Project::open(root).unwrap();
+    assert!(p.model.nodes.contains_key("proxy-b.metrics"));
+    assert!(p.model.nodes.contains_key("proxy-a.metrics"));
+    assert_eq!(p.resolved().places["proxy-b.metrics"], pt(70., 190.));
+    assert_eq!(
+        p.model.nodes["proxy-a"].template.as_deref(),
+        Some("gateway")
+    );
+    assert!(
+        p.model
+            .links
+            .iter()
+            .any(|e| e.name == "direct" && e.from.node == "proxy-b")
+    );
+}
+
+// r[verify model.template.edit]
+#[test]
+fn recursive_edits_and_external_changes_are_atomic() {
+    let d = fixture();
+    let mut p = Project::open(d.path()).unwrap();
+    p.switch("@authentication").unwrap();
+    assert!(
+        p.edit_model(Add {
+            key: "loop".into(),
+            template: Some("gateway".into())
+        })
+        .is_err()
+    );
+    assert!(!p.dirty());
+    p.edit_model(add("validator")).unwrap();
+    p.switch("review").unwrap();
+    assert!(p.dirty_instances()["proxy-b"].contains("authentication"));
+    assert!(p.model.nodes.contains_key("proxy-a.auth.validator"));
+    let file = d.path().join("system.kdl");
+    fs::write(&file, "// concurrent edit").unwrap();
+    assert!(p.save_all().is_err());
+    assert!(p.dirty());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "// concurrent edit");
+}
+
+// r[verify model.edit]
+#[test]
+fn template_interface_and_wiring() {
+    let dir = fixture();
+    let mut p = Project::open(dir.path()).unwrap();
+    p.switch("@gateway").unwrap();
+    p.edit_model(Port {
+        component: "self".into(),
+        name: "probe".into(),
+        output: false,
+    })
+    .unwrap();
+    p.edit_model(Wire {
+        from: "self.probe".into(),
+        to: "pool.open".into(),
+    })
+    .unwrap();
+    p.switch("review").unwrap();
+    p.edit_model(Connect {
+        key: "probe".into(),
+        from: "client.a".into(),
+        to: "proxy-a.probe".into(),
+    })
+    .unwrap();
+    assert!(p.save().is_err());
+    p.save_all().unwrap();
+    let p = Project::open(dir.path()).unwrap();
+    assert!(p.model.links.iter().any(|link| link.from.node == "proxy-b"
+        && link.from.name == "probe"
+        && link.to.node == "proxy-b.pool"));
+}
+
+// r[verify model.fork]
+#[test]
+fn fork_keeps_parent_identity_and_does_not_duplicate_child_ids() {
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("model.kdl");
+    fs::write(&file,"nuanced draft-1\ntemplate t id=original { component a id=child }\ncomponent main template=t id=parent\n").unwrap();
+    let mut p = Project::open(d.path()).unwrap();
+    p.edit_model(Fork {
+        component: "main".into(),
+        template: "other".into(),
+    })
+    .unwrap();
+    p.edit_model(Label {
+        component: "main".into(),
+        label: "Primary".into(),
+    })
+    .unwrap();
+    p.save().unwrap();
+    let p = Project::open(d.path()).unwrap();
+    assert_eq!(p.model.nodes["main"].label, "Primary");
+    assert_eq!(
+        p.model.nodes["main"].persistent_id.as_deref(),
+        Some("parent")
+    );
+    assert!(p.model.nodes["main.a"].persistent_id.is_none());
+    assert_eq!(
+        fs::read_to_string(d.path().join("other.template.kdl")).unwrap(),
+        "nuanced \"draft-1\"\ntemplate other { component a }\n"
+    );
+}

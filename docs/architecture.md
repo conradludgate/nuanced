@@ -43,7 +43,7 @@ The editor session owns the following state. The type names describe the propose
 | `Viewport` | Camera origin, zoom and canvas bounds | Per window |
 | `Gesture` | Current pointer target, grab offset and provisional displacement | Until release or cancellation |
 
-The editor saves placements, constraints, routing and expansion state. It retains focus references while fitting the complete diagram. Panning, zooming, hover, selection and temporary reflow have no effect on the saved bytes. Model editing on the canvas remains future work.
+The editor saves placements, constraints, routing and expansion state. It retains focus references while fitting the complete diagram. Panning, zooming, hover, selection and temporary reflow have no effect on the saved bytes. The [command palette](model-editing.md) also edits the underlying architecture.
 
 ## Load and resolve
 
@@ -88,6 +88,12 @@ Use a GPUI root view to own the session and dispatch actions. Use regular elemen
 Keep GPUI handles and text shaping on the UI side. Supply measured sizes to the core. Paint and hit testing must use the same scene and camera. Expose a read-only snapshot of those values to tests.
 
 Start with synchronous pure layout on small fixtures. Read and parse files off the UI thread. When layout becomes expensive, submit immutable inputs to a worker and tag results with a job ID and model, layout and measurement revisions. Display at most the latest valid update per frame. Drop stale results and retain the last usable frame while waiting. Camera changes need only a redraw. An active drag takes precedence over a pending layout result.
+
+## Shared model edits
+
+A `model` key selects a resolved graph. Views referencing the same key share an immutable Rust `Arc<Model>` for that revision. Each template has its own local graph. The KDL adapter records structural operations with the originating tab and declaration scope. An edit replays those operations against the saved source bytes, reparses references and reapplies pending layouts. Only a valid candidate replaces the current workspace. New models are resolved synchronously, so editing very large projects still needs performance work.
+
+A fork captures the source template and authored defaults at edit time. The adapter patches the selected component’s template token and stages new files beside the original template. Save validates both the prospective files on disk and the remaining in-memory edits. When splitting structural changes across saves would change their meaning, the editor asks for Save all.
 
 ## Save a placement
 

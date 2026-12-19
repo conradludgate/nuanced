@@ -123,6 +123,18 @@ Unless a team has configured automatic promotion, Nuanced MUST require an explic
 r[authoring.text]
 People and agents MUST be able to edit both the architecture model and the layout directly in human-readable text files without running the graphical editor.
 
+r[model.views]
+Several views MUST be able to reference one independent architecture model. Structural edits MUST appear in every referencing view before save. Placements and expansion MUST stay local to the view. Unrelated models MUST remain unchanged.
+
+r[model.edit]
+Authors MUST be able to add an inline component or template instance, edit a display label, declare logical ports and connect compatible sibling ports. Invalid edits MUST leave the previous model and pending changes intact.
+
+r[model.template.edit]
+Editing a template's structure MUST update every instance of that template, including nested instances. Editing inside a template instance MUST take place in the owning template document. A view MUST NOT introduce structural overrides.
+
+r[model.fork]
+An author MUST be able to fork a selected template instance into an independent named template. Forking MUST copy its definition and default layout, retain nested template references, and change only the selected declaration's template reference. Instance identity, wiring and local layout choices MUST survive the fork.
+
 r[authoring.graphical]
 Opening a project MUST reflect changes made directly to its text files. Saving graphical edits MUST update the corresponding model or layout definitions.
 

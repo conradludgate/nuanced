@@ -18,13 +18,15 @@ template gateway {
     wire pool.session self.session
 }
 
-component client "Client" { in ack; out a b }
-component proxy-a "Proxy A" template=gateway
-component proxy-b "Proxy B" template=gateway
-component db "Shared database" { in pooled direct; out ack }
+model region {
+    component client "Client" { in ack; out a b }
+    component proxy-a "Proxy A" template=gateway
+    component proxy-b "Proxy B" template=gateway
+    component db "Shared database" { in pooled direct; out ack }
 
-edge first client.a proxy-a.request
-edge second client.b proxy-b.request
-edge pooled proxy-a.session db.pooled
-edge direct proxy-b.session db.direct
-edge ack db.ack client.ack
+    edge first client.a proxy-a.request
+    edge second client.b proxy-b.request
+    edge pooled proxy-a.session db.pooled
+    edge direct proxy-b.session db.direct
+    edge ack db.ack client.ack
+}

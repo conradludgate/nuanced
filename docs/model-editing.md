@@ -1,0 +1,66 @@
+# Editing a shared architecture
+
+[Review](../example/reactive/diagram.kdl) and [Overview](../example/reactive/overview.kdl) reference the same [region model](../example/reactive/system.kdl). Open the project with `cargo run --locked -p nuanced-desktop -- example/reactive`. Use a disposable copy for save experiments.
+
+## Change one proxy
+
+1. Select the header of Proxy B. In **Commands**, choose **Fork template for proxy-b**. Type `green` and press Enter.
+2. Ctrl-click Proxy B to open **green**. Run **Add component** and type `metrics`. The new component is selected. Use **Change display label** to call it `Metrics collector`.
+3. With metrics selected, use **Add input port** and type `sample`. Choose **Connect ports** and enter `observe pool.session metrics.sample`.
+4. Return to **review**. Proxy B has a collector. Proxy A still uses gateway. Open **overview** and expand Proxy B to see the same collector in a different layout.
+5. Choose **Save all documents**. Inspect `git status` for newly created files as well as `git diff` for edits to existing files.
+
+![Proxy B with a metrics collector in its forked template](model.png)
+
+A fork takes a snapshot of the template definition and its current authored defaults, including unsaved edits. The editor creates `green.template.kdl` beside the source template and `green.layout.kdl` if there are defaults to copy. It changes the selected declaration to `template=green`. Existing edges, the instance ID and local placement and constraint overrides stay in place. The new declarations omit the original declarations' IDs. References to nested templates remain shared.
+
+**The declaration determines the scope of the edit.** Forking Proxy B in Review affects Proxy B in every view of the region. Forking Auth inside gateway changes every instance of gateway. To change Auth only inside Proxy B, fork Proxy B first and then fork Auth inside green.
+
+## Change every instance
+
+Ctrl-click Proxy A or choose **Edit template gateway**. Add a component in that tab. Every instance still using gateway reflects the change before save. If you select a nested child in a consuming view, **Open owning template** takes you to the document where its structure is defined. Dragging the child in the consuming view only changes its placement there.
+
+## Command reference
+
+Select the command, type its arguments and press Enter. Escape cancels the prompt. Keys in these examples are local to the current model or template. A label can contain spaces.
+
+| Command | Example input | Effect |
+| --- | --- | --- |
+| Add component | `audit` | Add an inline component at the root of the current document. |
+| Add template instance | `proxy-c gateway` | Instantiate an existing template. |
+| Change display label | `Audit log` | Rename the selected component's label while keeping its key. |
+| Add input port / Add output port | `write` | Add a port to the selected inline component. |
+| Connect ports | `events client.a audit.write` | Add a named edge from an output to a sibling input. |
+| Add template input / Add template output | `probe` | Declare a boundary port in a template tab. |
+| Wire template port | `self.probe pool.open` | Connect that input to an internal input. An output wire runs from a child output to `self.port`. |
+| Fork template | `green` | Copy the selected template and retarget this declaration. |
+
+## File format and saving
+
+A named model contains components and edges. Multiple files can contribute to the same model. A new top-level component or edge lands in the first matching block in sorted file order. Edits to existing declarations stay in their owning files. The template catalogue is shared across models.
+
+```kdl
+nuanced "draft-1"
+model region {
+    component client { out events }
+    component audit { in write }
+    edge events client.events audit.write
+}
+```
+
+A separate view file references that model by key.
+
+```kdl
+nuanced "draft-1"
+layout review model=region {
+    place audit 420 80
+}
+```
+
+Older projects with loose top-level components and edges still work. A layout without a model reference uses those declarations or the sole named model. In a project with multiple named models and no loose declarations, each layout must specify its model.
+
+**Save** writes the active tab's structural edits and layout changes. A different view can display those structural edits and remain clean. **Save all** also includes pending changes from other tabs. If a connection uses an unsaved port from another tab or a tab edits a new fork, save the prerequisite first or use Save all. The editor reparses the candidate and checks disk contents before publishing. Failed edits and saves preserve the previous draft.
+
+Structural undo and redo cover pending changes in the originating tab. Saving commits those structural changes and ends their undo history. Layout undo remains available. Delete, stable-key renaming, extraction, direct port-to-port dragging and arbitrary attribute editing are future work. Use KDL for those edits and reopen the project.
+
+Tracey tracks this work under `model.views`, `model.edit`, `model.template.edit` and `model.fork`.

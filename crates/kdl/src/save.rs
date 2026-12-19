@@ -4,7 +4,7 @@ use tempfile::NamedTempFile;
 type Edits = Vec<(std::ops::Range<usize>, String)>;
 type Records = BTreeMap<(String, String), String>;
 
-fn token(s: &str) -> String {
+pub(crate) fn token(s: &str) -> String {
     KdlValue::String(s.to_string()).to_string()
 }
 fn identity(n: &KdlNode) -> Result<(String, String)> {
@@ -19,7 +19,7 @@ fn identity(n: &KdlNode) -> Result<(String, String)> {
     };
     Ok((kind.into(), id))
 }
-fn records(l: &Layout) -> Records {
+pub(crate) fn records(l: &Layout) -> Records {
     let mut rows = Records::new();
     let mut push = |kind: &str, id: &str, text: String| {
         rows.insert((kind.into(), id.into()), text);
@@ -140,16 +140,27 @@ fn patch_line(text: &str, n: &KdlNode, before: &str, after: &str, edits: &mut Ed
     Ok(())
 }
 
-fn append(text: &str, n: &KdlNode, added: Vec<String>, edits: &mut Edits) -> Result<()> {
+pub(crate) fn append(text: &str, n: &KdlNode, added: Vec<String>, edits: &mut Edits) -> Result<()> {
     if added.is_empty() {
         return Ok(());
     }
     let end = n.span().offset() + n.span().len();
     let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let outer = text[..n.span().offset()]
+        .rsplit('\n')
+        .next()
+        .unwrap_or("")
+        .chars()
+        .take_while(|c| c.is_whitespace())
+        .collect::<String>();
+    let inner = format!("{outer}    ");
     if n.children().is_none() {
         edits.push((
             end..end,
-            format!(" {{{eol}    {}{eol}}}", added.join(&format!("{eol}    "))),
+            format!(
+                " {{{eol}{inner}{}{eol}{outer}}}",
+                added.join(&format!("{eol}{inner}"))
+            ),
         ));
         return Ok(());
     }
@@ -162,7 +173,7 @@ fn append(text: &str, n: &KdlNode, added: Vec<String>, edits: &mut Edits) -> Res
         .first()
         .map(|n| text[..n.span().offset()].rsplit('\n').next().unwrap())
         .filter(|s| s.trim().is_empty())
-        .unwrap_or("    ");
+        .unwrap_or(&inner);
     let (at, mut extra) = if text[line..brace].trim().is_empty() {
         (line, String::new())
     } else {
@@ -175,13 +186,16 @@ fn append(text: &str, n: &KdlNode, added: Vec<String>, edits: &mut Edits) -> Res
     Ok(())
 }
 impl Project {
-    fn views(&self) -> BTreeMap<String, Layout> {
+    pub(crate) fn views(&self) -> BTreeMap<String, Layout> {
         let mut views = self.others.clone();
         views.insert(self.name.clone(), self.layout.clone());
         views
     }
     // r[impl repository.ownership]
-    fn edited(&self, views: &BTreeMap<String, Layout>) -> Result<BTreeMap<PathBuf, String>> {
+    pub(crate) fn edited(
+        &self,
+        views: &BTreeMap<String, Layout>,
+    ) -> Result<BTreeMap<PathBuf, String>> {
         let mut files = self.files.clone();
         let mut changes: BTreeMap<PathBuf, Edits> = BTreeMap::new();
         for (name, l) in views {
@@ -271,29 +285,52 @@ impl Project {
         self.persist(true)
     }
     fn persist(&mut self, all: bool) -> Result<()> {
-        let mut views = if all {
-            self.views()
+        if !(if all {
+            self.dirty()
         } else {
-            self.originals.clone()
-        };
-        views.insert(self.name.clone(), self.layout.clone());
-        for layout in views.values_mut() {
-            layout.defaults.clear();
-        }
-        if views == self.originals {
+            self.is_dirty(&self.name)
+        }) {
             return Ok(());
         }
-        let files = self.edited(&views)?;
-        let (verified, _) = layouts::read(&files, &self.models).map_err(|error| {
+        let (saving, remaining): (Vec<_>, Vec<_>) = self
+            .pending
+            .iter()
+            .cloned()
+            .partition(|c| all || c.owner == self.name);
+        let prepare = || -> Result<_> {
+            let base = Self::load(&self.root, Self::replay(&self.files, &saving)?)?;
+            let mut views = base.originals.clone();
+            for (name, mut layout) in self.views() {
+                if all || name == self.name {
+                    layout.defaults.clear();
+                    ensure!(views.contains_key(&name), "save the new template first");
+                    views.insert(name, layout);
+                }
+            }
+            let files = base.edited(&views)?;
+            let (verified, _) = layouts::read(&files, &base.models)?;
+            ensure!(verified == views, "layout did not round trip");
+            // Saving one tab may reorder structural edits from different tabs.
+            // Only allow this if replay produces the same architecture.
+            if !remaining.is_empty() && !saving.is_empty() {
+                let mut ordered = saving.clone();
+                ordered.extend(remaining.iter().cloned());
+                ensure!(
+                    Self::replay(&self.files, &ordered)?
+                        == Self::replay(&self.files, &self.pending)?,
+                    "dependent model edits require Save all"
+                );
+            }
+            let next = self.rebase(files.clone(), remaining)?;
+            Ok((files, next))
+        };
+        let (files, next) = prepare().map_err(|error| {
             if !all && self.others.keys().any(|name| self.is_dirty(name)) {
-                error.context(
-                    "Cannot load this document independently. Check dependencies or use Save all",
-                )
+                error.context("Cannot save independently. Check dependencies or use Save all")
             } else {
                 error
             }
         })?;
-        ensure!(verified == views, "layout did not round trip");
         let mut pending = vec![];
         for (path, text) in &files {
             if self.files.get(path) == Some(text) {
@@ -344,8 +381,7 @@ impl Project {
             }
             done.push((path, backup));
         }
-        self.files = files;
-        self.originals = verified;
+        *self = next;
         Ok(())
     }
 }

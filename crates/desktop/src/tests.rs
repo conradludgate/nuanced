@@ -119,13 +119,15 @@ fn snapshots() -> anyhow::Result<()> {
         "constraints",
         "reflow",
         "workspace",
+        "model",
     ] {
-        let mut project =
-            Project::open(if matches!(name, "constraints" | "reflow" | "workspace") {
+        let mut project = Project::open(
+            if matches!(name, "constraints" | "reflow" | "workspace" | "model") {
                 "../../example/reactive"
             } else {
                 STUDY
-            })?;
+            },
+        )?;
         match name {
             "collapsed" => project.layout = Layout::default(),
             "moved" => project.layout.places.get_mut(ID).unwrap().x = 410.,
@@ -152,6 +154,31 @@ fn snapshots() -> anyhow::Result<()> {
                         cx,
                     );
                     editor.motion(start + pt(0., 60.) * editor.camera.scale);
+                }
+                if name == "model" {
+                    editor.selected = Some("proxy-b".into());
+                    editor
+                        .submit_model(model::Command::Fork, "green", w)
+                        .unwrap();
+                    editor.open("@green", w);
+                    editor
+                        .submit_model(model::Command::Add, "metrics", w)
+                        .unwrap();
+                    editor
+                        .submit_model(model::Command::Label, "Metrics collector", w)
+                        .unwrap();
+                    editor
+                        .submit_model(model::Command::Input, "sample", w)
+                        .unwrap();
+                    editor
+                        .submit_model(
+                            model::Command::Connect,
+                            "observe pool.session metrics.sample",
+                            w,
+                        )
+                        .unwrap();
+                    editor.open("review", w);
+                    editor.action(Action::Fit, w);
                 }
                 if name == "workspace" {
                     editor.open("@gateway", w);
@@ -618,4 +645,67 @@ fn right_drag_pans_over_interactive_targets(cx: &mut TestAppContext) {
             assert!(v.history.is_empty() && v.gesture.is_none());
         });
     }
+}
+
+// r[verify model.template.edit]
+// r[verify model.fork]
+// r[verify authoring.graphical]
+#[gpui::test]
+fn fork_from_palette_and_edit_the_new_template(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    for file in fs::read_dir("../../example/reactive").unwrap() {
+        let file = file.unwrap();
+        fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
+    }
+    let project = Project::open(dir.path()).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(cx, "ctrl-shift-p f i t enter");
+    let proxy = view.read_with(cx, |v, _| {
+        v.camera.screen(v.scene.boxes["proxy-b"].pos + pt(44., 24.))
+    });
+    cx.simulate_click(pixel(proxy), Modifiers::default());
+    keys(cx, "ctrl-shift-p f o r k enter g r e e n enter");
+    view.read_with(cx, |v, _| {
+        assert!(v.palette.is_none());
+        assert_eq!(
+            v.project.model.nodes["proxy-b"].template.as_deref(),
+            Some("green")
+        );
+        assert_eq!(
+            v.project.model.nodes["proxy-a"].template.as_deref(),
+            Some("gateway")
+        );
+    });
+    keys(cx, "ctrl-z");
+    view.read_with(cx, |v, _| assert!(!v.project.dirty()));
+    keys(cx, "ctrl-shift-p r e d o enter");
+    cx.simulate_click(
+        pixel(proxy),
+        Modifiers {
+            control: true,
+            ..Default::default()
+        },
+    );
+    keys(
+        cx,
+        "ctrl-shift-p a d d space c o m p enter m e t r i c s enter",
+    );
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.project.name, "@green");
+        assert!(v.scene.boxes.contains_key("metrics"));
+    });
+    keys(cx, "ctrl-shift-p b a c k enter");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.project.name, "review");
+        assert!(v.scene.boxes.contains_key("proxy-b.metrics"));
+        assert!(!v.scene.boxes.contains_key("proxy-a.metrics"));
+        assert!(v.dirty_instances.contains_key("proxy-b"));
+    });
+    keys(cx, "ctrl-shift-p s a v e space a l l enter");
+    view.read_with(cx, |v, _| assert!(!v.project.dirty(), "{}", v.status));
+    let mut p = Project::open(dir.path()).unwrap();
+    p.switch("overview").unwrap();
+    assert!(p.model.nodes.contains_key("proxy-b.metrics"));
+    assert!(!p.model.nodes.contains_key("proxy-a.metrics"));
 }
