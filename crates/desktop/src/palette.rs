@@ -1,5 +1,6 @@
 use super::*;
 use model::Command;
+mod catalogue;
 
 pub const HINT: &str = if cfg!(target_os = "macos") {
     "Cmd+Shift+P for commands"
@@ -12,6 +13,9 @@ enum Choice {
     Editor(Action),
     CopyLink,
     FollowLink,
+    Catalogue,
+    Consumers,
+    Target(usize),
 }
 
 pub struct Palette {
@@ -22,6 +26,7 @@ pub struct Palette {
     error: String,
     selected: usize,
     commands: Vec<(Choice, String)>,
+    targets: Vec<catalogue::Target>,
 }
 
 impl Editor {
@@ -173,13 +178,7 @@ impl Editor {
         commands.push((Action::Save, "Save current view".into()));
         commands.push((Action::SaveAll, "Save all documents".into()));
         commands.push((Action::ResetLayout, "Reset layout".into()));
-        Palette {
-            query: String::new(),
-            prompt: None,
-            title: String::new(),
-            scroll: ScrollHandle::new(),
-            error: String::new(),
-            selected: 0,
+        let mut palette = Palette {
             commands: commands
                 .into_iter()
                 .map(|(a, s)| (Choice::Editor(a), s))
@@ -188,7 +187,17 @@ impl Editor {
                     (Choice::FollowLink, "Open layout link from clipboard".into()),
                 ])
                 .collect(),
+            ..Palette::empty()
+        };
+        palette
+            .commands
+            .push((Choice::Catalogue, "Browse template catalogue".into()));
+        if let Some(t) = self.selected_template() {
+            palette
+                .commands
+                .push((Choice::Consumers, format!("Find direct consumers of {t}")));
         }
+        palette
     }
     pub fn show_model_prompt(&mut self, command: Command) {
         if let Some(menu) = self.palette.take() {
@@ -197,13 +206,25 @@ impl Editor {
         }
     }
     fn run_command(&mut self, choice: Choice, w: &Window, cx: &mut Context<Self>) {
-        if !matches!(choice, Choice::Editor(Action::Model(_))) {
+        if !matches!(choice, Choice::Editor(Action::Model(_)) | Choice::Target(_)) {
             self.palette = None;
         }
         match choice {
             Choice::Editor(a) => self.action(a, w),
             Choice::CopyLink => self.copy_link(cx),
             Choice::FollowLink => self.follow_link(w, cx),
+            Choice::Catalogue | Choice::Consumers => {
+                self.catalogue(matches!(choice, Choice::Consumers))
+            }
+            Choice::Target(i) => {
+                if let Some(target) = self
+                    .palette
+                    .take()
+                    .and_then(|p| p.targets.into_iter().nth(i))
+                {
+                    self.visit(target, w);
+                }
+            }
         }
     }
 
@@ -266,10 +287,18 @@ impl Palette {
 
     pub fn prompt(command: Command, title: String) -> Self {
         Self {
-            query: String::new(),
-            selected: 0,
             prompt: Some(command),
             title,
+            ..Self::empty()
+        }
+    }
+    fn empty() -> Self {
+        Self {
+            query: String::new(),
+            selected: 0,
+            prompt: None,
+            title: String::new(),
+            targets: vec![],
             scroll: ScrollHandle::new(),
             error: String::new(),
             commands: vec![],
@@ -295,7 +324,7 @@ impl Palette {
             .text_size(px(14.))
             .text_color(rgb(0x15273b))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .when(self.prompt.is_some(), |d| {
+            .when(!self.title.is_empty(), |d| {
                 d.child(
                     div()
                         .px_3()
@@ -323,7 +352,11 @@ impl Palette {
                                 if self.prompt.is_some() {
                                     "Type here…".to_string()
                                 } else {
-                                    "Search commands…".to_string()
+                                    if self.title.is_empty() {
+                                        "Search commands…".to_string()
+                                    } else {
+                                        "Filter names, ports or files…".to_string()
+                                    }
                                 }
                             } else {
                                 self.query.clone()
@@ -356,12 +389,15 @@ impl Palette {
                 );
             }
         } else if self.results().next().is_none() {
-            panel = panel.child(
-                div()
-                    .p_3()
-                    .text_color(rgb(0x586b83))
-                    .child("No matching commands"),
-            );
+            panel = panel.child(div().p_3().text_color(rgb(0x586b83)).child(
+                if self.title.is_empty() {
+                    "No matching commands"
+                } else if self.commands.is_empty() {
+                    "No declarations found"
+                } else {
+                    "No matching declarations"
+                },
+            ));
         }
         let mut list = div()
             .id("command-results")
@@ -370,6 +406,9 @@ impl Palette {
             .track_scroll(&self.scroll);
         for (i, (action, label)) in self.results().enumerate() {
             let action = *action;
+            let (primary, details) = label
+                .split_once('\n')
+                .map_or((label.as_str(), None), |(a, b)| (a, Some(b)));
             list = list.child(
                 div()
                     .id(i)
@@ -384,14 +423,26 @@ impl Palette {
                     .when(i == self.selected, |d| {
                         d.bg(rgb(0xd5f6ee)).text_color(rgb(0x006357))
                     })
-                    .child(div().flex().flex_col().child(label.clone()).when(
-                        matches!(action, Choice::Editor(Action::ResetLayout)),
-                        |d| {
-                            d.child(div().text_size(px(12.)).text_color(rgb(0x586b83)).child(
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .child(primary.to_string())
+                            .when_some(details, |d, text| {
+                                d.child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .text_color(rgb(0x586b83))
+                                        .child(text.to_string()),
+                                )
+                            })
+                            .when(matches!(action, Choice::Editor(Action::ResetLayout)), |d| {
+                                d.child(div().text_size(px(12.)).text_color(rgb(0x586b83)).child(
                                 "Clear manual positions and collapse all groups. Undo to restore.",
                             ))
-                        },
-                    ))
+                            }),
+                    )
                     .when(i == self.selected, |d| {
                         d.child(div().text_size(px(12.)).child("Enter"))
                     })

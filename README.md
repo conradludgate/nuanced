@@ -37,6 +37,10 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 
 **Save writes to the project you opened.** Use a copy of the example if you want to experiment without changing tracked files. Run `git diff -- example/neon/format` to inspect your edit. The editor reads the [draft-1 connection study](example/neon/format/), including definitions in subdirectories. Reopen to reload external text edits. Flow and migration declarations are left untouched.
 
+## Find templates and their consumers
+
+Choose **Browse template catalogue** in Commands. Filter by name, port or file. Open a template and choose **Find direct consumers** to locate the source declarations that reference it, including unsaved changes. See the [catalogue walkthrough](docs/model-editing.md#browse-the-local-catalogue).
+
 ## Share a saved view
 
 Select a component and choose **Add … to layout focus** in Commands. Repeat for another component. **Frame layout focus** frames them together. **Fit** still shows the whole diagram. Save, choose **Copy layout link** and share the KDL changes through Git.

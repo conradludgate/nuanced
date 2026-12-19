@@ -64,3 +64,13 @@ Older projects with loose top-level components and edges still work. A layout wi
 Undo and redo follow the originating tab across saves. Saving an undo writes the reversal and keeps redo available until a new edit in that tab. Reopening the project starts a fresh history. Delete, stable-key renaming, extraction, direct port-to-port dragging and arbitrary attribute editing are future work. Use KDL for those edits and reopen the project.
 
 Tracey tracks this work under `model.views`, `model.edit`, `model.template.edit` and `model.fork`.
+
+## Browse the local catalogue
+
+Open **Commands → Browse template catalogue**. Search by key, display label, port or relative filename. Each result shows the declaring file and line, the interface and the number of direct uses. Press Enter to open the template.
+
+![The template catalogue in the connection study](catalogue.png)
+
+Select a template instance or open a template and choose **Find direct consumers**. Search by model, component path or file. Choose a declaration to visit its owning template or a view of its model. If an ancestor is collapsed, Nuanced selects that ancestor and keeps the layout unchanged. If the declaration is hidden or has no view, the status bar shows the source location.
+
+The catalogue counts source declarations once. In the reactive example, the `gateway` template contains one reference to `authentication`. Expanding it under both proxies leaves that count at one. Forking Gateway creates a second declaration. Draft file locations are prospective and can move as edits are saved. The catalogue operates on the open project without network access or ownership metadata.

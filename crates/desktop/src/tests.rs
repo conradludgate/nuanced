@@ -114,6 +114,7 @@ fn snapshots() -> anyhow::Result<()> {
     let mut differences = vec![];
     for name in [
         "expanded",
+        "catalogue",
         "collapsed",
         "moved",
         "palette",
@@ -191,6 +192,9 @@ fn snapshots() -> anyhow::Result<()> {
                     editor.action(Action::Fit, w);
                     editor.ctrl = true;
                 }
+                if name == "catalogue" {
+                    editor.catalogue(false);
+                }
                 if name == "palette" {
                     editor.action(Action::Commands, w);
                 }
@@ -206,7 +210,7 @@ fn snapshots() -> anyhow::Result<()> {
         frame.save(out.join(format!("{name}.png")))?;
         let reference = match name {
             "expanded" => "connection-study",
-            "constraints" | "reflow" | "workspace" | "model" => name,
+            "constraints" | "reflow" | "workspace" | "model" | "catalogue" => name,
             _ => continue,
         };
         let expected = image::open(format!("../../docs/{reference}.png"))?.into_rgba8();
@@ -953,4 +957,29 @@ fn share_focused_layout_across_window_sizes(cx: &mut TestAppContext) {
     });
     keys(cx, "ctrl-shift-p c l e a r space f o c u s enter ctrl-z");
     view.read_with(cx, |v, _| assert!(!v.project.dirty()));
+}
+
+// r[verify catalogue.discovery]
+// r[verify catalogue.consumers]
+#[gpui::test]
+fn catalogue_navigates_from_a_port_to_a_direct_consumer(cx: &mut TestAppContext) {
+    let project = Project::open("../../example/reactive").unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    // "allowed" is an output on Authentication.
+    keys(cx, "ctrl-shift-p c a t a l enter a l l o w e d enter");
+    view.read_with(cx, |v, _| assert_eq!(v.project.name, "@authentication"));
+    keys(cx, "ctrl-shift-p c o n s u m enter s y s t e m enter");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.project.name, "@gateway");
+        assert_eq!(v.selected.as_deref(), Some("auth"));
+        assert!(v.status.contains("system.kdl:"));
+    });
+    view.update(cx, |v, _| v.selected = None);
+    keys(cx, "ctrl-shift-p c o n s u m enter p r o x y down enter");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.selected.as_deref(), Some("proxy-b"));
+        assert!(v.project.model_name() == "region");
+        assert!(!v.project.dirty());
+    });
 }
