@@ -93,6 +93,14 @@ The layout can be reviewed in Git independently of the architecture. For example
 
 Temporary shifts to make room for Compute can be calculated when the layout opens. Keeping them out of the saved file avoids changes to every neighbouring component. A shared view could identify its focus by component references so the viewer can frame the same interaction on a different screen.
 
+### Focus on a flow
+
+A saved layout can hide the metrics collector and omit individual logging connections even when Proxy is expanded. Selecting a connection establishment flow then automatically filters the diagram. The reader can dim unrelated components and connections to keep their bearings, or hide them to follow just the request. If Proxy and Compute also exchange traffic outside this flow, those connections are filtered even though both components participate.
+
+Hiding can also reduce the work needed to display a large system. The renderer can skip hidden elements, and the layout algorithm can avoid placing the internals of hidden subtrees. Dimming keeps context on screen, so those elements still need to be drawn.
+
+One option is to apply flow selection temporarily. Clearing it would restore the layout's visibility choices without editing the saved file.
+
 ## Adjust detail as the reader zooms
 
 Zooming out of Proxy leaves less room for the labels on its ports. When “SQL over HTTP” and “WebSocket” would overlap, the view could hide those labels and keep “Proxy” legible. Zooming back in restores them as space allows. These levels of detail can preserve the positions of Proxy and its neighbours.
@@ -156,6 +164,7 @@ The extension would handle OpenTelemetry data and pass the mapped paths to Nuanc
 
 ## Open questions
 
+- If a saved layout hides a component on the selected flow, should selection temporarily reveal it or indicate a hidden step?
 - How should a reviewer choose which live samples to follow on a busy diagram?
 
 - How should a viewer select an environment or audience when rollout rules vary? What should appear when the provider cannot supply a meaningful percentage or its data goes stale?

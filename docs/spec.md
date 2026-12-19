@@ -45,6 +45,12 @@ A user MUST be able to follow a request through successive connections in the mo
 r[flow.definition]
 A user MUST be able to define a flow through modelled connections without installing an extension or supplying telemetry.
 
+r[flow.visibility]
+When a user selects a flow, Nuanced MUST automatically hide or dim components and connections outside that flow according to the user's chosen mode.
+
+r[flow.connections]
+Nuanced MUST apply the selected mode to connections outside the flow even when both endpoints participate in it.
+
 ## Reviewing migrations
 
 r[migration.stages]
@@ -57,6 +63,12 @@ When moving between successive stages, Nuanced SHOULD preserve the positions of 
 
 r[layout.persistence]
 The layout model MUST store authored placements and the expansion state of individual component instances independently of the architecture model.
+
+r[layout.visibility]
+A saved layout MUST preserve visibility choices for individual components and connections, including those inside expanded components.
+
+r[layout.visibility.performance]
+Nuanced SHOULD skip rendering hidden elements and avoid computing internal layouts for hidden subtrees when displaying a filtered view.
 
 r[layout.sharing]
 A user MUST be able to share a link to a saved layout that opens with the chosen instances expanded, the authored placements preserved and the intended components in view.
