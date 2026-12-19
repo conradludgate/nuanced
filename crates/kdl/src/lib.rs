@@ -8,6 +8,8 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+mod catalogue;
+pub use catalogue::{Consumer, Location, Template};
 mod editing;
 pub use nuanced_core::ModelEdit;
 mod layouts;

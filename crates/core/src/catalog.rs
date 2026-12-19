@@ -114,6 +114,7 @@ impl Catalog {
     }
 
     // r[impl component.definition]
+    // r[impl catalogue.reuse]
     fn expand(
         &self,
         graph: &mut Model,
