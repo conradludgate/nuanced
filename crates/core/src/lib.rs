@@ -40,6 +40,38 @@ pub struct Link {
     pub to: Port,
 }
 
+/// Edges are named within their parent. Boundary wires are identified
+/// by their owning instance and local endpoints, never by a vector index.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LinkId {
+    Edge(String),
+    Wire {
+        scope: String,
+        from: String,
+        to: String,
+    },
+}
+impl Link {
+    pub fn id(&self) -> LinkId {
+        if self.from.node != self.scope && self.to.node != self.scope {
+            return LinkId::Edge(self.name.clone());
+        }
+        let local = |port: &Port| {
+            let key = if port.node == self.scope {
+                "self"
+            } else {
+                port.node.rsplit('.').next().unwrap()
+            };
+            child(key, &port.name)
+        };
+        LinkId::Wire {
+            scope: self.scope.clone(),
+            from: local(&self.from),
+            to: local(&self.to),
+        }
+    }
+}
+
 // r[impl component.sharing]
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 pub struct Model {
@@ -106,6 +138,8 @@ impl Model {
 #[derive(Default, Debug, Clone, PartialEq)]
 pub struct Layout {
     pub expanded: BTreeSet<String>,
+    pub hidden: BTreeSet<String>,
+    pub hidden_links: BTreeSet<LinkId>,
     pub places: BTreeMap<String, Point>,
     pub focus: Vec<String>,
     pub defaults: BTreeMap<String, Rule>,
@@ -135,10 +169,17 @@ impl Layout {
             .places
             .keys()
             .chain(self.expanded.iter())
+            .chain(&self.hidden)
             .chain(&self.focus)
             .chain(self.priority.keys())
         {
             node(key)?;
+        }
+        if !self.hidden_links.is_empty() {
+            let links: BTreeSet<_> = model.links.iter().map(Link::id).collect();
+            if let Some(missing) = self.hidden_links.difference(&links).next() {
+                return Err(format!("Missing hidden connection {missing:?}"));
+            }
         }
         for rule in self.rules.values() {
             node(&rule.a)?;

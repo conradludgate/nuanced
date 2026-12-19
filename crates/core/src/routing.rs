@@ -208,7 +208,7 @@ impl Scene {
         m.nodes[&e.scope]
             .children
             .iter()
-            .map(|id| self.boxes[id])
+            .filter_map(|id| self.boxes.get(id).copied())
             .collect()
     }
 

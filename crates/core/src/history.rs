@@ -47,10 +47,27 @@ impl<K: Ord + Clone, V: Clone + PartialEq> Delta<K, V> {
     }
 }
 
+#[derive(Debug)]
+struct SetChange<T>(Vec<T>);
+impl<T: Clone + Ord> SetChange<T> {
+    fn between(a: &BTreeSet<T>, b: &BTreeSet<T>) -> Self {
+        Self(a.symmetric_difference(b).cloned().collect())
+    }
+    fn apply(&self, set: &mut BTreeSet<T>) {
+        for id in &self.0 {
+            if !set.remove(id) {
+                set.insert(id.clone());
+            }
+        }
+    }
+}
+
 /// Authored changes only. Resolved template defaults are never captured.
 #[derive(Debug)]
 pub struct LayoutChange {
-    toggled: Vec<String>,
+    expanded: SetChange<String>,
+    hidden: SetChange<String>,
+    hidden_links: SetChange<LinkId>,
     places: Delta<String, Point>,
     priority: Delta<String, [i64; 2]>,
     rules: Delta<String, Rule>,
@@ -66,11 +83,9 @@ impl LayoutChange {
             return None;
         }
         Some(Self {
-            toggled: before
-                .expanded
-                .symmetric_difference(&after.expanded)
-                .cloned()
-                .collect(),
+            expanded: SetChange::between(&before.expanded, &after.expanded),
+            hidden: SetChange::between(&before.hidden, &after.hidden),
+            hidden_links: SetChange::between(&before.hidden_links, &after.hidden_links),
             places: Delta::between(&before.places, &after.places),
             priority: Delta::between(&before.priority, &after.priority),
             rules: Delta::between(&before.rules, &after.rules),
@@ -83,9 +98,9 @@ impl LayoutChange {
     }
 
     pub fn apply(&self, l: &mut Layout, direction: Direction) {
-        for id in &self.toggled {
-            l.toggle(id);
-        }
+        self.expanded.apply(&mut l.expanded);
+        self.hidden.apply(&mut l.hidden);
+        self.hidden_links.apply(&mut l.hidden_links);
         self.places.apply(&mut l.places, direction);
         self.priority.apply(&mut l.priority, direction);
         self.rules.apply(&mut l.rules, direction);
@@ -102,6 +117,8 @@ impl LayoutChange {
 impl Layout {
     pub fn same_authored(&self, other: &Self) -> bool {
         self.expanded == other.expanded
+            && self.hidden == other.hidden
+            && self.hidden_links == other.hidden_links
             && self.places == other.places
             && self.priority == other.priority
             && self.rules == other.rules

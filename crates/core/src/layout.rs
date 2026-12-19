@@ -96,7 +96,9 @@ impl Scene {
                     // A wire to a deeper column needs a free horizontal lane.
                     // Keep the detour on the boundary, then turn near the child.
                     for child in &node.children {
-                        let r = self.boxes[child];
+                        let Some(r) = self.boxes.get(child) else {
+                            continue;
+                        };
                         if ends.iter().any(|p| {
                             let dest = self.boxes[&p.node];
                             if output {
@@ -156,7 +158,9 @@ impl Scene {
         span > 0.
             && (a.y - b.y).abs() < span * 0.5
             && m.nodes[&e.scope].children.iter().all(|id| {
-                let r = self.boxes[id];
+                let Some(r) = self.boxes.get(id) else {
+                    return true;
+                };
                 r.end().x <= a.x
                     || r.pos.x >= b.x
                     || r.end().y <= a.y.min(b.y)
@@ -213,11 +217,19 @@ pub trait LayoutEngine {
             guides: l.routes.clone(),
             ..Default::default()
         };
+        // Suppress constraints while their targets are hidden. Preserve
+        // the authored rules so revealing the nodes restores the layout.
+        s.rules
+            .retain(|_, r| !l.hidden.contains(&r.a) && !l.hidden.contains(&r.b));
         // Only index visible scopes. Preserve declaration order even if
         // links from multiple nested containers are interleaved.
         let mut by_scope = BTreeMap::<&str, Vec<&Link>>::new();
         for (i, e) in m.links.iter().enumerate() {
-            if e.scope.is_empty() || l.expanded.contains(&e.scope) {
+            if (e.scope.is_empty() || l.expanded.contains(&e.scope))
+                && !l.hidden.contains(&e.from.node)
+                && !l.hidden.contains(&e.to.node)
+                && (l.hidden_links.is_empty() || !l.hidden_links.contains(&e.id()))
+            {
                 by_scope.entry(&e.scope).or_default().push(e);
                 s.links.push(i);
             }
@@ -232,6 +244,9 @@ pub trait LayoutEngine {
         s.links.retain(|&i| {
             let scope = &m.links[i].scope;
             scope.is_empty() || s.boxes.contains_key(scope)
+        });
+        s.guides.retain(|key, g| {
+            s.boxes.contains_key(&g.obstacle) && s.links.iter().any(|&i| m.links[i].name == *key)
         });
         s.align_boundaries(m);
         s
@@ -249,7 +264,23 @@ fn place(
     s: &mut Scene,
     by_scope: &BTreeMap<&str, Vec<&Link>>,
 ) -> Point {
-    let children = &m.nodes[scope].children;
+    // r[impl layout.visibility.performance]
+    // Filter before descending or asking the seed engine to do any work.
+    let all = &m.nodes[scope].children;
+    let filtered;
+    let children = if l.hidden.is_empty() {
+        all
+    } else {
+        filtered = all
+            .iter()
+            .filter(|id| !l.hidden.contains(*id))
+            .cloned()
+            .collect::<Vec<_>>();
+        &filtered
+    };
+    if children.is_empty() {
+        return pt(120., 64.);
+    }
     let mut sizes = vec![];
     for id in children {
         s.order.push(id.clone());

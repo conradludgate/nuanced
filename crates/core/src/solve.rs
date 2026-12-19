@@ -286,6 +286,7 @@ impl Scene {
                 let mut siblings: Vec<_> = m.nodes[scope]
                     .children
                     .iter()
+                    .filter(|key| base.boxes.contains_key(*key))
                     .map(|key| {
                         (
                             key,

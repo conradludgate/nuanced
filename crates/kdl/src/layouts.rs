@@ -82,6 +82,29 @@ fn entry(l: &mut Layout, n: &KdlNode, m: &Model) -> Result<()> {
             .with_context(|| format!("unknown component {id}"))
     };
     match n.name().value() {
+        // r[impl layout.visibility]
+        "hide" => {
+            node()?;
+            ensure!(
+                l.hidden.insert(id.into()),
+                "duplicate hidden component {id}"
+            );
+        }
+        "hide-edge" | "hide-wire" => {
+            let target = if n.name().value() == "hide-edge" {
+                LinkId::Edge(id.into())
+            } else {
+                LinkId::Wire {
+                    scope: id.into(),
+                    from: arg(n, 1)?.into(),
+                    to: arg(n, 2)?.into(),
+                }
+            };
+            ensure!(
+                l.hidden_links.insert(target),
+                "duplicate hidden connection in {id}"
+            );
+        }
         "expand" => {
             node()?;
             ensure!(l.expanded.insert(id.into()), "duplicate expansion {id}")

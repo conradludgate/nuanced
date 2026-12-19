@@ -13,16 +13,35 @@ fn identity(n: &KdlNode) -> Result<(String, String)> {
             id = child(&id, arg(n, 1)?);
             "override"
         }
-        "place" | "expand" | "anchor" | "route" => n.name().value(),
+        "hide-wire" => {
+            id = wire_args(&id, arg(n, 1)?, arg(n, 2)?);
+            "hide-wire"
+        }
+        "place" | "expand" | "anchor" | "route" | "hide" | "hide-edge" => n.name().value(),
         _ => "rule",
     };
     Ok((kind.into(), id))
+}
+fn wire_args(scope: &str, from: &str, to: &str) -> String {
+    format!("{} {} {}", token(scope), token(from), token(to))
 }
 pub(crate) fn records(l: &Layout) -> Records {
     let mut rows = Records::new();
     let mut push = |kind: &str, id: &str, text: String| {
         rows.insert((kind.into(), id.into()), text);
     };
+    for id in &l.hidden {
+        push("hide", id, format!("hide {}", token(id)));
+    }
+    for link in &l.hidden_links {
+        match link {
+            LinkId::Edge(id) => push("hide-edge", id, format!("hide-edge {}", token(id))),
+            LinkId::Wire { scope, from, to } => {
+                let args = wire_args(scope, from, to);
+                push("hide-wire", &args, format!("hide-wire {args}"));
+            }
+        }
+    }
     for id in &l.expanded {
         push("expand", id, format!("expand {}", token(id)));
     }

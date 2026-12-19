@@ -97,6 +97,7 @@ fn files(root: &Path, paths: &mut Vec<PathBuf>) -> Result<()> {
 type Def<'a> = (&'a Path, &'a KdlNode);
 
 // r[impl desktop.offline]
+// r[impl authoring.text]
 // r[impl repository.composition]
 impl Project {
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {

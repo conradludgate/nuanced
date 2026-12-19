@@ -95,3 +95,19 @@ The router tries an orthogonal path first, then searches a grid around sibling b
 Existing declarations stay in their owning fragments. New entries go into the first block of that layout. Only changed tokens, inserted entries and removed entries are patched. Instance edits never rewrite template defaults. Reset layout clears positions, axis priorities and expansion state, leaving constraints, guides and anchors in place.
 
 The editor reparses and compares the composed candidate, stages replacements and backups, then checks the project's KDL file list and original bytes before publishing. On an external change it leaves pending edits in memory. Preserve those edits before closing. A later replacement failure triggers best-effort rollback. Replacement is atomic per file. A process crash or a concurrent write after the check can still leave inconsistent files. The editor has no filesystem transaction or merge UI.
+
+## Visibility in a saved view
+
+Use the component path for `hide` and the qualified edge key for `hide-edge`. A boundary wire has no edge key. Give `hide-wire` the owning instance and the two local endpoints in declaration order. For example, add these choices to the reactive project's review layout.
+
+```kdl
+layout review model=region {
+    hide proxy-a.auth.cache
+    hide-edge proxy-a.open
+    hide-wire proxy-b self.request auth.request
+}
+```
+
+Hiding a component removes its subtree and incident wires from this view. The layout engine skips those children, constraints on absent components and guides around absent obstacles. It can use the available space for visible siblings. Hiding a connection keeps both endpoints visible. Showing a component again restores its saved expansion and placements. Its individually hidden children and wires stay hidden.
+
+These choices belong to the current document, like expansion. Hiding something in a standalone template tab affects that tab. The instance views keep their own choices. The model and other views are untouched.
