@@ -1,0 +1,35 @@
+// P1–P3. Only the session path is expanded here.
+template proxy label="Proxy" {
+    in ws
+    out pooled direct
+
+    component upgrade "WebSocket upgrade" {
+        in ws
+        out pg
+    }
+    component session "Postgres handshake" {
+        in ws
+        out login
+    }
+    component access "Authentication" {
+        in login
+        out connect
+    }
+    component connector "Compute connector" {
+        in open
+        out pooled direct
+    }
+
+    wire self.ws upgrade.ws
+    edge tunnel upgrade.pg session.ws
+    edge login session.login access.login
+    edge connect access.connect connector.open
+    wire connector.pooled self.pooled
+    wire connector.direct self.direct
+
+    path establish {
+        step tunnel
+        step login
+        step connect
+    }
+}

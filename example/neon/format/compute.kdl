@@ -1,0 +1,16 @@
+// C3. Pooled and direct inputs reach the same Postgres instance.
+template compute label="Primary compute" {
+    in pooled direct
+
+    component pool "PgBouncer" {
+        in pooled
+        out backend
+    }
+    component pg "PostgreSQL" {
+        in session
+    }
+
+    wire self.pooled pool.pooled
+    wire self.direct pg.session
+    edge assign pool.backend pg.session
+}

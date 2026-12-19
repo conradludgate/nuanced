@@ -1,0 +1,21 @@
+// D1. Names and topology are fictional.
+template driver label="Serverless driver" {
+    out ws
+}
+
+instance db compute
+instance app-a driver
+instance proxy-a proxy id=inst_01h2xcejqtf2nbrexx3vqjhp41 {
+    attributes application=proxy shard=a
+}
+
+edge socket-a app-a.ws proxy-a.ws
+edge session-a proxy-a.pooled db.pooled
+
+instance app-b driver
+instance proxy-b proxy {
+    attributes application=proxy shard=b
+}
+
+edge socket-b app-b.ws proxy-b.ws
+edge session-b proxy-b.direct db.direct

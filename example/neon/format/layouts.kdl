@@ -1,0 +1,12 @@
+layout connections "Connection review" {
+    expand proxy-a
+    expand db
+    focus proxy-a.connector db.pool
+
+    place app-a 0 160
+    place proxy-a 240 80
+    place db 920 80
+    // Coordinates below are relative to the parent.
+    place proxy-a.connector 462 100
+    place db.pool 40 100
+}

@@ -1,0 +1,18 @@
+// A short projection of the pooled flow. Cache interactions are folded away.
+flow pooled "Open a pooled session" {
+    step socket-a
+    use proxy-a.establish
+    step session-a
+    step db.assign
+}
+
+flow shard-b "Open a session on shard B" {
+    step socket-b
+    use proxy-b.establish
+    step session-b
+}
+
+flow rejected "Reject a login on shard A" {
+    follow pooled through=proxy-a.login
+    stop "Authentication failed"
+}

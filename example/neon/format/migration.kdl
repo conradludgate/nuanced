@@ -1,0 +1,18 @@
+// M1. Historical snapshots have their own scope, independent of system.kdl.
+migration websocket "WebSocket termination" {
+    checkpoint bridge "Separate WebSocket bridge" {
+        component driver "Driver" { out ws }
+        component bridge "WebSocket to TCP bridge" { in ws; out tcp }
+        component proxy "Postgres proxy" { in tcp }
+
+        edge socket driver.ws bridge.ws
+        edge forward bridge.tcp proxy.tcp
+    }
+
+    checkpoint integrated "Integrated WebSocket listener" {
+        component driver "Driver" { out ws }
+        component proxy "Postgres proxy" { in tcp ws }
+
+        edge socket driver.ws proxy.ws
+    }
+}

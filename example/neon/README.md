@@ -50,6 +50,8 @@ The [WebSocket migration](websocket-migration.kdl) models a [published change to
 
 ## How to read the files
 
+The [KDL authoring study](format/README.md) tries a more concise version of the connection example. Its [six mock commits](format/REVIEW.md) show how changes to routing, flows, layouts and checkpoints would look in review.
+
 These KDL v2 documents are sample data for evaluating authoring and Git diffs. The vocabulary is provisional. Nuanced has no loader or renderer yet.
 
 - Read `system.kdl`, `proxy.kdl`, `compute.kdl` and `pageserver.kdl` together. Each `component` has an example-local key, a display name and logical ports. An `inside` property places it inside another component. A box can represent a whole service, a group of nodes or an internal responsibility.
