@@ -124,7 +124,9 @@ impl Editor {
                 return true;
             }
         }
-        if let Some((port, anchor)) = self.hit_port(close) {
+        if paint::show_ports(self.camera.scale)
+            && let Some((port, anchor)) = self.hit_port(close)
+        {
             self.selected = Some(port.node.clone());
             if double {
                 if self.project.layout.anchors.contains_key(&port) {

@@ -149,6 +149,12 @@ fn tint(name: &str) -> u32 {
         _ => 0x5478a0,
     }
 }
+// r[impl view.zoom.detail]
+// Keep marker painting and inspector hit testing on the same scale.
+pub(super) fn show_ports(scale: f32) -> bool {
+    scale >= 0.45
+}
+
 impl Editor {
     pub fn paint(&self, w: &mut Window, cx: &mut App) {
         let size = viewport(w);
@@ -188,11 +194,15 @@ impl Editor {
             }
             y += grid;
         }
-        for id in &s.order {
-            let r = s.boxes[id];
-            if !visible(r) {
-                continue;
-            }
+        let nodes: Vec<_> = s
+            .order
+            .iter()
+            .filter_map(|id| {
+                let r = s.boxes[id];
+                visible(r).then_some((id, r))
+            })
+            .collect();
+        for &(id, r) in &nodes {
             let pos = cam.screen(r.pos);
             let extent = r.size * z;
             let expanded = self.project.layout.expanded.contains(id);
@@ -214,7 +224,9 @@ impl Editor {
                 0xafbed0
             };
             let bg = if expanded { 0xe7eef7 } else { WHITE };
-            b.rect(pos + pt(0., 3.), extent, 10. * z, 0xdce3eb, 0xdce3eb);
+            if z >= 0.45 {
+                b.rect(pos + pt(0., 3.), extent, 10. * z, 0xdce3eb, 0xdce3eb);
+            }
             b.rect(pos, extent, 10. * z, bg, stroke);
             if selected {
                 b.rect(pos + pt(1., 1.), extent - pt(2., 2.), 9. * z, bg, TEAL)
@@ -224,7 +236,8 @@ impl Editor {
             for (id, r) in &old.boxes {
                 // A translated group needs one outline. Its children have
                 // kept their local positions and would obscure current labels.
-                if s.boxes.get(id) == Some(r)
+                if !visible(*r)
+                    || s.boxes.get(id) == Some(r)
                     || (s.boxes[id].size == r.size && s.local(id) == old.local(id))
                 {
                     continue;
@@ -258,6 +271,16 @@ impl Editor {
             };
             route.clear();
             route.extend(link.points.iter().map(|p| cam.screen(*p)));
+            if z < 0.45 && route.len() == 2 && route[0].y == route[1].y && route[1].x > route[0].x {
+                b.rect(
+                    route[0] - pt(0., 0.5),
+                    pt(route[1].x - route[0].x, 1.),
+                    0.,
+                    color,
+                    color,
+                );
+                continue;
+            }
             b.connection(
                 &route,
                 color,
@@ -355,17 +378,47 @@ impl Editor {
                 }
             }
         }
-        for id in &s.order {
+        for &(id, r) in &nodes {
             let n = &m.nodes[id];
-            let r = s.boxes[id];
-            if !visible(r) {
-                continue;
-            }
             let pos = cam.screen(r.pos);
             let open = self.project.layout.expanded.contains(id);
             let expandable = !n.children.is_empty();
             let navigable = self.ctrl && n.template.is_some();
             let dirty = self.dirty_instances.contains_key(id);
+            if !show_ports(z) {
+                // Reserve space for the expansion affordance. Tiny boxes
+                // carry colour and position only. Their full names remain
+                // available on hover in the status bar.
+                // Keep a wide group's title in view while panning along its children.
+                let left = if open { pos.x.max(0.) } else { pos.x };
+                let width = (r.size.x - if expandable { 48. } else { 16. }) * z - (left - pos.x);
+                let height = if open { 48. * z } else { r.size.y * z };
+                if width >= 14. && height >= 12. {
+                    let key = id.rsplit('.').next().unwrap();
+                    let label = if width >= 52. { &n.label } else { key };
+                    b.text(
+                        pt(left + 8. * z, pos.y + (height - 12.) * 0.5),
+                        label,
+                        9.,
+                        INK,
+                        width,
+                        true,
+                    );
+                }
+                if expandable {
+                    let center = pos + pt(r.size.x - 20., 20.) * z;
+                    let arm = pt((8. * z).max(1.), 0.);
+                    b.line(center - arm, center + arm, INK);
+                    if !open {
+                        let arm = pt(0., arm.x);
+                        b.line(center - arm, center + arm, INK);
+                    }
+                }
+                if dirty {
+                    b.rect(pos - pt(3., 3.), pt(6., 6.), 3., 0xed9416, WHITE);
+                }
+                continue;
+            }
             let badge = pos + pt(r.size.x - if expandable { 42. } else { 14. }, 20.) * z;
             if dirty {
                 b.rect(badge - pt(5., 5.), pt(10., 10.), 5., 0xed9416, WHITE);
@@ -461,7 +514,12 @@ impl Editor {
             .iter()
             .find(|(_, weight)| **weight == nuanced_core::Weight::Required)
             .map(|(id, _)| format!("Conflicting constraint   ·   {id}"));
-        let hovered = s.hit(cam.world(xy(b.w.mouse_position())));
+        let hovered = (!self.dirty_instances.is_empty() || !show_ports(z))
+            .then(|| s.hit(cam.world(xy(b.w.mouse_position()))))
+            .flatten();
+        let detail = hovered
+            .filter(|_| !show_ports(z))
+            .map(|id| format!("{}   ·   {id}", m.nodes[id].label));
         let dependency = hovered
             .and_then(|id| self.dirty_instances.get(id))
             .map(|names| {
@@ -477,6 +535,8 @@ impl Editor {
         } else if !self.status.is_empty() {
             self.status.as_str()
         } else if let Some(message) = &warning {
+            message
+        } else if let Some(message) = &detail {
             message
         } else if let Some(id) = &self.selected {
             id

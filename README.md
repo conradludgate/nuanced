@@ -37,6 +37,8 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 
 ## Try reactive layout
 
+Below 45% zoom, small boxes use short keys where space permits. Hover to see the full label and component path in the status bar. Zoom in to restore port markers and anchor editing. Zooming leaves the layout unchanged.
+
 Run `cargo run --locked -p nuanced-desktop -- example/reactive`. Ctrl-click Proxy A, then Ctrl-click Authenticate. Move Token cache and switch back to **review**. Both proxies reflect the unsaved template change. Amber dots identify the edited tab and its dependent instances. You can still save the review independently.
 
 ![Review with unsaved changes in the nested Authentication template](docs/workspace.png)

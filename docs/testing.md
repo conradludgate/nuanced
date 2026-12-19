@@ -19,6 +19,18 @@ GPUI 0.3's headless wgpu renderer produced the collapsed, expanded, moved, comma
 
 For an initial native timing check, run `NUANCED_MEASURE_PAN=1 cargo run --locked -p nuanced-desktop` from the repository root. The window pans automatically and exits. The probe discards 20 warm-up intervals and records 120 GPUI frame callback intervals. A Linux debug run at 1280 × 780 with 11 visible nodes and 13 links gave p50 16.68 ms and p95 17.64 ms. 49 of 120 intervals exceeded 16.7 ms. These numbers include display pacing. Input latency and large-graph performance remain unmeasured.
 
+## Large canvas
+
+`cargo test --release --locked -p nuanced-desktop large_canvas -- --ignored --nocapture` creates a temporary project with 50 expanded copies of a 40-stage template. There are 2,050 boxes and 1,950 wires. With 241 boxes initially visible at 30% zoom, the probe measures editor updates and GPUI drawing commands. It discards five warmup iterations before collecting 21 samples for each gesture. Inspect the captured pan frame in `target/frames/overview.png`.
+
+| Headless Linux release run | Original median | Reduced detail median | Reduced detail p95 |
+| --- | ---: | ---: | ---: |
+| Pan | 4.83 ms | 1.07 ms | 1.08 ms |
+| Zoom | 4.96 ms | 1.07 ms | 1.09 ms |
+| Drag | 8.08 ms | 2.73 ms | 2.76 ms |
+
+These are CPU measurements. They exclude GPU readback, display pacing and input latency. The fixture has regular straight wires and a small source catalogue. Measuring real frame rates with crowded diagrams and a large catalogue is still open.
+
 ## Geometry timing
 
 Run `cargo run --locked --release -p nuanced-core --example geometry -- 500` for a single chain and groups of five under expanded parents. Increase the argument to 2000 for a larger comparison. Each operation has one warmup and 21 measured samples. The drag moves the final node down 20 units, causing its parent to grow in the grouped case. Pan geometry measures only transforming cached points. It excludes GPUI drawing, input processing and frame pacing.

@@ -552,7 +552,10 @@ impl Render for Editor {
                 if this.gesture.is_some() {
                     this.motion(xy(e.position));
                     cx.notify()
-                } else if this.ctrl || !this.dirty_instances.is_empty() {
+                } else if this.ctrl
+                    || !this.dirty_instances.is_empty()
+                    || !paint::show_ports(this.camera.scale)
+                {
                     cx.notify()
                 }
             }))
