@@ -552,3 +552,26 @@ fn place_visible_components_as_one_checked_action() {
     );
     assert_eq!(Project::open(root).unwrap().layout, p.layout);
 }
+
+// r[verify authoring.diff]
+#[test]
+fn priority_properties_preserve_trailing_comments_and_crlf() {
+    let dir = fixture();
+    let path = dir.path().join("diagram.kdl");
+    let input = fs::read_to_string(&path)
+        .unwrap()
+        .replace("270 80", "270 80   // keep this")
+        .replace('\n', "\r\n");
+    fs::write(&path, &input).unwrap();
+    let mut p = Project::open(dir.path()).unwrap();
+    p.place_components(&Graphlay, &[("proxy-a".into(), pt(300., 120.))])
+        .unwrap();
+    p.save().unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        input.replace("270 80", "300 120 priority-x=1 priority-y=1")
+    );
+    p.step_history(Direction::Undo).unwrap();
+    p.save().unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), input);
+}

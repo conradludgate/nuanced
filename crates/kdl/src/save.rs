@@ -117,7 +117,9 @@ fn patch_line(text: &str, n: &KdlNode, before: &str, after: &str, edits: &mut Ed
         old.name().value() == new.name().value(),
         "remove the old rule before changing its type"
     );
-    let end = n.span().offset() + n.span().len();
+    // The node span includes whitespace before a trailing line comment.
+    let last = n.entries().last().context("missing layout key")?.span();
+    let end = last.offset() + last.len();
     for (i, e) in new.entries().iter().enumerate() {
         let (old_entry, actual) = if let Some(k) = e.name() {
             (old.entry(k.value()), n.entry(k.value()))
