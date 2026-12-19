@@ -213,7 +213,18 @@ r[catalogue.reuse]
 A team MUST be able to reference another team's component in its architecture model without copying the definition.
 
 r[catalogue.consumers]
-A component owner MUST be able to identify teams whose architecture models directly reference the component, even when no traffic has been observed.
+A user MUST be able to locate the model definitions and files that directly reference a component without requiring traffic data or team ownership information.
+
+## Proposal — attributes and metadata
+
+r[component.attributes]
+A user SHOULD be able to find instances by combining attributes such as application and shard, including when several instances share a display name.
+
+r[component.identity]
+A reference to a specific instance SHOULD continue to resolve to that instance when its display name or descriptive attributes change or another instance acquires matching attributes.
+
+r[component.metadata]
+Authors SHOULD be able to attach arbitrary key-value metadata to a component and readers SHOULD be able to inspect it without Nuanced assigning ownership semantics to the keys.
 
 ## Proposal — migration transitions
 

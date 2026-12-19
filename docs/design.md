@@ -87,6 +87,19 @@ Proxy A and Proxy B are **instances** of the same template. A request entering N
 
 A Proxy engineer needs to see NLB A immediately upstream of Proxy A. A reader following a SQL request may skip that hop. Both views refer to the same Proxy A. Hiding the NLB leaves the underlying route intact.
 
+### Proposal — identify and find instances with attributes
+
+Two instances can both be called Proxy. A reader could find them by combining attributes, then follow a reference to one particular instance. The identifiers below are abbreviated for readability.
+
+| Display name | application | shard | instance |
+| --- | --- | --- | --- |
+| Proxy | proxy | a | 7f21 |
+| Proxy | proxy | b | 94ce |
+
+Selecting `application=proxy` finds both. Adding `shard=a` narrows the selection today, but a rollout might put a second Proxy in that shard. A saved placement for `instance=7f21` should still apply to just the original instance.
+
+One option is to give each modelled instance a stable identifier such as a UUID. Other attributes can change without breaking references. A selector can match many instances. If an operation needs exactly one, the editor could show ambiguous matches for the author to resolve.
+
 ### Proposal — reuse a composition
 
 In the example above, the shard labels could simply group the components in the view. If the team wants to define the NLB → Proxy connection once and reuse it, it could make Shard a component template in its own right.
@@ -169,7 +182,7 @@ A team could configure an integration to perform the same promotion automaticall
 
 ## Share components across teams
 
-The Payments team checks its component definition into the company monorepo. The Checkout team finds Payments in the marketplace and references it in its own model. When Payments plans the migration, its maintainers can look up the teams that depend on it.
+The Payments team checks its component definition into the company monorepo. The Checkout team finds Payments in the marketplace and references it in its own model. When Payments plans the migration, its maintainers can look up the files that reference it and consult the repository's `CODEOWNERS` rules.
 
 A starting point for the marketplace is a searchable catalogue of definitions in Git. Looking up references in reverse could answer “Who models a dependency on Payments?” A trace answers a different question, “Who called Payments during this request?” Keeping the distinction visible matters when a team is deciding whether it can retire a component.
 
@@ -178,6 +191,8 @@ A starting point for the marketplace is a searchable catalogue of definitions in
 Teams can split one architecture across files and directories that follow their repository's ownership rules. For example, Proxy and Compute can each keep their definitions alongside their code, while a shared directory holds a layout showing both. A central architecture directory with team-owned subdirectories works too.
 
 When a reader edits a Proxy port from the shared view, Nuanced writes the change back to the file defining Proxy. Existing `CODEOWNERS` rules can then identify the reviewers. Moving Proxy on the canvas changes only the shared layout file. A component keeps its identity if its definition moves to another directory.
+
+Ownership stays with the repository. As an optional convenience, teams could attach arbitrary metadata such as `slack=#payments-help` to a component. A reader could find a contact channel even when it differs from the group responsible for reviewing changes.
 
 ## Proposal — follow a component back to code and docs
 
@@ -338,7 +353,7 @@ The extension would handle OpenTelemetry data and pass the mapped paths to Nuanc
 - If only part of an agent request can be undone safely, should the editor undo that part immediately or keep the request intact until the reader resolves the conflict?
 - What happens when a file changes on disk while the editor has unsaved changes to the same definition?
 - Should shared layout links follow the latest revision or pin a specific commit? What should happen when the recipient has a different revision?
-- What identifies a component across file moves and renames? How do we associate a reference with the team that uses it?
+- How should authors assign stable identifiers to templates and instances? When a nested template is reused, how should references distinguish its children in each parent?
 - Should usage discovery include indirect dependencies or observed traffic as well as direct references?
 - In a shared session, can each participant zoom independently? How should simultaneous edits to the same component be resolved and saved to Git?
 
