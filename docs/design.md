@@ -25,6 +25,12 @@ Proxy A and Proxy B are **instances** of the same template. A request entering N
 
 A Proxy engineer needs to see NLB A immediately upstream of Proxy A. A reader following a SQL request may skip that hop. Both views refer to the same Proxy A. Hiding the NLB leaves the underlying route intact.
 
+### Proposal — reuse a composition
+
+In the example above, the shard labels could simply group the components in the view. If the team wants to define the NLB → Proxy connection once and reuse it, it could make Shard a component template in its own right.
+
+Each Shard instance would then contain its own NLB and Proxy, connected as the template specifies. A shared Compute could stay outside the template so both proxies can reach the same instance.
+
 ## Follow a request through a change
 
 Imagine Checkout calls Payments to authorise a purchase. From Checkout's perspective, Payments is one box. Zoom into Payments and the request passes through a router to a processor. Zoom back out and the diagram shows the call from Checkout to Payments again.
