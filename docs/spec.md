@@ -29,6 +29,9 @@ A component MUST be able to expose multiple named logical input and output ports
 r[component.ports.routing]
 Flows entering through distinct logical ports MUST be able to follow different internal paths even when those ports share a network listener.
 
+r[component.ports.wiring]
+The model MUST explicitly record connections from a component's inputs to subcomponent inputs and from subcomponent outputs to the component's outputs. Expanding the component MUST reveal that wiring without requiring a selected flow.
+
 r[component.instances]
 A model MUST support multiple distinct instances of one component template, each with its own connections.
 

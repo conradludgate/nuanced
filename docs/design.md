@@ -74,6 +74,18 @@ One option is to let a port reference an existing API contract, such as an OpenA
 
 Whether Nuanced should use those references to check compatibility between connected ports remains open.
 
+### Wire ports across component boundaries
+
+The component definition explicitly connects its boundary ports to ports on its subcomponents. For example, Proxy could define these connections.
+
+| From | To |
+| --- | --- |
+| Proxy's SQL-over-HTTP input | JSON converter's request input |
+| Proxy's WebSocket input | WebSocket handler's connection input |
+| PostgreSQL pool's connection output | Proxy's Compute output |
+
+Expanding Proxy reveals these connections even when no flow is selected. A flow chooses which connections to traverse. Tools and agents can generate the wiring and save it in the same model a person would edit by hand.
+
 ### Instances and views
 
 Suppose a region has two deployment shards, each with its own network load balancer (NLB) and Proxy.
@@ -373,7 +385,6 @@ The extension would handle OpenTelemetry data and pass the mapped paths to Nuanc
 
 - What diagram sizes, devices and latency targets should define a responsive experience?
 - When there is too little room to expand in place, should the view allow neighbours to move off screen or zoom out to keep them visible?
-- How does a call to a collapsed component map to its internal entry point?
 - Should a saved layout remember the selected flow and filter mode?
 - How should checkpoints be stored in Git? Can an author also import states from existing commits?
 - Which positions are fixed during a migration? If the new processor cannot fit, who decides what moves?
