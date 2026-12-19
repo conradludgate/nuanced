@@ -41,6 +41,18 @@ In the example above, the shard labels could simply group the components in the 
 
 Each Shard instance would then contain its own NLB and Proxy, connected as the template specifies. A shared Compute could stay outside the template so both proxies can reach the same instance.
 
+## Sketch and publish a flow
+
+A reader can draw a path directly on the diagram, try a different route and discard the sketch. To share a useful example, they can trim detours, name the flow and publish it as a reusable definition. The definition can refer to modelled interactions so it still works when a colleague arranges the diagram differently.
+
+### Proposal — publish flows with a component
+
+Suppose the Proxy team publishes a flow called “Establish a PostgreSQL connection” with its marketplace template. In this example, Proxy accepts a connection on its pq input, calls the control plane through one port, receives a reply and then connects to Compute through another. The order matters. Drawing a single line from Proxy through the control plane to Compute would suggest that the control plane opens the database connection.
+
+The template names the ports involved. A team adding Proxy A to a shard wires those ports to its own services. Nuanced could then offer the flow automatically on Proxy A, using that shard's connections. Proxy B could reuse the same definition with a different Compute.
+
+The wiring tells Nuanced where the call goes. To follow it inside Compute through PgBouncer to Postgres, Compute could publish its own flow starting at the connected input. If several flows start there, the reader could choose which one to follow.
+
 ## Follow a request through a change
 
 Imagine Checkout calls Payments to authorise a purchase. From Checkout's perspective, Payments is one box. Zoom into Payments and the request passes through a router to a processor. Zoom back out and the diagram shows the call from Checkout to Payments again.

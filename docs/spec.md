@@ -45,6 +45,12 @@ A user MUST be able to follow a request through successive connections in the mo
 r[flow.definition]
 A user MUST be able to define a flow through modelled connections without installing an extension or supplying telemetry.
 
+r[flow.sketch]
+A user MUST be able to draw, revise and discard a draft path directly on the diagram without publishing it.
+
+r[flow.publish]
+A user MUST be able to refine a draft path and publish it as a named flow that others can reuse across layouts.
+
 r[flow.visibility]
 When a user selects a flow, Nuanced MUST automatically hide or dim components and connections outside that flow according to the user's chosen mode.
 
@@ -119,6 +125,14 @@ A team MUST be able to reference another team's component in its architecture mo
 
 r[catalogue.consumers]
 A component owner MUST be able to discover which teams use that component in their architecture models.
+
+## Proposal — flows in the marketplace
+
+r[flow.template]
+A component author SHOULD be able to publish a flow with a template using logical ports to refer to interactions with external components.
+
+r[flow.instance]
+Once the ports required by a published flow are connected, Nuanced SHOULD automatically make the flow available on that instance using its own connections.
 
 ## Proposal — model backlinks
 
