@@ -814,3 +814,47 @@ fn retry_pin_after_restoring_component_in_other_view(cx: &mut TestAppContext) {
         assert!(v.project.history_len(HistoryDirection::Redo) == 0);
     });
 }
+
+// r[verify layout.inspector]
+// r[verify authoring.roundtrip]
+#[gpui::test]
+fn save_new_sibling_constraints_from_inspector(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    for file in fs::read_dir("../../example/reactive").unwrap() {
+        let file = file.unwrap();
+        fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
+    }
+    let mut project = Project::open(dir.path()).unwrap();
+    project.switch("overview").unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(cx, "ctrl-shift-p i n s p enter");
+    for rule in ["align-left", "align-top", "below", "right-of", "pin"] {
+        let select = |cx: &mut VisualTestContext, id: &str| {
+            let pos = view.read_with(cx, |v, _| {
+                v.camera.screen(v.scene.boxes[id].pos + pt(36., 24.))
+            });
+            cx.simulate_click(pixel(pos), Modifiers::default());
+            cx.run_until_parked();
+        };
+        select(cx, "db");
+        let at = cx.debug_bounds(rule).unwrap().center();
+        cx.simulate_click(at, Modifiers::default());
+        if rule != "pin" {
+            select(cx, "client");
+        }
+        keys(cx, "ctrl-s");
+        let mut reopened = Project::open(dir.path()).unwrap();
+        reopened.switch("overview").unwrap();
+        view.read_with(cx, |v, _| {
+            assert!(
+                v.project.layout.rules.contains_key(rule),
+                "{rule}: {}",
+                v.status
+            );
+            assert!(!v.project.dirty(), "{rule}: {}", v.status);
+            assert!(reopened.layout.same_authored(&v.project.layout));
+        });
+        keys(cx, "ctrl-z ctrl-s");
+    }
+}

@@ -44,7 +44,12 @@ fn row() -> Div {
 }
 impl Editor {
     fn add_relation(&mut self, a: String, b: String, kind: Relation) {
-        let pin = self.scene.local(&a);
+        let pin = if kind == Relation::Pin {
+            let p = self.scene.local(&a);
+            pt(p.x.round(), p.y.round())
+        } else {
+            XY::default()
+        };
         let mut key = kind.name().to_string();
         let mut n = 2;
         while self.scene.rules.contains_key(&key) {
@@ -63,7 +68,7 @@ impl Editor {
                     a,
                     b,
                     kind,
-                    pin: pt(pin.x.round(), pin.y.round()),
+                    pin,
                     gap,
                     weight: Weight::Required,
                     disabled: false,
@@ -198,14 +203,17 @@ impl Editor {
                 (Relation::Below, "Below"),
             ] {
                 let a = id.clone();
-                actions = actions.child(button(label, cx, move |v, _| {
-                    if kind == Relation::Pin {
-                        v.add_relation(a.clone(), a.clone(), kind)
-                    } else {
-                        v.picking = Some(Pick::Relation(a.clone(), kind));
-                        v.status = format!("{}   ·   Select a sibling for {a}", kind.name())
-                    }
-                }));
+                actions = actions.child(
+                    button(label, cx, move |v, _| {
+                        if kind == Relation::Pin {
+                            v.add_relation(a.clone(), a.clone(), kind)
+                        } else {
+                            v.picking = Some(Pick::Relation(a.clone(), kind));
+                            v.status = format!("{}   ·   Select a sibling for {a}", kind.name())
+                        }
+                    })
+                    .debug_selector(move || kind.name().to_string()),
+                );
             }
             content = content
                 .child(actions)
