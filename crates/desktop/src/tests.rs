@@ -111,6 +111,7 @@ fn snapshots() -> anyhow::Result<()> {
     );
     let out = std::path::Path::new("../../target/frames");
     fs::create_dir_all(out)?;
+    let mut differences = vec![];
     for name in [
         "expanded",
         "collapsed",
@@ -203,8 +204,62 @@ fn snapshots() -> anyhow::Result<()> {
         assert_eq!(frame.dimensions(), (1280, 780));
         assert_ne!(frame.get_pixel(4, 4), frame.get_pixel(4, 110));
         frame.save(out.join(format!("{name}.png")))?;
+        let reference = match name {
+            "expanded" => "connection-study",
+            "constraints" | "reflow" | "workspace" | "model" => name,
+            _ => continue,
+        };
+        let expected = image::open(format!("../../docs/{reference}.png"))?.into_rgba8();
+        if let Some(diff) = visual_difference(&expected, &frame) {
+            let path = out.join(format!("{name}.diff.png"));
+            diff.save(&path)?;
+            differences.push(path);
+        }
     }
+    anyhow::ensure!(
+        differences.is_empty(),
+        "Frame regressions marked in {differences:?}"
+    );
     Ok(())
+}
+
+// Compare local regions too. Losing a short wire can be invisible in an
+// average over the whole canvas. Preserve the actual frame under the mask.
+fn visual_difference(
+    expected: &image::RgbaImage,
+    actual: &image::RgbaImage,
+) -> Option<image::RgbaImage> {
+    assert_eq!(expected.dimensions(), actual.dimensions());
+    let columns = actual.width().div_ceil(64);
+    let mut tiles = vec![0u32; (columns * actual.height().div_ceil(64)) as usize];
+    let mut total = 0u64;
+    let mut diff = actual.clone();
+    for ((x, y, a), b) in actual.enumerate_pixels().zip(expected.pixels()) {
+        if a.0
+            .iter()
+            .zip(b.0)
+            .any(|(left, right)| left.abs_diff(right) > 32)
+        {
+            total += 1;
+            tiles[(y / 64 * columns + x / 64) as usize] += 1;
+            diff.put_pixel(x, y, image::Rgba([255, 0, 128, 255]));
+        }
+    }
+    let area = u64::from(actual.width()) * u64::from(actual.height());
+    (total * 1000 > area || tiles.iter().any(|&n| n > 96)).then_some(diff)
+}
+
+#[test]
+fn visual_check_tolerates_noise_but_detects_missing_wire() {
+    let reference = image::RgbaImage::from_pixel(500, 500, image::Rgba([250, 250, 250, 255]));
+    let mut frame = image::RgbaImage::from_pixel(500, 500, image::Rgba([240, 240, 240, 255]));
+    assert!(visual_difference(&reference, &frame).is_none());
+    for x in 4..60 {
+        for y in 10..12 {
+            frame.put_pixel(x, y, image::Rgba([15, 15, 15, 255]));
+        }
+    }
+    assert!(visual_difference(&reference, &frame).is_some());
 }
 
 // r[verify layout.seed]

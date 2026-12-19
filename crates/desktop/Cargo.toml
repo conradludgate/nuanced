@@ -12,6 +12,7 @@ gpui_platform = { version = "=0.3.0", features = ["wayland", "x11"] }
 anyhow = "1"
 
 [dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
 gpui = { version = "=0.3.0", features = ["test-support"] }
 tempfile = "3"
 gpui_platform = { version = "=0.3.0", features = ["test-support"] }

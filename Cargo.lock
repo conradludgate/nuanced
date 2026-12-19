@@ -3356,6 +3356,7 @@ dependencies = [
  "anyhow",
  "gpui",
  "gpui_platform",
+ "image",
  "nuanced-core",
  "nuanced-kdl",
  "tempfile",

@@ -93,11 +93,11 @@ Start with synchronous pure layout on small fixtures. Read and parse files off t
 
 A `model` key selects a resolved graph. Views referencing the same key share an immutable Rust `Arc<Model>` for that revision. Each template has its own local graph. The core catalog stores unexpanded definitions and a reverse index of template consumers. A structural command creates a candidate definition and resolves its graph and any consuming graphs. Unrelated views retain their existing graph allocations. Only a valid candidate replaces the current workspace. Projection is still synchronous.
 
-The KDL adapter records structural operations with the originating tab and declaration scope. Ordinary edits avoid text processing. Save applies the changes to the source, then compares the reloaded graphs with the in-memory projections before publishing. A fork also captures source-only attributes and paths.
+The [history](../crates/core/src/history.rs) records layout deltas and structural operations in one stack per document. Each structural operation has a stable position in the shared timeline, with separate flags for its current and saved states. Undo and redo validate the prospective state before moving an entry between stacks. A failed step stays available for retry. Closing and reopening the project ends the history.
 
-A fork captures the source template and authored defaults at edit time. The adapter patches the selected component’s template token and stages new files beside the original template. Save validates both the prospective files on disk and the remaining in-memory edits. When splitting structural changes across saves would change their meaning, the editor asks for Save all.
+The KDL adapter keeps the session's initial source and catalog alongside the latest saved bytes. Save materialises the current tab's structural operations and the other tabs' saved operations in their original order. Save all uses every active operation. Undoing a saved addition can therefore restore the exact initial bytes, including comments and formatting. Forks capture both a typed definition and source-only details at edit time. Redo can restore the same fork after the original template changes. Replaying long histories on save and structural undo remains a scaling concern.
 
-## Save a placement
+## Save a placement## Save a placement
 
 Keep the last saved layout alongside the editable one. Derive the net change on explicit save, so a move followed by a move back produces an empty diff.
 
@@ -121,6 +121,6 @@ Save validates a candidate built from the active document and every other docume
 
 ### Implementation notes
 
-The prototype resolves KDL definitions in the adapter and checks endpoints in the core. It uses fixed box dimensions, fits shaped labels to available width and routes orthogonal wires on demand. The built-in engine breaks cycles in declaration order. Both [engines](../crates/core/src/engines.rs) run synchronously per visible container. The desktop owns one active engine. Kasuari solves sibling constraints after optional fixed-step physics. The router searches around obstacles. Worker scheduling remains future work.
+The adapter decodes KDL. The core resolves definitions and checks endpoints. It uses fixed box dimensions. The desktop caches diagram-space routes and their bounds for Fit, pan and zoom. Moving geometry invalidates the cache. Animated frames compute transient routes. The painter skips offscreen nodes and wires before shaping labels or building paths. The built-in engine breaks cycles in declaration order. Both [engines](../crates/core/src/engines.rs) run synchronously per visible container. The desktop owns one active engine. Kasuari solves sibling constraints after optional fixed-step physics. The router searches around obstacles. Worker scheduling remains future work.
 
 The [save adapter](../crates/kdl/src/save.rs) parses the retained layout text again to locate token spans. It verifies all affected layouts and checks project files before replacing each changed fragment with best-effort rollback. It cannot exclude a concurrent writer in the interval between comparison and rename.
