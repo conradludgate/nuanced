@@ -120,6 +120,22 @@ impl Scene {
     }
 }
 impl Scene {
+    /// Include return lanes and detours when fitting a view to the window.
+    pub fn routed_bounds(&self, m: &Model) -> Rect {
+        let bounds = self.bounds();
+        let (mut lo, mut hi) = (bounds.pos, bounds.end());
+        for &i in &self.links {
+            for point in self.route(m, &m.links[i]) {
+                lo = pt(lo.x.min(point.x), lo.y.min(point.y));
+                hi = pt(hi.x.max(point.x), hi.y.max(point.y));
+            }
+        }
+        Rect {
+            pos: lo,
+            size: hi - lo,
+        }
+    }
+
     // r[impl layout.routing]
     pub fn route(&self, m: &Model, e: &Link) -> Vec<Point> {
         let base = self.basic_route(m, e);
@@ -129,29 +145,90 @@ impl Scene {
             .map(|id| self.boxes[id])
             .collect();
         let guide = self.waypoint(m, &e.name);
-        if guide.is_none() && base.windows(2).all(|p| clear(p[0], p[1], &blocks)) {
-            return base;
-        }
         let a = base[0];
         let b = *base.last().unwrap();
+        let backwards = b.x <= a.x && e.from.node != e.scope && e.to.node != e.scope;
+        if guide.is_none() {
+            if backwards {
+                if let Some(path) = return_lane(a, b, &blocks, self.boxes.get(&e.scope)) {
+                    return path;
+                }
+            } else if base.windows(2).all(|p| clear(p[0], p[1], &blocks)) {
+                return base;
+            }
+        }
         let start = a + pt(6., 0.);
         let end = b - pt(6., 0.);
         let mut path = vec![a];
-        if let Some(via) = guide {
-            if let (Some(first), Some(second)) =
+        if let Some(via) = guide
+            && let (Some(first), Some(second)) =
                 (search(start, via, &blocks), search(via, end, &blocks))
-            {
-                path.extend(first);
-                path.extend(second);
-                path.push(b);
-                return compact(path);
-            }
+        {
+            path.extend(first);
+            path.extend(second);
+            path.push(b);
+            return compact(path);
         }
         if let Some(route) = search(start, end, &blocks) {
             path.extend(route);
             path.push(b);
             return compact(path);
         }
+        if backwards {
+            // Even overlapping boxes need outward leads on the fallback path.
+            let y = self.boxes[&e.from.node]
+                .end()
+                .y
+                .max(self.boxes[&e.to.node].end().y)
+                + 14.;
+            return vec![a, start, pt(start.x, y), pt(end.x, y), end, b];
+        }
         base
     }
+}
+
+// Try a clear gap between rows first, then the shorter of the outer
+// lanes. Leave a straight approach at each end for the port and arrow.
+fn return_lane(
+    a: Point,
+    b: Point,
+    blocks: &[Rect],
+    container: Option<&Rect>,
+) -> Option<Vec<Point>> {
+    let gap = if container.is_some() { 16. } else { 30. };
+    let (right, left) = (a.x + gap, b.x - gap);
+    let mut above = a.y.min(b.y);
+    let mut below = a.y.max(b.y);
+    for r in blocks
+        .iter()
+        .filter(|r| r.pos.x < right && r.end().x > left)
+    {
+        above = above.min(r.pos.y);
+        below = below.max(r.end().y);
+    }
+    let mid = (a.y + b.y) * 0.5;
+    let mut lanes = [above - gap, below + gap];
+    if mid - lanes[0] > lanes[1] - mid {
+        lanes.swap(0, 1);
+    }
+    for y in [mid, lanes[0], lanes[1]] {
+        if (a.y - y).abs() < gap || (b.y - y).abs() < gap {
+            continue;
+        }
+        let path = vec![
+            a,
+            pt(right, a.y),
+            pt(right, y),
+            pt(left, y),
+            pt(left, b.y),
+            b,
+        ];
+        if container.is_some_and(|r| path.iter().any(|p| !r.contains(*p))) {
+            continue;
+        }
+        if path.windows(2).all(|p| clear(p[0], p[1], blocks)) {
+            return Some(path);
+        }
+    }
+    None
 }

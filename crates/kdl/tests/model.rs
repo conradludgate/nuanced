@@ -250,3 +250,71 @@ fn fork_keeps_parent_identity_and_does_not_duplicate_child_ids() {
         "nuanced \"draft-1\"\ntemplate other { component a }\n"
     );
 }
+
+// r[verify layout.routing]
+#[test]
+fn return_lane_and_shared_output_leave_room_for_arrows() {
+    use nuanced_core::{Graphlay, Layered, LayoutEngine};
+    let dir = fixture();
+    let mut p = Project::open(dir.path()).unwrap();
+    p.edit_model(Fork {
+        component: "proxy-b".into(),
+        template: "green".into(),
+    })
+    .unwrap();
+    p.switch("@green").unwrap();
+    p.edit_model(add("metrics")).unwrap();
+    p.edit_model(Port {
+        component: "metrics".into(),
+        name: "sample".into(),
+        output: false,
+    })
+    .unwrap();
+    p.edit_model(Connect {
+        key: "observe".into(),
+        from: "pool.session".into(),
+        to: "metrics.sample".into(),
+    })
+    .unwrap();
+    p.switch("review").unwrap();
+    let m = &p.model;
+    let ack = m.links.iter().find(|e| e.name == "ack").unwrap();
+    let observe = m
+        .links
+        .iter()
+        .find(|e| e.name == "proxy-b.observe")
+        .unwrap();
+    let exit = m
+        .links
+        .iter()
+        .find(|e| e.from == observe.from && e.to.node == "proxy-b")
+        .unwrap();
+    for engine in [&Layered as &dyn LayoutEngine, &Graphlay] {
+        let mut layout = p.resolved();
+        let scene = engine.arrange(m, &layout);
+        let path = scene.route(m, ack);
+        let [start, out, right, left, input, end] = path.as_slice() else {
+            panic!("{path:?}")
+        };
+        assert!(out.x - start.x >= 24. && end.x - input.x >= 24.);
+        assert_eq!(right.y, left.y);
+        assert!(right.y <= scene.bounds().pos.y - 24.);
+        let bounds = scene.routed_bounds(m);
+        assert!(path.iter().all(|p| bounds.contains(*p)));
+        let wire = scene.route(m, exit);
+        let metrics = scene.route(m, observe);
+        assert_eq!(wire[0], metrics[0]);
+        assert!(
+            metrics.last().unwrap().x - metrics[0].x >= 55.,
+            "{metrics:?}"
+        );
+        if metrics.len() == 2 {
+            assert!(wire[1].x > metrics[0].x + 12.);
+            assert!(wire[1].x < metrics[1].x - 20.);
+        }
+        let placed = scene.local("proxy-b.pool") + pt(152., 0.);
+        layout.places.insert("proxy-b.metrics".into(), placed);
+        let manual = engine.arrange(m, &layout);
+        assert_eq!(manual.local("proxy-b.metrics"), placed);
+    }
+}

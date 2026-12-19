@@ -11,6 +11,8 @@ pub struct Scene {
     pub anchors: BTreeMap<Port, f32>,
     pub guides: BTreeMap<String, Guide>,
     pub physics: bool,
+    // Outputs feeding both a sibling and the enclosing component.
+    pub(crate) branches: BTreeMap<String, Vec<(Port, String)>>,
 }
 impl Scene {
     pub fn bounds(&self) -> Rect {
@@ -172,32 +174,21 @@ impl Scene {
         let mid = if e.from.node == e.scope {
             b.x - 12.
         } else if e.to.node == e.scope {
-            a.x + 12.
+            a.x + if self
+                .branches
+                .get(&e.scope)
+                .is_some_and(|edges| edges.iter().any(|(p, _)| p == &e.from))
+            {
+                20.
+            } else {
+                12.
+            }
         } else if e.scope.is_empty() && b.x - a.x > 40. {
             // Give steep runs room to bend without hugging the destination.
             b.x - ((a.y - b.y).abs() * 0.35).clamp(18., (b.x - a.x) * 0.5)
         } else {
             (a.x + b.x) * 0.5
         };
-        if b.x <= a.x && e.from.node != e.scope && e.to.node != e.scope {
-            let source = self.boxes[&e.from.node];
-            let dest = self.boxes[&e.to.node];
-            let lane = if dest.end().y < source.pos.y {
-                (source.pos.y + dest.end().y) / 2.
-            } else if source.end().y < dest.pos.y {
-                (dest.pos.y + source.end().y) / 2.
-            } else {
-                source.end().y.max(dest.end().y) + 14.
-            };
-            return vec![
-                a,
-                pt(a.x + 10., a.y),
-                pt(a.x + 10., lane),
-                pt(b.x - 10., lane),
-                pt(b.x - 10., b.y),
-                b,
-            ];
-        }
         vec![a, pt(mid, a.y), pt(mid, b.y), b]
     }
 }
@@ -274,10 +265,23 @@ fn place(
         sizes.push(size);
     }
     let indices: BTreeMap<_, _> = children.iter().enumerate().map(|(i, id)| (id, i)).collect();
-    let edges = m
-        .links
+    // A shared output needs room for a visible branch before the next input.
+    let local: Vec<_> = m.links.iter().filter(|e| e.scope == scope).collect();
+    let boundary_sources: BTreeSet<_> = local
         .iter()
-        .filter(|e| e.scope == scope)
+        .filter(|e| e.to.node == scope)
+        .map(|e| &e.from)
+        .collect();
+    for e in &local {
+        if e.to.node != scope && boundary_sources.contains(&e.from) {
+            s.branches
+                .entry(scope.into())
+                .or_default()
+                .push((e.from.clone(), e.to.node.clone()));
+        }
+    }
+    let edges = local
+        .into_iter()
         .filter_map(|e| Some((*indices.get(&e.from.node)?, *indices.get(&e.to.node)?)))
         .collect();
     let level = Level {
@@ -329,6 +333,7 @@ impl Scene {
         drag: Option<(&str, Point)>,
     ) {
         if self.physics
+            || self.branches.contains_key(scope)
             || self
                 .rules
                 .values()

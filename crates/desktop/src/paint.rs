@@ -52,7 +52,7 @@ impl Brush<'_> {
             c,
         )
     }
-    fn connection(&mut self, route: &[XY], color: u32, arrow: bool, smooth: bool) {
+    fn connection(&mut self, route: &[XY], color: u32, arrow: bool, smooth: bool, branch: bool) {
         let mut path = PathBuilder::stroke(px(2.));
         path.move_to(pixel(route[0]));
         let start = route[0];
@@ -76,7 +76,11 @@ impl Brush<'_> {
                 let outgoing = triple[2] - turn;
                 let a = incoming.x.abs() + incoming.y.abs();
                 let b = outgoing.x.abs() + outgoing.y.abs();
-                let radius = 10f32.min(a * 0.5).min(b * 0.5);
+                let radius = if branch && turn == route[1] {
+                    0.
+                } else {
+                    10f32.min(a * 0.5).min(b * 0.5)
+                };
                 if radius > 0. {
                     path.line_to(pixel(turn + incoming * (radius / a)));
                     path.curve_to(pixel(turn + outgoing * (radius / b)), pixel(turn));
@@ -224,24 +228,67 @@ impl Editor {
                 }
             }
         }
-        for &idx in &s.links {
-            let e = &m.links[idx];
+        // Mark actual splits along a common output stem, never crossings.
+        let mut stems = BTreeMap::new();
+        let routes: Vec<_> = s
+            .links
+            .iter()
+            .map(|&idx| {
+                let e = &m.links[idx];
+                let route = s.route(m, e);
+                let smooth = s.can_smooth(m, e, &route);
+                if !smooth {
+                    let end = stems.entry(&e.from).or_insert(route[1].x);
+                    *end = end.max(route[1].x);
+                }
+                (e, route, smooth)
+            })
+            .collect();
+        for (e, mut route, smooth) in routes {
+            let branch = !smooth && route.len() > 2 && stems[&e.from] > route[1].x + 4.;
             let color = if e.from.name == "direct" || e.from.name == "pooled" {
                 tint(&e.from.name)
             } else {
                 tint(&e.to.name)
             };
-            let mut route = s.route(m, e);
-            let smooth = s.can_smooth(m, e, &route);
             for p in &mut route {
                 *p = cam.screen(*p)
             }
-            b.connection(&route, color, !s.boundary(&e.to) && z > 0.55, smooth);
+            b.connection(
+                &route,
+                color,
+                !s.boundary(&e.to) && z > 0.55,
+                smooth,
+                branch,
+            );
+            if branch && z > 0.55 {
+                b.rect(route[1] - pt(3., 3.), pt(6., 6.), 3., color, color);
+            }
             if e.scope.is_empty() && z > 0.65 {
                 let a = route[0];
                 let end = route[1];
                 let width = (end.x - a.x - 8.).max(0.);
-                if width > 24. {
+                if let [_, _, right, left, _, _] = route.as_slice()
+                    && right.x - left.x > 100.
+                    && right.y == left.y
+                {
+                    let middle = (*right + *left) * 0.5;
+                    let mut arrow = PathBuilder::stroke(px(2.));
+                    arrow.move_to(pixel(middle + pt(6., -5.)));
+                    arrow.line_to(pixel(middle));
+                    arrow.line_to(pixel(middle + pt(6., 5.)));
+                    if let Ok(path) = arrow.build() {
+                        b.w.paint_path(path, rgb(color));
+                    }
+                    b.text(
+                        middle + pt(12., -18.),
+                        &e.from.name,
+                        11.,
+                        color,
+                        (right.x - left.x) * 0.5 - 24.,
+                        true,
+                    );
+                } else if width > 24. {
                     let label = &e.from.name;
                     let offset = (width - label.len() as f32 * 6.).clamp(0., 16.) / 2.;
                     b.text(a + pt(5. + offset, -19.), label, 11., color, width, true);

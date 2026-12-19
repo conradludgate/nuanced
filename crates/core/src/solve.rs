@@ -159,6 +159,20 @@ impl Scene {
                 accepted.push(c);
             }
         }
+        // Prefer space for the junction, below the weight of authored edits.
+        if let Some(edges) = self.branches.get(scope) {
+            for (source, dest) in edges {
+                if !l.places.contains_key(dest) && source.node != *dest {
+                    let (from, size) = vars[&source.node];
+                    let (to, _) = vars[dest];
+                    solver
+                        .add_constraint(
+                            (to[0] - from[0]) | GE(Strength::new(5.)) | (size.x + 56.) as f64,
+                        )
+                        .unwrap();
+                }
+            }
+        }
         if self.physics && drag.is_none() {
             settle(boxes, l, &rules)
         }

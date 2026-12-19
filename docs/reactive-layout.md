@@ -86,6 +86,8 @@ The built-in layered engine or Graphlay seeds each open group. Nuanced resolves 
 
 In the [collision comparison](../crates/kdl/tests/reactive.rs) the generated client's right edge starts 16 units from Proxy A. The solver alone leaves the gap at 16. With physics the gap settles near 23. The required column alignment and vertical gap hold in both runs. This is a small deterministic example. Physics remains off by default until larger diagrams establish its cost and usefulness.
 
+The [model editing example](model-editing.md) shows two routing cases. The return wire from the database to Client uses a clear lane with room for the arrowhead. Fit includes the lane. Pool sends the same output to Metrics and the parent boundary. The solver leaves extra space for the split when placing a generated sibling. A dot marks the shared junction. Authored positions and required constraints take precedence.
+
 The router tries an orthogonal path first, then searches a grid around sibling bounds when a guide or obstacle requires a detour. An obstructed waypoint falls back to automatic routing. When no path can be found the initial route remains visible. Dense diagrams can still have crossings. Routing, solving and painting run on the UI thread.
 
 ## Saving and recovery

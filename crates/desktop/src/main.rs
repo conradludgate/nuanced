@@ -177,7 +177,7 @@ impl Editor {
         let engine = Box::new(Layered);
         let resolved = project.resolved();
         let scene = engine.arrange(&project.model, &resolved);
-        let camera = Camera::fit(scene.bounds(), viewport(w));
+        let camera = Camera::fit(scene.routed_bounds(&project.model), viewport(w));
         Self {
             tabs: vec![project.name.clone()],
             dirty_instances: project.dirty_instances(),
@@ -300,7 +300,7 @@ impl Editor {
             Action::Model(command) => self.show_model_prompt(command),
             Action::Fit => {
                 self.camera = Camera::fit(
-                    self.scene.bounds(),
+                    self.scene.routed_bounds(&self.project.model),
                     viewport(w) - pt(if self.inspect { inspector::WIDTH } else { 0. }, 0.),
                 )
             }
