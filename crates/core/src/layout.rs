@@ -80,6 +80,15 @@ impl Scene {
     // r[impl component.ports.wiring]
     // Resolve inner wires first, so a nested chain inherits its leaf's height.
     // Both halves of a connection then read the same boundary anchor.
+    /// Recompute inherited boundary lanes before painting each anchor drag frame.
+    pub fn preview_anchor(&mut self, m: &Model, port: &Port, value: Option<f32>) {
+        if let Some(f) = value {
+            self.anchors.insert(port.clone(), f);
+        } else {
+            self.anchors.remove(port);
+        }
+        self.align_boundaries(m);
+    }
     pub(crate) fn align_boundaries(&mut self, m: &Model) {
         self.boundary_y.clear();
         let mut wires: BTreeMap<&Port, Vec<&Port>> = BTreeMap::new();
@@ -99,17 +108,26 @@ impl Scene {
             }
             let bounds = self.boxes[id];
             for (output, names) in [(false, &node.inputs), (true, &node.outputs)] {
+                // Reserve fixed lanes first, even when their declaration comes last.
                 let mut occupied = Vec::new();
+                let mut automatic = Vec::new();
                 for name in names {
                     let port = Port {
                         node: id.clone(),
                         output,
                         name: name.clone(),
                     };
-                    let Some(ends) = wires.get(&port) else {
-                        occupied.push(self.anchor(m, &port).y);
-                        continue;
-                    };
+                    if let Some(ends) = wires.get(&port) {
+                        if !self.anchors.contains_key(&port) {
+                            automatic.push((port, ends));
+                            continue;
+                        }
+                        self.boundary_y
+                            .insert(port.clone(), self.anchor(m, &port).y);
+                    }
+                    occupied.push(self.anchor(m, &port).y);
+                }
+                for (port, ends) in automatic {
                     let target =
                         ends.iter().map(|p| self.anchor(m, p).y).sum::<f32>() / ends.len() as f32;
                     let mut y = target;

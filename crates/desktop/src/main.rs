@@ -462,15 +462,16 @@ impl Editor {
             }
             Some(Gesture::Anchor(port, at, start_y)) => {
                 let dy = self.camera.world(p).y - at.y;
-                if dy.abs() * self.camera.scale < 4. {
-                    self.scene.anchors.clone_from(&self.resolved.anchors);
-                    return;
+                let value = if dy.abs() * self.camera.scale < 4. {
+                    self.resolved.anchors.get(port).copied()
+                } else {
+                    let r = self.scene.boxes[&port.node];
+                    let f = ((start_y + dy - r.pos.y) / r.size.y).clamp(0., 1.);
+                    Some((f * 100.).round() / 100.)
+                };
+                if self.scene.anchors.get(port).copied() != value {
+                    self.scene.preview_anchor(&self.project.model, port, value);
                 }
-                let r = self.scene.boxes[&port.node];
-                let f = ((start_y + dy - r.pos.y) / r.size.y).clamp(0., 1.);
-                self.scene
-                    .anchors
-                    .insert(port.clone(), (f * 100.).round() / 100.);
             }
             Some(Gesture::Guide(name, at)) => {
                 let g = self.scene.guides.get_mut(name).unwrap();

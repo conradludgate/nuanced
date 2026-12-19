@@ -1010,3 +1010,48 @@ fn catalogue_navigates_from_a_port_to_a_direct_consumer(cx: &mut TestAppContext)
         assert!(!v.project.dirty());
     });
 }
+
+// r[verify layout.routing]
+#[gpui::test]
+fn nested_anchor_preview_follows_drag(cx: &mut TestAppContext) {
+    let project = Project::open("../../example/reactive").unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    keys(cx, "ctrl-shift-p i n s p enter");
+    let input = |node: &str, name: &str| nuanced_core::Port {
+        node: node.into(),
+        name: name.into(),
+        output: false,
+    };
+    let leaf = input("proxy-a.auth.cache", "lookup");
+    let outer = input("proxy-a", "request");
+    let (start, original) = view.read_with(cx, |v, _| {
+        assert!(v.inspect);
+        (
+            v.camera.screen(v.scene.anchor(&v.project.model, &leaf)),
+            v.scene.clone(),
+        )
+    });
+    let end = start + pt(0., 14.);
+    cx.simulate_mouse_down(pixel(start), MouseButton::Left, Modifiers::default());
+    let motion = |cx: &mut VisualTestContext, p| {
+        cx.simulate_mouse_move(pixel(p), MouseButton::Left, Modifiers::default())
+    };
+    motion(cx, end);
+    let preview = view.read_with(cx, |v, _| {
+        assert!(matches!(v.gesture, Some(Gesture::Anchor(..))));
+        assert!(!v.project.dirty());
+        let m = &v.project.model;
+        let y = v.scene.anchor(m, &leaf).y;
+        assert!(y > original.anchor(m, &leaf).y);
+        assert_eq!(v.scene.anchor(m, &outer).y, y);
+        assert_eq!(v.scene.anchor(m, &input("proxy-a.auth", "request")).y, y);
+        v.scene.clone()
+    });
+    motion(cx, start);
+    view.read_with(cx, |v, _| assert_eq!(v.scene, original));
+    motion(cx, end);
+    cx.simulate_mouse_up(pixel(end), MouseButton::Left, Modifiers::default());
+    view.read_with(cx, |v, _| assert_eq!(v.scene, preview));
+    keys(cx, "ctrl-z");
+    view.read_with(cx, |v, _| assert_eq!(v.scene, original));
+}
