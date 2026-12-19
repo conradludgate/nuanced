@@ -63,6 +63,8 @@ For shard B, `db.direct` maps straight to `db.pg.session`. Both routes use the s
 
 ## Layout and interaction
 
+The [Rust layout engine survey](layout-engines.md) compares alternatives to the baseline below and proposes a test using the two Proxy instances.
+
 **Projection.** Walk expanded instances and expose their ports and internal wiring. Stop traversal at collapsed boundaries. Resolve the visible graph before placing nodes. Keep camera-dependent culling separate so merely panning across the diagram does not rearrange it.
 
 **Placement.** Start with deterministic left-to-right layers. Group strongly connected components for ranking so a cycle cannot stall the pass. Use stable keys to break ties. Measure child boxes before sizing a parent. Apply saved offsets in the parent's coordinate space and use generated positions for the remaining children. Route short orthogonal segments between boundary anchors. This is a baseline to evaluate against the [visual studies](../example/neon/views/).
