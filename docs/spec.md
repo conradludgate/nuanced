@@ -32,6 +32,12 @@ Flows entering through distinct logical ports MUST be able to follow different i
 r[component.instances]
 A model MUST support multiple distinct instances of one component template, each with its own connections.
 
+r[component.uuid]
+Nuanced MUST accept hand-authored instances without UUIDs. A tool that needs a persistent instance identifier MUST automatically supply a missing UUID for that instance without assigning UUIDs to unrelated instances.
+
+r[component.identity]
+Once assigned, an instance's UUID MUST remain stable across renames, file moves and descriptive attribute changes, even when another instance has matching attributes.
+
 r[component.sharing]
 Multiple routes MUST be able to reference the same component instance when they pass through a shared deployment.
 
@@ -219,9 +225,6 @@ A user MUST be able to locate the model definitions and files that directly refe
 
 r[component.attributes]
 A user SHOULD be able to find instances by combining attributes such as application and shard, including when several instances share a display name.
-
-r[component.identity]
-A reference to a specific instance SHOULD continue to resolve to that instance when its display name or descriptive attributes change or another instance acquires matching attributes.
 
 r[component.metadata]
 Authors SHOULD be able to attach arbitrary key-value metadata to a component and readers SHOULD be able to inspect it without Nuanced assigning ownership semantics to the keys.

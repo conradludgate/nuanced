@@ -87,18 +87,24 @@ Proxy A and Proxy B are **instances** of the same template. A request entering N
 
 A Proxy engineer needs to see NLB A immediately upstream of Proxy A. A reader following a SQL request may skip that hop. Both views refer to the same Proxy A. Hiding the NLB leaves the underlying route intact.
 
-### Proposal — identify and find instances with attributes
+### Assign stable instance identifiers
+
+Authors can write instance definitions without UUIDs. When a tool first needs a persistent reference to an instance, it generates the UUID automatically and reuses it for subsequent edits. Renaming the instance or moving its definition preserves that UUID.
+
+Opening a project and saving it unchanged leaves the files untouched. For example, if a tool needs a UUID for Proxy A, it leaves Proxy B alone.
+
+### Proposal — find instances with attributes
 
 Two instances can both be called Proxy. A reader could find them by combining attributes, then follow a reference to one particular instance. The identifiers below are abbreviated for readability.
 
-| Display name | application | shard | instance |
+| Display name | application | shard | UUID (abbreviated) |
 | --- | --- | --- | --- |
 | Proxy | proxy | a | 7f21 |
 | Proxy | proxy | b | 94ce |
 
-Selecting `application=proxy` finds both. Adding `shard=a` narrows the selection today, but a rollout might put a second Proxy in that shard. A saved placement for `instance=7f21` should still apply to just the original instance.
+Selecting `application=proxy` finds both. Adding `shard=a` narrows the selection today, but a rollout might put a second Proxy in that shard. A saved placement referencing UUID `7f21…` should still apply to just the original instance.
 
-One option is to give each modelled instance a stable identifier such as a UUID. Other attributes can change without breaking references. A selector can match many instances. If an operation needs exactly one, the editor could show ambiguous matches for the author to resolve.
+A selector can match many instances. If an operation needs exactly one, the editor could show ambiguous matches for the author to resolve.
 
 ### Proposal — reuse a composition
 
@@ -353,7 +359,7 @@ The extension would handle OpenTelemetry data and pass the mapped paths to Nuanc
 - If only part of an agent request can be undone safely, should the editor undo that part immediately or keep the request intact until the reader resolves the conflict?
 - What happens when a file changes on disk while the editor has unsaved changes to the same definition?
 - Should shared layout links follow the latest revision or pin a specific commit? What should happen when the recipient has a different revision?
-- How should authors assign stable identifiers to templates and instances? When a nested template is reused, how should references distinguish its children in each parent?
+- Where should a tool persist a newly generated instance UUID when only the layout is being edited? When a nested template is reused, how should references distinguish its children in each parent?
 - Should usage discovery include indirect dependencies or observed traffic as well as direct references?
 - In a shared session, can each participant zoom independently? How should simultaneous edits to the same component be resolved and saved to Git?
 
