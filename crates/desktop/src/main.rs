@@ -100,8 +100,16 @@ fn viewport(w: &Window) -> XY {
 }
 
 enum Gesture {
-    Pan { at: XY, origin: XY },
-    Move { id: String, at: XY, start: XY },
+    Pan {
+        at: XY,
+        origin: XY,
+        button: MouseButton,
+    },
+    Move {
+        id: String,
+        at: XY,
+        start: XY,
+    },
     Anchor(nuanced_core::Port, XY, f32),
     Guide(String, XY),
 }
@@ -319,13 +327,17 @@ impl Editor {
             }
         }
     }
+    // r[impl view.responsiveness]
     fn down(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if self.palette.is_some() {
+        if self.palette.is_some() || self.gesture.is_some() {
             return;
         }
         cx.notify();
         let at = xy(e.position);
         if at.y <= 64. {
+            if e.button != MouseButton::Left {
+                return;
+            }
             for (i, (action, _)) in BUTTONS.iter().enumerate() {
                 if (0.0..78.).contains(&(at.x - button_x(viewport(w).x, i)))
                     && (14.0..50.).contains(&at.y)
@@ -336,6 +348,15 @@ impl Editor {
             return;
         }
         if at.y > viewport(w).y - 36. {
+            return;
+        }
+        // Pan before hit testing, preserving selection and pending inspector picks.
+        if e.button == MouseButton::Right {
+            self.gesture = Some(Gesture::Pan {
+                at,
+                origin: self.camera.origin,
+                button: e.button,
+            });
             return;
         }
         self.status.clear();
@@ -369,12 +390,13 @@ impl Editor {
             self.gesture = Some(Gesture::Pan {
                 at,
                 origin: self.camera.origin,
+                button: e.button,
             })
         }
     }
     fn motion(&mut self, p: XY) {
         match &self.gesture {
-            Some(Gesture::Pan { at, origin }) => self.camera.origin = *origin + (p - *at),
+            Some(Gesture::Pan { at, origin, .. }) => self.camera.origin = *origin + (p - *at),
             Some(Gesture::Move { id, at, start }) => {
                 let base = self.before_drag.as_ref().unwrap();
                 let mut target = *start + (p - *at) * (1. / self.camera.scale);
@@ -419,6 +441,14 @@ impl Editor {
     }
     // r[impl layout.human]
     fn up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let button = match &self.gesture {
+            Some(Gesture::Pan { button, .. }) => *button,
+            Some(_) => MouseButton::Left,
+            None => return,
+        };
+        if e.button != button {
+            return;
+        }
         self.motion(xy(e.position));
         let before = self.before_drag.take();
         match self.gesture.take() {
@@ -509,6 +539,12 @@ impl Render for Editor {
                         .is_some(),
                 |d| d.cursor_pointer(),
             )
+            .when(matches!(self.gesture, Some(Gesture::Pan { .. })), |d| {
+                d.cursor(CursorStyle::ClosedHand)
+            })
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::down))
+            .on_mouse_up(MouseButton::Right, cx.listener(Self::up))
+            .on_mouse_up_out(MouseButton::Right, cx.listener(Self::up))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::up))

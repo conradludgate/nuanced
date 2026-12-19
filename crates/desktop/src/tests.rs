@@ -561,3 +561,61 @@ fn navigate_and_edit_nested_templates(cx: &mut TestAppContext) {
     keys(cx, "ctrl-shift-p c l o s e space c u r enter");
     view.read_with(cx, |v, _| assert_eq!(v.tabs.len(), 2));
 }
+
+// r[verify view.responsiveness]
+#[gpui::test]
+fn right_drag_pans_over_interactive_targets(cx: &mut TestAppContext) {
+    let mut project = Project::open("../../example/reactive").unwrap();
+    project.layout.routes.insert(
+        "direct".into(),
+        nuanced_core::Guide {
+            obstacle: "proxy-a".into(),
+            gap: 24,
+            side: nuanced_core::Side::Below,
+        },
+    );
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(cx, "ctrl-shift-p i n s p enter");
+    view.update(cx, |v, _| v.selected = Some("client".into()));
+    let (scene, layout, targets) = view.read_with(cx, |v, _| {
+        let s = &v.scene;
+        let m = &v.project.model;
+        let edge = m.links.iter().find(|e| e.name == "direct").unwrap();
+        let a = s.boxes["proxy-a"];
+        (
+            s.clone(),
+            v.project.layout.clone(),
+            [
+                a.pos + pt(44., 24.),
+                a.pos + pt(a.size.x - 20., 20.),
+                s.boxes["proxy-a.auth.cache"].pos + pt(40., 20.),
+                s.anchor(m, &edge.to),
+                s.waypoint(m, "direct").unwrap(),
+            ],
+        )
+    });
+    for target in targets {
+        let cam = view.read_with(cx, |v, _| v.camera);
+        let start = cam.screen(target);
+        let delta = pt(12., -6.);
+        let mods = Modifiers {
+            control: target == targets[0],
+            ..Default::default()
+        };
+        cx.simulate_mouse_down(pixel(start), MouseButton::Right, mods);
+        cx.simulate_mouse_move(pixel(start + delta), MouseButton::Right, mods);
+        view.read_with(cx, |v, _| {
+            assert_eq!(v.camera.origin, cam.origin + delta);
+            assert_eq!(v.scene, scene);
+        });
+        cx.simulate_mouse_up(pixel(start + delta * 2.), MouseButton::Right, mods);
+        view.read_with(cx, |v, _| {
+            assert_eq!(v.camera.origin, cam.origin + delta * 2.);
+            assert_eq!(v.selected.as_deref(), Some("client"));
+            assert_eq!(v.project.name, "review");
+            assert_eq!(v.project.layout, layout);
+            assert!(v.history.is_empty() && v.gesture.is_none());
+        });
+    }
+}

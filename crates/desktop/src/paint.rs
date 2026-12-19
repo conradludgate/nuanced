@@ -399,7 +399,7 @@ impl Editor {
         }
         b.rect(pt(0., size.y - 36.), pt(size.x, 36.), 0., WHITE, WHITE);
         let help = format!(
-            "Drag to pan or move   ·   Scroll to zoom   ·   Double-click to expand   ·   {}",
+            "Right-drag to pan   ·   Scroll to zoom   ·   Double-click to expand   ·   {}",
             palette::HINT
         );
         let warning = s
