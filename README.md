@@ -13,6 +13,8 @@ Nuanced is in the design phase. There is no runnable implementation yet.
 - [Design notes](docs/design.md) walk through the Payments example, proposed integrations and open questions.
 - [Draft specification](docs/spec.md) describes the intended behaviour using [Tracey](https://tracey.bearcove.eu/) requirement identifiers.
 - [Proposed v1 scope](docs/v1.md) groups requirements by priority and describes four walkthroughs for evaluating the release.
+- [Testing strategy](docs/testing.md) defines the first end-to-end regression and how to check geometry, interaction, screenshots and performance.
+- [Rust architecture](docs/architecture.md) proposes crate boundaries and an implementation sequence for the first desktop milestone.
 - [Neon example](example/neon/) explores a public architecture through connection, storage and scaling flows.
 
 ## License

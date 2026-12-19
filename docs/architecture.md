@@ -1,0 +1,104 @@
+# Rust architecture for the first desktop milestone
+
+The [first milestone](v1.md#first-working-milestone) ends when a reader can open the Neon connection study offline, inspect both routes, change a placement and trust the saved diff. This proposal covers the pieces needed for that workflow. The repository is still in the design phase.
+
+## Workspace
+
+Start with three crates. The file format and windowing library are both likely to evolve. Keeping their types at the edges lets us test the graph, layout and editing behaviour with plain Rust values.
+
+| Crate | Responsibility | Depends on |
+| --- | --- | --- |
+| `nuanced-core` | Resolve definitions, project a visible graph, calculate geometry and apply layout edits | No other workspace crate |
+| `nuanced-kdl` | Read the draft vocabulary, retain files and source locations, prepare minimal text edits | `nuanced-core` |
+| `nuanced-desktop` | Own the project session, local I/O, GPUI windows, input, text measurement and painting | Both libraries |
+
+Keep projection, layout and interaction in separate core modules initially. They share instance identities, ports and coordinate types. A separate rendering framework, command server or plugin API can wait until a second consumer needs one.
+
+## From files to a diagram
+
+```mermaid
+flowchart LR
+    files[Local files] --> docs[Source documents]
+    docs --> model[Resolved model]
+    docs --> saved[Authored layout]
+    model --> visible[Visible graph]
+    saved --> visible
+    visible --> scene[Computed scene]
+    saved --> scene
+    scene --> canvas[GPUI canvas]
+    canvas -->|Placement or expansion edit| saved
+    saved -->|Explicit save| patch[Text edits]
+    docs --> patch
+    patch --> files
+```
+
+The editor session owns the following state. The type names describe the proposed boundaries and can change during implementation.
+
+| State | Contents | Lifetime |
+| --- | --- | --- |
+| `SourceSet` | Original bytes, revision header, parsed documents, source spans and mapping from layout keys to file locations | Until reload or successful save |
+| `Model` | Resolved templates, instances, named ports, boundary wires and edges | Immutable for a loaded model revision |
+| `Layout` | Selected layout, parent-relative placements, expanded instance set and saved focus | Editable, compared with the last saved layout |
+| `Scene` | Visible node bounds, port anchors, routed segments, label bounds and paint order in diagram units | Derived from the model, layout and measured labels |
+| `Viewport` | Camera origin, zoom and canvas bounds | Per window |
+| `Gesture` | Current pointer target, grab offset and provisional displacement | Until release or cancellation |
+
+The first milestone edits placements and expansion state. It reads focus to frame the initial view. Panning, zooming, hover, selection and temporary reflow have no effect on the saved bytes. Model edits on the canvas arrive in the next milestone.
+
+## Load and resolve
+
+Start with the [draft-1 study](../example/neon/format/). Open that directory directly. For the first pass, read its KDL files in stable path order and dispatch declarations by node kind. This is a limited starting point for the wider multi-directory requirement.
+
+1. Capture the input bytes and source spans. Decode component, template, port, edge, wire and layout declarations. Preserve attributes and the deferred path, flow and migration declarations without evaluating them. Report unsupported revisions with the file path. Never rewrite a file just to load it.
+2. Collect definitions before resolving references so file order cannot affect the graph. Report duplicate keys, unresolved endpoints, illegal directions and recursive template containment with locations. Connection cycles are valid.
+3. Distinguish a definition from an occurrence. Both proxies share the connector definition, but `proxy-a.connector` and `proxy-b.connector` require different placements. Internally use a parent instance and a local child key. Use small handles for lookups within the loaded revision. Never persist those handles.
+4. Preserve supplied TypeIDs. A named layout reference can already identify the connector in this fixture. Opening the project or moving that connector must leave all model files unchanged. Defer the policy for assigning a missing persistent ID across file ownership boundaries until model editing.
+5. Resolve saved layout keys against the model. A missing target gets a diagnostic at its reference. Do not silently apply a placement to another instance with the same display label.
+
+### Trace one connection
+
+[System](../example/neon/format/system.kdl) connects `proxy-a.pooled` to `db.pooled`. With both ends expanded, [Proxy](../example/neon/format/proxy.kdl) maps the source to `proxy-a.connector.pooled` and [Compute](../example/neon/format/compute.kdl) maps the destination to `db.pool.pooled`. The internal `assign` edge continues to Postgres.
+
+For shard B, `db.direct` maps straight to `db.pg.session`. Both routes use the same compute. Collapsing Proxy A hides its internal segment and leaves the outer edge attached to its exposed port. Retain the original edge identity on the displayed segments so a later flow can highlight the same interaction across levels of detail.
+
+## Layout and interaction
+
+**Projection.** Walk expanded instances and expose their ports and internal wiring. Stop traversal at collapsed boundaries. Resolve the visible graph before placing nodes. Keep camera-dependent culling separate so merely panning across the diagram does not rearrange it.
+
+**Placement.** Start with deterministic left-to-right layers. Group strongly connected components for ranking so a cycle cannot stall the pass. Use stable keys to break ties. Measure child boxes before sizing a parent. Apply saved offsets in the parent's coordinate space and use generated positions for the remaining children. Route short orthogonal segments between boundary anchors. This is a baseline to evaluate against the [visual studies](../example/neon/views/).
+
+**Expansion.** Use free space first and displace nearby siblings only where needed. Keep authored offsets intact. Recompute from the current expansion set and authored inputs rather than accumulating the last frame's displacement. With unchanged inputs, closing and reopening a branch should reproduce its layout. If a new placement collides, keep the edited node under the pointer and resolve the surrounding space on release. Surface unresolved overlaps for review.
+
+**Input.** Transform window coordinates into canvas coordinates and invert the camera transform before hit testing in reverse paint order. Zoom about the cursor. During a drag retain the original grab offset, preview the new position and update attached segments immediately. On release convert the position back to the parent's local coordinates and record one placement edit. Escape discards the preview. A full graph layout on every pointer move would put layout latency directly into dragging.
+
+## GPUI and scheduling
+
+Use a GPUI root view to own the session and dispatch actions. Use regular elements for project controls and a custom canvas for diagram content. GPUI's [canvas API](https://github.com/zed-industries/zed/blob/main/crates/gpui/src/elements/canvas.rs) passes prepaint state to paint. Prepare the visible slice of the scene and text runs for the frame there. Paint edges, component bodies, ports, labels and interaction overlays in a consistent order, keeping boundary wires visible inside expanded containers.
+
+Keep GPUI handles and text shaping on the UI side. Supply measured sizes to the core. Paint and hit testing must use the same scene and camera. Expose a read-only snapshot of those values to tests.
+
+Start with synchronous pure layout on small fixtures. Read and parse files off the UI thread. When layout becomes expensive, submit immutable inputs to a worker and tag results with model, layout and measurement revisions. Drop stale results and retain the last usable frame while waiting. Camera changes need only a redraw. An active drag takes precedence over a pending layout result.
+
+## Save a placement
+
+Keep the last saved layout alongside the editable one. Derive the net change on explicit save, so a move followed by a move back produces an empty diff.
+
+1. Ask the KDL adapter for replacements against the original source spans. Change only the affected numeric tokens. For new placements, insert a declaration in the owning layout using adjacent indentation. Preserve comments and unknown declarations.
+2. Reparse the candidate text and verify the intended layout change. Check the loaded file against disk before replacement. On a detected conflict, retain the pending edit and offer reload or retry. Never silently overwrite a known external change.
+3. Write via a temporary sibling file and replace the target on success. Refresh source spans and the saved baseline only after the write succeeds. If edits arrived during save, keep those later changes pending.
+
+This first save path changes one layout file. Cross-file model edits and a stronger concurrency policy for external writers are later work.
+
+## Implementation order
+
+| Step | Deliverable | Evidence before moving on |
+| --- | --- | --- |
+| 1 | Pin a compatible GPUI revision and bring up a native window with a labelled node | Run an input test and capture the first frame. Record the screenshot backend and any platform limitations. |
+| 2 | Load the connection study and resolve typed references | Show that both routes resolve to one compute through different ports. Exercise invalid inputs with file diagnostics. |
+| 3 | Generate and paint the collapsed scene | Inspect the first diagram and verify hit testing after pan, zoom and resize. |
+| 4 | Expand independent branches and restore a saved layout | Check the two visible routes and all four collapse cases. |
+| 5 | Drag, save and reopen | Pass the [one-coordinate regression](testing.md#the-first-regression-test) and the external-edit conflict test. Record initial frame timings. |
+
+### Initial feasibility check
+
+A local probe with Rust's `kdl` 6.7.1 and its `span` feature located exactly the three bytes of the connector's x coordinate in [layouts.kdl](../example/neon/format/layouts.kdl). Replacing `462` with `410` produced the expected text and reparsed successfully, including in a second input with CRLF line endings and a Unicode comment. This covers one existing numeric argument. Insertion, removal and handling of surrounding comments still need tests. The GPUI build and capture checks remain open.
