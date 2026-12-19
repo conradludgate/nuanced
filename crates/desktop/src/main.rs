@@ -241,7 +241,7 @@ impl Editor {
                     target.y = target.y.max(r.pos.y + 48.);
                 }
                 let delta = target - self.scene.boxes[id].pos;
-                self.scene.translate(id, delta);
+                self.scene.translate(&self.project.model, id, delta);
             }
             None => {}
         }

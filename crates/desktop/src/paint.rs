@@ -35,6 +35,49 @@ impl Brush<'_> {
             c,
         )
     }
+    fn connection(&mut self, route: &[XY], color: u32, arrow: bool, smooth: bool) {
+        let mut path = PathBuilder::stroke(px(2.));
+        path.move_to(pixel(route[0]));
+        let start = route[0];
+        let end = *route.last().unwrap();
+        let span = end.x - start.x;
+        // Ease small changes of height over the open gap between columns.
+        // Keep a short horizontal lead at each port for the marker and arrow.
+        if smooth {
+            let lead = (span * 0.18).min(12.);
+            let mid = (start.x + end.x) * 0.5;
+            path.line_to(pixel(start + pt(lead, 0.)));
+            path.cubic_bezier_to(
+                pixel(end - pt(lead, 0.)),
+                pixel(pt(mid, start.y)),
+                pixel(pt(mid, end.y)),
+            );
+        } else {
+            for triple in route.windows(3) {
+                let turn = triple[1];
+                let incoming = triple[0] - turn;
+                let outgoing = triple[2] - turn;
+                let a = incoming.x.abs() + incoming.y.abs();
+                let b = outgoing.x.abs() + outgoing.y.abs();
+                let radius = 10f32.min(a * 0.5).min(b * 0.5);
+                if radius > 0. {
+                    path.line_to(pixel(turn + incoming * (radius / a)));
+                    path.curve_to(pixel(turn + outgoing * (radius / b)), pixel(turn));
+                } else {
+                    path.line_to(pixel(turn))
+                }
+            }
+        }
+        path.line_to(pixel(end));
+        if arrow {
+            path.move_to(pixel(end - pt(10., 4.)));
+            path.line_to(pixel(end - pt(6., 0.)));
+            path.line_to(pixel(end - pt(10., -4.)));
+        }
+        if let Ok(path) = path.build() {
+            self.w.paint_path(path, rgb(color));
+        }
+    }
     fn text(&mut self, p: XY, label: &str, font_size: f32, color: u32, width: f32, strong: bool) {
         let mut f = font(".SystemUIFont");
         if strong {
@@ -134,21 +177,15 @@ impl Editor {
             } else {
                 tint(&e.to.name)
             };
-            let route = s.route(m, e);
-            for segment in route.windows(2) {
-                b.line(cam.screen(segment[0]), cam.screen(segment[1]), color);
+            let mut route = s.route(m, e);
+            let smooth = s.can_smooth(m, e, &route);
+            for p in &mut route {
+                *p = cam.screen(*p)
             }
-            let tip = cam.screen(*route.last().unwrap()) - pt(6., 0.);
-            for delta in [-4., 4.] {
-                let base = tip + pt(-4., delta);
-                for i in 0..4 {
-                    let p = base + pt(i as f32, -delta.signum() * i as f32);
-                    b.line(p, p, color)
-                }
-            }
+            b.connection(&route, color, !s.boundary(&e.to) && z > 0.55, smooth);
             if e.scope.is_empty() && z > 0.65 {
-                let a = cam.screen(route[0]);
-                let end = cam.screen(route[1]);
+                let a = route[0];
+                let end = route[1];
                 let width = (end.x - a.x - 8.).max(0.);
                 if width > 24. {
                     let label = &e.from.name;

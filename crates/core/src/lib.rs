@@ -16,7 +16,7 @@ pub struct Node {
     pub persistent_id: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Port {
     pub node: String,
     pub name: String,

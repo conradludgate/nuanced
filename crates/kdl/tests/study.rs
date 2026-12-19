@@ -190,6 +190,13 @@ fn routes_clear_unrelated_components_after_drag() {
         }
         for &i in &s.links {
             let link = &p.model.links[i];
+            let smooth = s.can_smooth(&p.model, link, &s.route(&p.model, link));
+            if link.name == "socket-a" {
+                assert!(smooth)
+            }
+            if link.name == "session-b" || link.from.node == "db" && link.from.name == "direct" {
+                assert!(!smooth)
+            }
             for pair in s.route(&p.model, link).windows(2) {
                 let (a, b) = (pair[0], pair[1]);
                 for (id, r) in &s.boxes {
@@ -228,5 +235,42 @@ fn engines_share_the_layout_contract() {
                 }
             }
         }
+    }
+}
+
+// r[verify component.ports.wiring]
+// r[verify layout.responsiveness]
+#[test]
+fn boundary_ports_follow_children_through_drag_and_collapse() {
+    let p = Project::open(study().path()).unwrap();
+    let m = &p.model;
+    let socket = m.links.iter().find(|e| e.name == "socket-a").unwrap();
+    let pooled = m.links.iter().find(|e| e.name == "session-a").unwrap();
+    for engine in [&Layered as &dyn LayoutEngine, &Graphlay] {
+        let mut scene = engine.arrange(m, &p.layout);
+        for (port, child) in [
+            (&socket.to, "proxy-a.upgrade"),
+            (&pooled.from, "proxy-a.connector"),
+            (&pooled.to, "db.pool"),
+        ] {
+            let wire = m
+                .links
+                .iter()
+                .find(|e| &e.from == port || &e.to == port)
+                .unwrap();
+            let before = scene.anchor(m, port);
+            scene.translate(m, child, pt(0., 8.));
+            let after = scene.anchor(m, port);
+            assert_eq!(after, before + pt(0., 8.));
+            let segment = scene.route(m, wire);
+            assert_eq!(segment.len(), 2);
+            assert_eq!(segment[0].y, segment[1].y);
+        }
+        let mut layout = p.layout.clone();
+        layout.toggle("proxy-a");
+        let collapsed = engine.arrange(m, &layout);
+        assert!(!collapsed.boundary(&socket.to));
+        let r = collapsed.boxes["proxy-a"];
+        assert_eq!(collapsed.anchor(m, &socket.to).y, r.pos.y + r.size.y * 0.5);
     }
 }

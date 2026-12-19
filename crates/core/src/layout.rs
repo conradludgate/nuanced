@@ -5,6 +5,7 @@ pub struct Scene {
     pub boxes: BTreeMap<String, Rect>,
     pub order: Vec<String>,
     pub links: Vec<usize>,
+    boundary_y: BTreeMap<Port, f32>,
 }
 impl Scene {
     pub fn bounds(&self) -> Rect {
@@ -40,33 +41,132 @@ impl Scene {
                 .map_or(Point::default(), |r| r.pos)
     }
     // r[impl layout.responsiveness]
-    pub fn translate(&mut self, id: &str, delta: Point) {
+    pub fn translate(&mut self, model: &Model, id: &str, delta: Point) {
         let prefix = format!("{id}.");
         for (key, r) in &mut self.boxes {
             if key == id || key.starts_with(&prefix) {
                 r.pos = r.pos + delta
             }
         }
+        self.align_boundaries(model);
+    }
+    // r[impl component.ports.wiring]
+    // Resolve inner wires first, so a nested chain inherits its leaf's height.
+    // Both halves of a connection then read the same boundary anchor.
+    fn align_boundaries(&mut self, m: &Model) {
+        self.boundary_y.clear();
+        let mut wires: BTreeMap<&Port, Vec<&Port>> = BTreeMap::new();
+        for &i in &self.links {
+            let e = &m.links[i];
+            if e.scope == e.from.node {
+                wires.entry(&e.from).or_default().push(&e.to)
+            }
+            if e.scope == e.to.node {
+                wires.entry(&e.to).or_default().push(&e.from)
+            }
+        }
+        for id in self.order.iter().rev() {
+            let node = &m.nodes[id];
+            if node.children.is_empty() {
+                continue;
+            }
+            let bounds = self.boxes[id];
+            for (output, names) in [(false, &node.inputs), (true, &node.outputs)] {
+                let mut occupied = Vec::new();
+                for name in names {
+                    let port = Port {
+                        node: id.clone(),
+                        output,
+                        name: name.clone(),
+                    };
+                    let Some(ends) = wires.get(&port) else {
+                        occupied.push(self.anchor(m, &port).y);
+                        continue;
+                    };
+                    let target =
+                        ends.iter().map(|p| self.anchor(m, p).y).sum::<f32>() / ends.len() as f32;
+                    let mut y = target;
+                    // A wire to a deeper column needs a free horizontal lane.
+                    // Keep the detour on the boundary, then turn near the child.
+                    for child in &node.children {
+                        let r = self.boxes[child];
+                        if ends.iter().any(|p| {
+                            let dest = self.boxes[&p.node];
+                            if output {
+                                r.pos.x >= dest.end().x
+                            } else {
+                                r.end().x <= dest.pos.x
+                            }
+                        }) && target >= r.pos.y - 8.
+                            && target <= r.end().y + 8.
+                        {
+                            y = y.max(r.end().y + 12.);
+                        }
+                    }
+                    let gap = 12f32.min(bounds.size.y / (names.len() + 1) as f32);
+                    let low = bounds.pos.y + gap;
+                    let high = bounds.end().y - gap;
+                    y = y.clamp(low, high);
+                    let clear = |v: &f32| {
+                        *v >= low && *v <= high && occupied.iter().all(|o| (*o - *v).abs() >= gap)
+                    };
+                    let free = std::iter::once(y)
+                        .chain(occupied.iter().flat_map(|o| [o + gap, o - gap]))
+                        .filter(clear)
+                        .min_by(|a, b| (a - y).abs().total_cmp(&(b - y).abs()))
+                        .unwrap_or(y);
+                    occupied.push(free);
+                    self.boundary_y.insert(port, free);
+                }
+            }
+        }
+    }
+    pub fn boundary(&self, p: &Port) -> bool {
+        self.boundary_y.contains_key(p)
     }
     pub fn anchor(&self, m: &Model, p: &Port) -> Point {
         let r = self.boxes[&p.node];
+        if let Some(&y) = self.boundary_y.get(p) {
+            return pt(if p.output { r.end().x } else { r.pos.x }, y);
+        }
         let n = &m.nodes[&p.node];
         let ports = if p.output { &n.outputs } else { &n.inputs };
         let i = ports.iter().position(|s| s == &p.name).unwrap();
         let fraction = (i + 1) as f32 / (ports.len() + 1) as f32;
         r.pos + pt(if p.output { r.size.x } else { 0. }, r.size.y * fraction)
     }
+    /// Only round a whole dogleg into a curve when its swept area is clear.
+    /// Otherwise the bend is needed to bypass a sibling.
+    pub fn can_smooth(&self, m: &Model, e: &Link, route: &[Point]) -> bool {
+        let [a, _, _, b] = route else { return false };
+        let span = b.x - a.x;
+        span > 0.
+            && (a.y - b.y).abs() < span * 0.5
+            && m.nodes[&e.scope].children.iter().all(|id| {
+                let r = self.boxes[id];
+                r.end().x <= a.x
+                    || r.pos.x >= b.x
+                    || r.end().y <= a.y.min(b.y)
+                    || r.pos.y >= a.y.max(b.y)
+            })
+    }
     pub fn route(&self, m: &Model, e: &Link) -> Vec<Point> {
         let a = self.anchor(m, &e.from);
         let b = self.anchor(m, &e.to);
+        if a.y == b.y && b.x > a.x {
+            return vec![a, b];
+        }
         // Approach the destination near its column, leaving the source lane
         // clear for a label and avoiding taller siblings in that column.
-        let mid = if e.scope.is_empty() && b.x - a.x > 40. {
+        let mid = if e.from.node == e.scope {
+            b.x - 12.
+        } else if e.to.node == e.scope {
+            a.x + 12.
+        } else if e.scope.is_empty() && b.x - a.x > 40. {
             b.x - 18.
         } else {
             (a.x + b.x) * 0.5
         };
-        let mut points = vec![a, pt(mid, a.y), pt(mid, b.y), b];
         if b.x <= a.x && e.from.node != e.scope && e.to.node != e.scope {
             let source = self.boxes[&e.from.node];
             let dest = self.boxes[&e.to.node];
@@ -86,27 +186,7 @@ impl Scene {
                 b,
             ];
         }
-        // Bypass intervening siblings on a wire to a deeper column.
-        if !e.scope.is_empty() && e.from.node == e.scope {
-            let mut floor = a.y;
-            for id in &m.nodes[&e.scope].children {
-                let r = self.boxes[id];
-                if id != &e.to.node && r.pos.x < b.x && r.end().y > floor - 8. {
-                    floor = r.end().y + 12.;
-                }
-            }
-            if floor > a.y {
-                points = vec![
-                    a,
-                    pt(a.x + 10., a.y),
-                    pt(a.x + 10., floor),
-                    pt(b.x - 12., floor),
-                    pt(b.x - 12., b.y),
-                    b,
-                ]
-            }
-        }
-        points
+        vec![a, pt(mid, a.y), pt(mid, b.y), b]
     }
 }
 
@@ -138,6 +218,7 @@ pub trait LayoutEngine {
             })
             .map(|(i, _)| i)
             .collect();
+        s.align_boundaries(m);
         s
     }
 }
