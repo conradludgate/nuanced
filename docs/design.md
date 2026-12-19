@@ -128,6 +128,12 @@ Selecting a flow respects the layout's visibility choices. Suppose an authentica
 
 One option is to apply flow selection temporarily. Clearing it would restore the layout's visibility choices without editing the saved file.
 
+### Walk through a flow
+
+Selecting a flow highlights its complete path at the current level of detail. Numbered steps show the order of interactions, including calls and replies that use the same connection. A reader can jump to any step, move forwards or backwards, or play an animation from the selected step.
+
+For example, pause the cache miss example when Proxy calls the control plane. Step forward to inspect the reply, then resume playback from there to follow the connection into Compute. The diagram stays in place throughout, with the current interaction emphasised against the rest of the path.
+
 ### Proposal — layers panel
 
 A separate panel could list component instances in a tree, including those hidden on the canvas. Expanding a branch in the panel would let the reader inspect its children without changing the diagram.

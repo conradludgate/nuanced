@@ -60,6 +60,15 @@ Nuanced MUST apply the selected mode to connections outside the flow even when b
 r[flow.abstraction]
 When a selected flow passes through components hidden by the layout, Nuanced MUST preserve the flow between visible steps while keeping those components abstracted until the user explicitly reveals them.
 
+r[flow.overview]
+Selecting a flow MUST highlight the complete path at the current level of detail and show the order of its interactions.
+
+r[flow.steps]
+A reader MUST be able to select a visible step directly and move to the previous or next step in the same diagram.
+
+r[flow.playback]
+A reader MUST be able to play an animated traversal, pause it to inspect or change the current step and resume from the selected step.
+
 ## Reviewing migrations
 
 r[migration.stages]
