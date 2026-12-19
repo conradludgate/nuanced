@@ -94,7 +94,17 @@ The router tries an orthogonal path first, then searches a grid around sibling b
 
 Existing declarations stay in their owning fragments. New entries go into the first block of that layout. Only changed tokens, inserted entries and removed entries are patched. Instance edits never rewrite template defaults. Reset layout clears positions, axis priorities and expansion state, leaving constraints, guides and anchors in place.
 
-The editor reparses and compares the composed candidate, stages replacements and backups, then checks the project's KDL file list and original bytes before publishing. On an external change it leaves pending edits in memory. Preserve those edits before closing. A later replacement failure triggers best-effort rollback. Replacement is atomic per file. A process crash or a concurrent write after the check can still leave inconsistent files. The editor has no filesystem transaction or merge UI.
+The editor reparses and compares the composed candidate, stages replacements and backups, then checks the project's KDL file list and original bytes before publishing. On an external change it leaves pending edits in memory. Preserve those edits before closing. A later replacement failure triggers best-effort rollback. Replacement is atomic per file. A process crash or a concurrent write after the check can still leave inconsistent files.
+
+### Recover an interrupted save
+
+When a save changes multiple files, Nuanced prepares a hidden `.nuanced-recovery-…` directory in the project root. A successful save or complete rollback cleans it up. An interrupted replacement or failed rollback can leave a `PENDING` marker. Opening the project reports the directory, even if the current KDL no longer loads.
+
+1. Check that another editor is not still saving. Keep a copy of your current working tree.
+2. Compare the recovery directory's `before/` and `after/` trees with the project. They contain only the affected paths. A file present only in `after/` was being created. One present only in `before/` was being removed.
+3. Reconcile the desired changes and any independent edits in the working tree. Reopen the project and review the diff. Move the recovery directory outside the project after verifying the result.
+
+The editor never automatically applies a recovery directory. It can contain sensitive project data. A local ignore file keeps the copies out of ordinary Git staging. This mechanism covers process interruption during file replacement. It makes no guarantee about power loss or disk failure.
 
 ## Visibility in a saved view
 

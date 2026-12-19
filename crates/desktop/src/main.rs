@@ -173,6 +173,14 @@ fn button_x(width: f32, i: usize) -> f32 {
 
 impl Editor {
     fn new(project: Project, w: &mut Window, cx: &mut Context<Self>) -> Self {
+        let status = if let Some(path) = project.recovery_paths().first() {
+            format!(
+                "Possible interrupted save   ·   Check {}",
+                path.file_name().unwrap().to_string_lossy()
+            )
+        } else {
+            String::new()
+        };
         let focus = cx.focus_handle();
         focus.focus(w, cx);
         let engine = Box::new(Layered);
@@ -202,7 +210,7 @@ impl Editor {
             before_drag: None,
             transition: None,
             palette: None,
-            status: String::new(),
+            status,
             focus,
         }
     }

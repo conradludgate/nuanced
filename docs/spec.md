@@ -202,6 +202,9 @@ A view MUST resolve placements, constraints, anchors and routes from the current
 r[workspace.dirty]
 Tabs MUST indicate their own unsaved edits. Visible instances MUST indicate unsaved template dependencies through collapsed or expanded ancestors. Changes to a dependency alone MUST leave the consuming document clean.
 
+r[workspace.save.recovery]
+A multi-file save MUST preserve the previous and intended contents of each affected file through a process interruption during replacement. Opening a project with pending recovery data MUST identify it and leave the working tree untouched.
+
 r[workspace.save]
 Save MUST write only the active document's authored edits. Save all MUST write every dirty document. Saving or undoing a dependency MUST refresh indicators without losing unrelated pending edits.
 

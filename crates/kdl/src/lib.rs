@@ -31,6 +31,7 @@ pub struct Project {
     others: BTreeMap<String, Layout>,
     files: Arc<Sources>,
     root: PathBuf,
+    recovery: Vec<PathBuf>,
 }
 
 /// Keep the token spans and the bytes they index in the same revision.
@@ -102,6 +103,26 @@ type Def<'a> = (&'a Path, &'a KdlNode);
 impl Project {
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
         let root = root.as_ref();
+        let recovery = storage::recovery_paths(root).with_context(|| root.display().to_string())?;
+        let mut project = Self::read(root).map_err(|error| {
+            if recovery.is_empty() {
+                error
+            } else {
+                error.context(format!(
+                    "Possible interrupted save. Compare the files in {}",
+                    recovery[0].display()
+                ))
+            }
+        })?;
+        project.recovery = recovery;
+        Ok(project)
+    }
+
+    pub fn recovery_paths(&self) -> &[PathBuf] {
+        &self.recovery
+    }
+
+    fn read(root: &Path) -> Result<Self> {
         let mut paths = vec![];
         files(root, &mut paths).with_context(|| root.display().to_string())?;
         paths.sort();
@@ -197,6 +218,7 @@ impl Project {
             others,
             files: documents,
             root: root.to_owned(),
+            recovery: vec![],
         };
         project.refresh();
         Ok(project)
