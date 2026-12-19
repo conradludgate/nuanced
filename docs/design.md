@@ -101,6 +101,14 @@ A transition could start at the first checkpoint, bring the diff into focus half
 
 The midpoint represents a comparison. Pausing halfway says nothing about how much traffic has moved to New Auth.
 
+### Coordinate a migration across teams
+
+A migration describes a particular change to an existing system. Teams can share a link to its checkpoints and diffs without asking every consumer of a marketplace component to import the migration.
+
+For example, Proxy and the control plane might need to coordinate a change to the authentication API. Both teams can review the checkpoint where the control plane accepts both request formats and the later checkpoint where Proxy switches over. A team using Proxy through an unchanged PostgreSQL interface can keep its usual view.
+
+During rollout, the shared view could show live evidence alongside the plan. A flag might indicate that 10% of eligible accounts use the new format, while traces show which format individual requests used. Reviewers could see where the rollout stands without changing the planned checkpoints.
+
 ## Share components across teams
 
 The Payments team checks its component definition into the company monorepo. The Checkout team finds Payments in the marketplace and references it in its own model. When Payments plans the migration, its maintainers can look up the teams that depend on it.
