@@ -26,7 +26,10 @@ r[view.collapse]
 A user MUST be able to represent a component and its internal structure as a single component in the diagram.
 
 r[view.expand]
-A user MUST be able to inspect a component's modelled subcomponents and return to the enclosing architecture.
+A user MUST be able to expand a component in place while retaining the surrounding components and their connections in the same view.
+
+r[view.expand.multiple]
+A user MUST be able to keep several components expanded simultaneously and follow connections between their subcomponents.
 
 r[view.zoom.detail]
 As the user zooms out, Nuanced SHOULD reduce displayed detail to keep key labels legible and limit overlap, restoring detail as space becomes available.
@@ -60,6 +63,12 @@ A person MUST be able to adjust component placement in a generated layout.
 
 r[layout.agent]
 An agent MUST be able to adjust component placement in a generated layout programmatically.
+
+r[layout.expansion.initial]
+When no prepared layout is available, Nuanced MUST provide an initial expanded layout without waiting for an agent.
+
+r[layout.expansion.stability]
+Expanding a component SHOULD use available space before moving neighbours, limit how far they move and animate any necessary displacement smoothly.
 
 r[layout.responsiveness]
 When a user drags a component, its displayed position MUST track the pointer throughout the drag without waiting for a full layout calculation to finish.

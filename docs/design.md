@@ -85,6 +85,20 @@ Zooming out of Proxy leaves less room for the labels on its ports. When “SQL o
 
 Opening Proxy to inspect its internals is a larger change. Showing authentication and the connection pools may require more space and a new layout. One option is to let the reader request that change explicitly, so a zoom gesture can stay smooth without laying out every nested component it passes over.
 
+## Expand components in place
+
+A reader studying Client → Proxy → Compute expands Proxy to follow a connection attempt through its caches and out to the control plane. They then expand Compute to see how Proxy's PostgreSQL connection pool interacts with PgBouncer. Both sets of internals need to stay visible together so the reader can follow the same attempt across the boundary.
+
+When Proxy opens, first use nearby empty space. If the expanded box still needs room, ease Client and Compute a short distance apart. When Compute opens, try to keep the pool the reader was following in place. A useful test is whether the reader can keep following the connection without having to find the pool again.
+
+### Proposal — prepare layouts locally
+
+A person or agent could arrange the internals of Proxy and Compute independently. Reusing these arrangements would give the renderer a starting point without having to prepare every combination of expanded components. It could also use idle time to prepare likely next expansions in the current view.
+
+On a first expansion with no prepared layout, a fast algorithm could place the internals and resolve nearby overlaps. One option is a short physics simulation with springs pulling existing components towards their previous positions. The renderer could animate towards the resulting positions once, keeping the simulation's oscillations off screen.
+
+An agent could refine the layout in the background, for example by aligning the pool with PgBouncer to reduce crossing lines. Saving the result for the next visit or offering a preview would avoid a second unexpected shift while the reader is tracing the connection.
+
 ## Keep navigation and editing responsive
 
 The diagram should follow the user's input throughout a pan, zoom or drag. For example, when someone drags the Payments router, they should see it move with the pointer even if recalculating all the connection paths takes longer.
@@ -123,7 +137,7 @@ The extension would handle OpenTelemetry data and pass the mapped paths to Nuanc
 - How should Nuanced surface references to missing components? Which Git revision should links open when browsing a historical model?
 - What diagram sizes, devices and latency targets should define a responsive experience?
 - In a shared session, can each participant zoom independently? How should simultaneous edits to the same component be resolved and saved to Git?
-- When a component expands, does it open in place, become the focus of a new view, or support both?
+- When there is too little room to expand in place, should the view allow neighbours to move off screen or zoom out to keep them visible?
 - How does a call to a collapsed component map to its internal entry point? What should a viewer see when a trace contains an unknown service?
 - Are migration stages planned alternatives within one model, snapshots from Git history, or both?
 - Which positions are fixed during a migration? If the new processor cannot fit, who decides what moves?
