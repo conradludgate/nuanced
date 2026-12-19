@@ -76,3 +76,79 @@ flow invalid { use proxy-a.missing }
     }
     assert!(p.flow("pooled").is_ok());
 }
+
+// r[verify flow.publish]
+#[test]
+fn publish_only_the_named_path_across_views_and_later_saves() {
+    use nuanced_core::{Direction, pt};
+    let d = tempfile::tempdir().unwrap();
+    let source = d.path().join("model.kdl");
+    let model = r#"nuanced draft-1
+model shop {
+    component a { out request }
+    component b { in request }
+    edge send a.request b.request
+}
+layout one model=shop
+layout two model=shop
+"#;
+    fs::write(&source, model).unwrap();
+    let mut p = Project::open(d.path()).unwrap();
+    p.edit_layout(|l| {
+        l.places.insert("a".into(), pt(20., 30.));
+    })
+    .unwrap();
+    let steps = ["send".into()];
+    for key in ["", "../oops", "self", "a/b", "a b"] {
+        assert!(p.publish_flow(key, &steps).is_err());
+    }
+    assert!(p.publish_flow("empty", &[]).is_err());
+    assert!(p.publish_flow("missing", &["unknown".into()]).is_err());
+    assert_eq!(fs::read_dir(d.path()).unwrap().count(), 1);
+    let path = p.publish_flow("login", &steps).unwrap();
+    assert!(p.dirty());
+    assert_eq!(fs::read_to_string(&source).unwrap(), model);
+    let file = fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        file,
+        "nuanced \"draft-1\"\nflow login model=shop {\n    step send\n}\n"
+    );
+    assert!(p.publish_flow("login", &steps).is_err());
+    p.save_all().unwrap();
+    p.step_history(Direction::Undo).unwrap();
+    p.save_all().unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), file);
+    for mut p in [p, Project::open(d.path()).unwrap()] {
+        for view in ["one", "two"] {
+            p.switch(view).unwrap();
+            assert_eq!(p.flow("login").unwrap().steps[0].edge, 0);
+        }
+    }
+}
+
+#[test]
+fn publication_waits_for_dependencies_and_never_overwrites_a_concurrent_file() {
+    use nuanced_core::ModelEdit;
+    let d = tempfile::tempdir().unwrap();
+    fs::write(
+        d.path().join("model.kdl"),
+        "nuanced draft-1\ncomponent a { out x }\ncomponent b { in y }\nlayout test\n",
+    )
+    .unwrap();
+    let mut p = Project::open(d.path()).unwrap();
+    p.edit_model(ModelEdit::Connect {
+        key: "send".into(),
+        from: "a.x".into(),
+        to: "b.y".into(),
+    })
+    .unwrap();
+    let steps = ["send".into()];
+    assert!(p.publish_flow("login", &steps).is_err());
+    assert!(p.flow_names().is_empty());
+    p.save().unwrap();
+    let path = d.path().join("flow-login.kdl");
+    fs::write(&path, "other editor").unwrap();
+    assert!(p.publish_flow("login", &steps).is_err());
+    assert_eq!(fs::read_to_string(path).unwrap(), "other editor");
+    assert!(p.flow_names().is_empty());
+}
