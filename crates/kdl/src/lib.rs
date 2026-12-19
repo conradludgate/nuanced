@@ -11,6 +11,7 @@ use std::{
 mod catalogue;
 pub use catalogue::{Consumer, Location, Template};
 mod editing;
+mod flows;
 pub use nuanced_core::ModelEdit;
 mod layouts;
 mod save;
@@ -302,7 +303,24 @@ fn definition<'a>(defs: Vec<Def<'a>>) -> Result<Definition> {
                     origin: Some(site()),
                 });
             }
-            "attributes" | "path" => {}
+            "path" => {
+                let name = key(n).with_context(site)?;
+                let mut steps = vec![];
+                for step in body(n) {
+                    ensure!(
+                        step.name().value() == "step",
+                        "{}: expected step in path {name}",
+                        site()
+                    );
+                    steps.push(arg(step, 0).with_context(site)?.into());
+                }
+                ensure!(
+                    def.paths.insert(name.into(), steps).is_none(),
+                    "{}: duplicate path {name}",
+                    site()
+                );
+            }
+            "attributes" => {}
             _ => bail!("{}: unknown {}", site(), n.name()),
         }
     }

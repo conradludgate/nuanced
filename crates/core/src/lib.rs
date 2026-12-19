@@ -1,7 +1,9 @@
 //! Framework-independent resolved graph and editor geometry.
 use std::collections::{BTreeMap, BTreeSet};
 mod catalog;
+mod flow;
 pub use catalog::*;
+pub use flow::*;
 mod constraints;
 mod engines;
 mod routing;

@@ -10,6 +10,7 @@ pub struct Definition {
     pub outputs: Vec<String>,
     pub components: Vec<Component>,
     pub links: Vec<Connection>,
+    pub paths: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Clone, Debug, Default)]
