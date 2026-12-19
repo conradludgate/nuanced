@@ -52,7 +52,7 @@ impl Editor {
         };
         let mut key = kind.name().to_string();
         let mut n = 2;
-        while self.scene.rules.contains_key(&key) {
+        while self.project.layout.rules.contains_key(&key) {
             key = format!("{}-{n}", kind.name());
             n += 1;
         }
@@ -242,10 +242,10 @@ impl Editor {
                 ));
             }
             for edge in self
-                .project
-                .model
+                .scene
                 .links
                 .iter()
+                .map(|&i| &self.project.model.links[i])
                 .filter(|e| e.from.node == id && e.to.node != e.scope && e.from.node != e.scope)
             {
                 let key = edge.name.clone();

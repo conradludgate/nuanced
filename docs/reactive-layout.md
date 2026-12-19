@@ -98,6 +98,8 @@ The editor reparses and compares the composed candidate, stages replacements and
 
 ## Visibility in a saved view
 
+Select a component and open **Commands**. Search for **Hide component** to hide it or **Hide edge** or **Hide wire** to choose an incident connection. Search for **Show** with any selection to restore one item. **Show all hidden components and connections** clears every explicit visibility choice in this view as one undoable edit. It preserves collapsed groups. Save and reopen to share the result.
+
 Use the component path for `hide` and the qualified edge key for `hide-edge`. A boundary wire has no edge key. Give `hide-wire` the owning instance and the two local endpoints in declaration order. For example, add these choices to the reactive project's review layout.
 
 ```kdl

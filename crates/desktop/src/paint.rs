@@ -174,7 +174,13 @@ impl Editor {
         if s.order.is_empty() {
             b.text(
                 pt(40., 105.),
-                "This template has no internal components.",
+                if !self.project.layout.hidden.is_empty() {
+                    "All components hidden   ·   Search for Show in Commands"
+                } else if self.project.name.starts_with('@') {
+                    "This template has no internal components."
+                } else {
+                    "Empty model   ·   Search for Add component in Commands"
+                },
                 15.,
                 SUB,
                 size.x - 80.,

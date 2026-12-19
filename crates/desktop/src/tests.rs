@@ -860,3 +860,58 @@ fn save_new_sibling_constraints_from_inspector(cx: &mut TestAppContext) {
 }
 
 mod large;
+
+// r[verify layout.visibility]
+#[gpui::test]
+fn hide_and_show_through_commands(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    for file in fs::read_dir("../../example/reactive").unwrap() {
+        let file = file.unwrap();
+        fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
+    }
+    let project = Project::open(dir.path()).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(cx, "ctrl-shift-p f i t enter");
+    let before = view.read_with(cx, |v, _| v.scene.clone());
+    let start = view.read_with(cx, |v, _| {
+        v.camera.screen(v.scene.boxes["proxy-a"].pos + pt(44., 26.))
+    });
+    cx.simulate_click(pixel(start), Modifiers::default());
+    keys(
+        cx,
+        "ctrl-shift-p h i d e space e d g e space f i r s t enter",
+    );
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.scene.links.len() + 1, before.links.len());
+        assert!(
+            v.project
+                .layout
+                .hidden_links
+                .contains(&nuanced_core::LinkId::Edge("first".into()))
+        );
+    });
+    keys(cx, "ctrl-shift-p h i d e space w i r e space r e q enter");
+    keys(cx, "ctrl-shift-p h i d e space c o m p enter ctrl-s");
+    view.read_with(cx, |v, _| {
+        assert!(!v.scene.boxes.contains_key("proxy-a"));
+        assert!(v.selected.is_none());
+        assert!(!v.project.dirty(), "{}", v.status);
+    });
+    let reopened = Project::open(dir.path()).unwrap();
+    assert_eq!(reopened.layout.hidden_links.len(), 2);
+    assert!(reopened.layout.hidden.contains("proxy-a"));
+    keys(cx, "ctrl-shift-p s h o w space c o m p enter");
+    view.read_with(cx, |v, _| {
+        assert!(v.scene.boxes.contains_key("proxy-a.auth.cache"));
+        assert_eq!(v.scene.links.len() + 2, before.links.len());
+    });
+    keys(cx, "ctrl-shift-p s h o w space w i r e enter");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.scene.links.len() + 1, before.links.len())
+    });
+    keys(cx, "ctrl-shift-p s h o w space a l l enter");
+    view.read_with(cx, |v, _| assert_eq!(v.scene, before));
+    keys(cx, "ctrl-z ctrl-z ctrl-z");
+    view.read_with(cx, |v, _| assert!(!v.project.dirty()));
+}

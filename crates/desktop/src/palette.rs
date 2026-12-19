@@ -150,6 +150,7 @@ impl Editor {
         if self.project.history_len(HistoryDirection::Redo) > 0 {
             commands.push((Action::Redo, "Redo last edit".into()));
         }
+        self.visibility_commands(&mut commands);
         commands.push((Action::Save, "Save current view".into()));
         commands.push((Action::SaveAll, "Save all documents".into()));
         commands.push((Action::ResetLayout, "Reset layout".into()));

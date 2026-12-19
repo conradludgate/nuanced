@@ -7,6 +7,7 @@ mod inspector;
 mod paint;
 mod palette;
 mod tabs;
+mod visibility;
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 mod tests;
@@ -142,6 +143,7 @@ struct Editor {
 }
 #[derive(Clone, Copy)]
 enum Action {
+    Visibility(visibility::Visibility),
     Inspect,
     Model(model::Command),
     Physics,
@@ -302,6 +304,7 @@ impl Editor {
             }
             Action::Undo | Action::Redo => self.step_history(matches!(a, Action::Undo)),
             Action::Model(command) => self.show_model_prompt(command),
+            Action::Visibility(action) => self.visibility(action),
             Action::Fit => {
                 self.camera = Camera::fit(
                     self.routes().bounds,
