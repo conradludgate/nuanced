@@ -1,0 +1,67 @@
+# Testing Nuanced
+
+The first question for the [desktop milestone](v1.md#first-working-milestone) is whether a reader can follow a connection through an expanded diagram, move one object and trust the resulting Git diff. Test that workflow at three levels. Check the graph and saved bytes in Rust, drive the canvas through GPUI, then inspect the pixels and timing on a real desktop.
+
+This is a plan. There is no Nuanced test runner yet.
+
+## The first regression test
+
+Use a disposable copy of the [connection study](../example/neon/format/) so tests can exercise real file writes. Capture the original bytes of every file. Use the same input for the core tests and the desktop walkthrough.
+
+| Action | Expected observation |
+| --- | --- |
+| Open the directory offline and generate a view without saved positions | Two proxies reference one compute. Both client paths are visible. Repeating the layout with the same inputs gives the same positions. |
+| Open the saved connections layout | Proxy A and Compute are expanded. Proxy B stays collapsed. The A connector reaches PgBouncer. The B route enters Postgres directly. |
+| Pan, zoom about the pointer and resize | The same diagram point remains under the pointer during zoom. After resize the displayed connector can still be selected at its new screen position. |
+| Drag Proxy A's connector 52 diagram units left | Its local position changes from (462, 100) to (410, 100). The wire follows it. Proxy B's copy of the connector is untouched. |
+| Collapse Proxy A while Compute remains open, then reopen it | PgBouncer remains visible. The A connector returns at its edited position. |
+| Save, reopen and save again | The first save produces the diff below. The second changes zero bytes. |
+
+```diff
+-    place proxy-a.connector 462 100
++    place proxy-a.connector 410 100
+```
+
+Compare complete file contents, including comments, whitespace and line endings. A correct picture with an unwanted rewrite still fails. Run the drag at two zoom levels so a screen-pixel delta accidentally stored as diagram units is detectable.
+
+## Fast checks without a window
+
+| Subject | Cases | [Requirement IDs](spec.md) |
+| --- | --- | --- |
+| File loading | Duplicate local keys, unresolved templates, recursive containment, invalid port direction and unsupported file revisions produce diagnostics at the relevant file and span. Preserve unrelated syntax during layout edits. | `repository.composition`, `component.ports.wiring`, `authoring.diff` |
+| Instantiation | The two connectors share a definition but have distinct instance paths. Both routes end at the same compute. Expanding or hiding either proxy leaves the model unchanged. | `component.instances`, `component.sharing`, `view.detail` |
+| Layout | Exercise the [collapse cases](design.md#collapse-and-restore-positions), including out-of-order collapse. Verify finite coordinates, parent containment and wire endpoints on their ports. Exercise cycles in the connection graph separately from recursive template definitions. | `layout.collapse.restore`, `layout.collapse.placement`, `layout.collapse.reflow` |
+| Interaction | Check diagram-to-screen and inverse transforms at different offsets and scales. Pick the topmost visible target in overlapping hit areas. Cancelled drags leave authored positions unchanged. | `layout.human`, `layout.responsiveness` |
+| Persistence | Check no-op saves, adding a missing placement, reverting a move, external file changes and write failures. A failed save keeps pending edits. Never write transient layout shifts into the model. | `authoring.roundtrip`, `layout.git`, `repository.ownership` |
+
+For generated graphs and interaction sequences, record the seed and retain a small failing example. Inject fixed text measurements into geometry tests. Exercise real font measurements separately in the desktop tests.
+
+## Drive the GPUI canvas
+
+Use GPUI's [testing example](https://github.com/zed-industries/zed/blob/main/crates/gpui/examples/testing.rs) and [test contexts](https://github.com/zed-industries/zed/blob/main/crates/gpui/src/app/test_context.rs) as the starting point. Enable `test-support` for tests. Verify these APIs against the dependency revision selected for the first build.
+
+1. Open a test window with `#[gpui::test]` and `TestAppContext`. Use `VisualTestContext` for window interactions.
+2. Inspect a read-only snapshot of the scene used for painting. Locate the connector by instance path. Use the canvas origin, camera and node bounds to calculate a point in window coordinates. A GPUI selector can locate the canvas, but its individual painted nodes need their own identities.
+3. Send mouse down, move and up events at those coordinates. Use wheel events for zoom, keystrokes for save and `simulate_resize` for resizing. Include fixed-coordinate boundary and miss tests so the same faulty transform cannot determine both the test input and expected result.
+4. Run pending work with `run_until_parked`. For asynchronous layout, wait for the expected revision with a bounded timeout. Exercise an old result arriving after a newer edit. Avoid timing tests with arbitrary sleeps.
+5. Inspect the next scene and the saved files. On failure include the input sequence, camera, selected instance, relevant bounds and revisions.
+
+The first harness can live entirely in tests. No remote-control daemon, patched GPUI dependency or running agent is required.
+
+## Visual evidence and performance
+
+At the first painted frame, check whether the selected GPUI build and platform can capture a test window. The upstream [test window](https://github.com/zed-industries/zed/blob/main/crates/gpui/src/platform/test/window.rs) requires a configured headless renderer for image capture. If unavailable, capture the real native window on a designated desktop and report automated pixel comparisons as unavailable on that runner.
+
+Capture collapsed, expanded and post-drag views. Fix the window size, scale factor, fonts and theme for each baseline. Review the initial screenshots for clipped labels, ambiguous port crossings and whether the pooled and direct routes are distinguishable. The [hand-drawn studies](../example/neon/views/) illustrate the intended reading order. Their coordinates and content differ from the test fixture.
+
+Keep geometry assertions portable. Compare images only with a baseline for the same environment. Report the expected, actual and difference images for review. Never refresh a baseline automatically after failure.
+
+Measure real frame intervals and input-to-visible-update latency separately during pan, zoom and drag. Compare first expansion with repeat expansion. Record p50 and p95, the fraction of frame intervals over 16.7 ms, visible nodes and edges, total model size, hardware, graphics backend, resolution and build profile. Use the [scale targets](design.md#keep-navigation-and-editing-responsive) to grow the workload. The small Neon fixture alone cannot establish 60 FPS at the target scale.
+
+## When to run the checks
+
+- **Each change** runs core tests and deterministic GPUI interaction tests. Report unavailable platform tests separately.
+- **Rendering changes** add screenshot review on the reference platform. Before release, exercise local file opening, saving and pointer interaction on each supported desktop.
+- **Layout and rendering changes** compare release-build timings against the same scenarios on the same machine. Establish repeatability before setting a regression threshold.
+
+For later milestones, add the [release walkthroughs](v1.md#release-walkthroughs-after-the-first-milestone) as separate regressions. Check flow continuity after a port change, distinguish a migration diff from a checkpoint and prove that exploring a rollback leaves the recorded run intact.
