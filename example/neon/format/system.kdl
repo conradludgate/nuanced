@@ -3,17 +3,17 @@ template driver label="Serverless driver" {
     out ws
 }
 
-instance db compute
-instance app-a driver
-instance proxy-a proxy id=inst_01h2xcejqtf2nbrexx3vqjhp41 {
+component db template=compute
+component app-a template=driver
+component proxy-a template=proxy id=inst_01h2xcejqtf2nbrexx3vqjhp41 {
     attributes application=proxy shard=a
 }
 
 edge socket-a app-a.ws proxy-a.ws
 edge session-a proxy-a.pooled db.pooled
 
-instance app-b driver
-instance proxy-b proxy {
+component app-b template=driver
+component proxy-b template=proxy {
     attributes application=proxy shard=b
 }
 

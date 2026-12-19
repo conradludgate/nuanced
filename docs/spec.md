@@ -4,7 +4,7 @@ This draft describes the intended product. Release scope is still open. **MUST**
 
 ## Terms
 
-- A **template** defines a reusable component. An **instance** is one occurrence of a template in the architecture. Connections join named ports on instances.
+- A **template** is a reusable definition. A **component** is an instance in the architecture, defined inline or by reference to a template. Connections join named ports on components.
 - A **layout** records how to present the architecture. **Authored placements** are positions chosen by a person or agent. Temporary shifts to make room for expanded components are computed placements.
 - A **view** is the diagram currently on screen, including any unsaved edits and active filters.
 - A **flow** describes an ordered sequence of interactions over modelled connections. A call and its reply can be separate steps on the same connection.
@@ -32,6 +32,9 @@ Flows entering through distinct logical ports MUST be able to follow different i
 
 r[component.ports.wiring]
 The model MUST explicitly record connections from a component's inputs to subcomponent inputs and from subcomponent outputs to the component's outputs. Expanding the component MUST reveal that wiring without requiring a selected flow.
+
+r[component.definition]
+An author MUST be able to define a component inline or reference a reusable template, both at the top level and inside another component.
 
 r[component.instances]
 A model MUST support multiple distinct instances of one component template, each with its own connections.

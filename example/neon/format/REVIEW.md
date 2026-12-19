@@ -15,8 +15,8 @@ Both instances reuse the same Proxy definition. The author typed the second inst
  edge socket-a app-a.ws proxy-a.ws
  edge session-a proxy-a.pooled db.pooled
 +
-+instance app-b driver
-+instance proxy-b proxy {
++component app-b template=driver
++component proxy-b template=proxy {
 +    attributes application=proxy shard=b
 +}
 +

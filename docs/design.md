@@ -58,6 +58,8 @@ Keeping the Rust model and layout logic separate from GPUI and local file access
 
 ## Model a component and its instances
 
+A template describes a reusable structure. A component places an instance in the model. Its author can define it inline or refer to a template. Both forms expose ports and can contain subcomponents. For example, a team can start with an inline authentication component and extract it into a template later while keeping its local name and wiring.
+
 Consider a simplified example based on [Neon's Postgres proxy](https://github.com/neondatabase/neon/tree/main/proxy). The shards below illustrate a possible deployment.
 
 The **Proxy template** describes what each proxy accepts, what it connects to and what a reader can explore inside it.

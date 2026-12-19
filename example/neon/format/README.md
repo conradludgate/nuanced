@@ -2,6 +2,30 @@
 
 [Read the six mock commits](REVIEW.md) to see what a reviewer would encounter. The files here show the final state. This is a small alternative to the [original example](../README.md), focused on how people edit a diagram. The original remains the source for wider Neon coverage. The two-shard topology and failure scenario are fictional.
 
+## Inline or reusable?
+
+Use `component` wherever an instance belongs. For a one-off component, declare its ports directly.
+
+```kdl
+component access "Authentication" {
+    in login
+    out connect
+}
+```
+
+To reuse that definition, give it a template name and keep the local component key.
+
+```kdl
+template authentication label="Authentication" {
+    in login
+    out connect
+}
+
+component access template=authentication
+```
+
+Both versions expose `access.login` and `access.connect`. The named `template` property distinguishes a reference from a display label. A component referencing a template can still carry its own attributes, as the two proxies do in [the system model](system.kdl).
+
 ## How much should a reference say?
 
 Consider the same connection written three ways. The first follows the original example's style. The other two use KDL v2 bare strings.
