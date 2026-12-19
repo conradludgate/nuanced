@@ -237,18 +237,10 @@ pub fn read(
     layouts.entry(name.clone()).or_default();
     for (key, layout) in &layouts {
         let m = models.get(key).unwrap_or(&models[""]);
-        for id in layout.overrides.keys() {
-            let (scope, rule) = id.rsplit_once('.').context("invalid override")?;
-            let template = m
-                .nodes
-                .get(scope)
-                .and_then(|node| node.template.as_ref())
-                .context("expected template instance")?;
-            ensure!(
-                layouts[&format!("@{template}")].rules.contains_key(rule),
-                "unknown inherited constraint {id}"
-            );
-        }
+        layout
+            .validate_references(m, |t, id| layouts[&format!("@{t}")].rules.contains_key(id))
+            .map_err(anyhow::Error::msg)
+            .with_context(|| format!("Layout {key}"))?;
     }
     Ok((layouts, name))
 }

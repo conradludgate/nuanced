@@ -456,3 +456,48 @@ fn template_port_and_guide_are_scoped_to_each_instance() {
     let reopened = Project::open(dir.path()).unwrap();
     assert_eq!(reopened.resolved(), resolved);
 }
+
+// r[verify workspace.history.references]
+// r[verify workspace.inheritance]
+#[test]
+fn removing_a_template_rule_checks_inactive_override_consumers() {
+    let d = fixture();
+    let mut p = Project::open(d.path()).unwrap();
+    p.switch("@gateway").unwrap();
+    let err = p
+        .edit_layout(|l| {
+            l.rules.remove("outbound");
+        })
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("review"));
+    assert!(p.layout.rules.contains_key("outbound"));
+    assert!(!p.dirty());
+    p.edit_layout(|l| {
+        l.rules.insert("extra".into(), l.rules["outbound"].clone());
+    })
+    .unwrap();
+    p.switch("overview").unwrap();
+    p.edit_layout(|l| {
+        l.change(
+            "proxy-a.extra",
+            Patch {
+                gap: Some(80),
+                ..Default::default()
+            },
+        )
+    })
+    .unwrap();
+    p.save_all().unwrap();
+    p.switch("@gateway").unwrap();
+    let err = p.step_history(Direction::Undo).unwrap_err();
+    assert!(format!("{err:#}").contains("proxy-a.extra"));
+    assert!(!p.dirty());
+    assert_eq!(p.history_len(Direction::Undo), 1);
+    p.switch("overview").unwrap();
+    p.step_history(Direction::Undo).unwrap();
+    p.switch("@gateway").unwrap();
+    p.step_history(Direction::Undo).unwrap();
+    assert!(p.save().is_err());
+    p.save_all().unwrap();
+    assert!(!Project::open(d.path()).unwrap().dirty());
+}

@@ -7,11 +7,10 @@ fn fixture(n: usize, group: usize) -> (Model, Layout) {
     let mut layout = Layout::default();
     model.nodes.insert(String::new(), Node::default());
     for i in 0..n {
-        let scope = if group == 0 {
-            String::new()
-        } else {
-            format!("group{}", i / group)
-        };
+        let scope = i
+            .checked_div(group)
+            .map(|index| format!("group{index}"))
+            .unwrap_or_default();
         if !model.nodes.contains_key(&scope) {
             model
                 .nodes

@@ -315,7 +315,6 @@ impl Editor {
                 } else {
                     self.project.save()
                 };
-                if result.is_ok() {}
                 self.dirty_instances = self.project.dirty_instances();
                 self.status = match result {
                     Ok(()) if all => "Saved all documents".into(),

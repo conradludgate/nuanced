@@ -122,7 +122,7 @@ impl Layout {
     pub fn validate_references(
         &self,
         model: &Model,
-        defaults: &BTreeMap<String, Rule>,
+        has_rule: impl Fn(&str, &str) -> bool,
     ) -> Result<(), String> {
         let node = |id: &str| {
             model
@@ -148,7 +148,14 @@ impl Layout {
             }
         }
         for key in self.overrides.keys() {
-            if !defaults.contains_key(key) {
+            let found = key.rsplit_once('.').is_some_and(|(scope, id)| {
+                model
+                    .nodes
+                    .get(scope)
+                    .and_then(|node| node.template.as_deref())
+                    .is_some_and(|template| has_rule(template, id))
+            });
+            if !found {
                 return Err(format!("Missing template constraint {key}"));
             }
         }

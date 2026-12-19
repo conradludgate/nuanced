@@ -43,7 +43,7 @@ impl Project {
         self.inherited = inherited;
     }
 
-    pub(crate) fn inherit<'a>(model: &Model, document: impl Fn(&str) -> &'a Layout) -> Layout {
+    fn inherit<'a>(model: &Model, document: impl Fn(&str) -> &'a Layout) -> Layout {
         let mut inherited = Layout::default();
         for (scope, node) in model.nodes.iter().rev() {
             let Some(t) = &node.template else { continue };
@@ -121,5 +121,42 @@ impl Project {
             l.routes.entry(key.clone()).or_insert_with(|| g.clone());
         }
         l
+    }
+}
+
+impl Project {
+    // Removing a template constraint can strand an override in another
+    // document, including a view that has never been opened in this session.
+    pub(crate) fn check_layout(&self, next: &Layout) -> Result<()> {
+        let has_rule = |t: &str, id: &str| {
+            let name = format!("@{t}");
+            let layout = if name == self.name {
+                next
+            } else {
+                self.document(&name)
+            };
+            layout.rules.contains_key(id)
+        };
+        next.validate_references(&self.model, has_rule)
+            .map_err(anyhow::Error::msg)?;
+        if self.name.starts_with('@')
+            && self
+                .layout
+                .rules
+                .keys()
+                .any(|id| !next.rules.contains_key(id))
+        {
+            for (key, layout) in &self.others {
+                if layout.overrides.is_empty() {
+                    continue;
+                }
+                let model = self.models.get(key).unwrap_or(&self.models[""]);
+                layout
+                    .validate_references(model, has_rule)
+                    .map_err(anyhow::Error::msg)
+                    .with_context(|| format!("Layout {key}"))?;
+            }
+        }
+        Ok(())
     }
 }

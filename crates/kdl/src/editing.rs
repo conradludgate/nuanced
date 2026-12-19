@@ -364,8 +364,7 @@ impl Project {
         let Some(change) = LayoutChange::between(&self.layout, &next) else {
             return Ok(false);
         };
-        next.validate_references(&self.model, &self.layout.defaults)
-            .map_err(anyhow::Error::msg)?;
+        self.check_layout(&next)?;
         let expanded = next.expanded != self.layout.expanded;
         self.history.layout(&self.name, change);
         self.layout = next;
@@ -394,8 +393,7 @@ impl Project {
             Entry::Layout(change) => {
                 let mut next = self.layout.clone();
                 change.apply(&mut next, dir);
-                next.validate_references(&self.model, &self.layout.defaults)
-                    .map_err(anyhow::Error::msg)?;
+                self.check_layout(&next)?;
                 self.layout = next;
             }
             Entry::Model(i) => {
@@ -431,9 +429,10 @@ impl Project {
                         continue;
                     };
                     let layout = lookup(key);
-                    let defaults = Self::inherit(model, lookup);
                     layout
-                        .validate_references(model, &defaults.rules)
+                        .validate_references(model, |t, id| {
+                            lookup(&format!("@{t}")).rules.contains_key(id)
+                        })
                         .map_err(anyhow::Error::msg)
                         .with_context(|| format!("Layout {key}"))?;
                 }

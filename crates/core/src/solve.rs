@@ -152,7 +152,7 @@ impl Scene {
                     a[1] | EQ(strength) | r.pin.y as f64,
                 ]
             } else {
-                vec![a[i] - b[i] | EQ(strength) | r.offset(size) as f64]
+                vec![(a[i] - b[i]) | EQ(strength) | r.offset(size) as f64]
             };
             // A rejected pin must not leave just one axis fixed.
             let mut accepted = vec![];
@@ -237,7 +237,7 @@ impl Scene {
                         let k = usize::from(!x);
                         let length = axis(vars[*first].1, x) + 12.;
                         let _ = solver.add_constraint(
-                            vars[*last].0[k] - vars[*first].0[k]
+                            (vars[*last].0[k] - vars[*first].0[k])
                                 | GE(Strength::new(5000.))
                                 | length as f64,
                         );
