@@ -107,6 +107,40 @@ fn main() {
             );
             measure("guided detour", || guided.route(&m, &m.links[0]));
         }
+        if group == 0 && size > 1 && std::env::var_os("NUANCED_SOLVER").is_some() {
+            let mut constrained = l.clone();
+            constrained.rules.insert(
+                "anchor".into(),
+                Rule {
+                    a: "node0".into(),
+                    b: "node0".into(),
+                    kind: Relation::Pin,
+                    pin: pt(0., 80.),
+                    gap: 0,
+                    weight: Weight::Required,
+                    disabled: false,
+                },
+            );
+            for (i, id) in scene.order.iter().enumerate() {
+                constrained.places.insert(id.clone(), scene.boxes[id].pos);
+                constrained.priority.insert(id.clone(), [i as i64, 0]);
+            }
+            measure("constraints", || Layered.arrange(&m, &constrained));
+            let mut springs = l.clone();
+            springs.rules.insert(
+                "pair".into(),
+                Rule {
+                    a: "node1".into(),
+                    b: "node0".into(),
+                    kind: Relation::RightOf,
+                    pin: pt(0., 0.),
+                    gap: 56,
+                    weight: Weight::Required,
+                    disabled: false,
+                },
+            );
+            measure("physics", || Layered.arrange_with(&m, &springs, true));
+        }
         let id = scene.order.last().unwrap();
         let target = scene.boxes[id].pos + pt(0., 20.);
         let mut preview = scene.clone();

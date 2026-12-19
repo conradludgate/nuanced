@@ -41,6 +41,10 @@ Run `cargo run --locked --release -p nuanced-core --example geometry -- 500` for
 
 On the development Linux machine the 500-node chain took 5.67 ms median to compute bounds with individual routing calls. Sharing sibling obstacles brought that to 0.26 ms including branch detection and route bounds. The guided detour connects the first and last nodes above the middle sibling. With 2000 nodes this took 49.1 ms median using grid search. Trying each clear right-angle path to the waypoint first reduced that to 0.07 ms. Congested layouts can still require a grid search.
 
+### Constraint and physics workloads
+
+Set `NUANCED_SOLVER=1` when running the geometry example to include a chain with a pin and authored priorities, and a separate chain with one spacing rule and experimental physics. On the 2,000-node chain, replacing all-pairs checks with a sweep and adding independent siblings to Kasuari only on contact reduced median layout time from 45 ms to 1.7 ms for the pin and from 78 ms to 2.6 ms for physics. Large connected sets of constraints can still involve every sibling.
+
 ## Workspace timing
 
 Run `cargo run --locked --release -p nuanced-kdl --example workspace -- 100 20` to edit one component label 100 times in a temporary project with 20 other files. The probe verifies the saved label, undoes and redoes one change and saves five placements. It then adds 100 distinct components to the same model and checks the saved model after reopening. The files stay in the temporary directory. In a Linux release run, saving the 100 edits took about 290 ms with repeated parsing. Reusing parsed files and writing the final label took 0.7–1.3 ms. These figures measure repeated replacements of one field. Batching adjacent additions to the same declaration reduced the 100-component save from 48 ms to about 2 ms on the same machine.
