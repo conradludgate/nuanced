@@ -250,7 +250,7 @@ One option is to apply flow selection temporarily. Clearing it would restore the
 
 ### Walk through a flow
 
-Selecting a flow highlights its complete path at the current level of detail. Numbered steps show the order of interactions, including calls and replies that use the same connection. A reader can jump to any step, move forwards or backwards, or play an animation from the selected step.
+Selecting a flow highlights its path at the current level of detail. Numbered steps show the order of visible interactions, including calls and replies that use the same connection. A reader can jump to any visible step, move forwards or backwards, or play an animation from the selected step.
 
 For example, pause the cache miss example when Proxy calls the control plane. Step forward to inspect the reply, then resume playback from there to follow the connection into Compute. The diagram stays in place throughout, with the current interaction emphasised against the rest of the path.
 
@@ -333,17 +333,27 @@ The extension would handle OpenTelemetry data and pass the mapped paths to Nuanc
 
 ## Open questions
 
-- How should a reviewer choose which live samples to follow on a busy diagram?
+### Editing and sharing
 
-- How should a viewer select an environment or audience when rollout rules vary? What should appear when the provider cannot supply a meaningful percentage or its data goes stale?
-
-- Should annotations also be able to target connections, flow steps or migration stages?
-- How should Nuanced surface references to missing components? Which Git revision should links open when browsing a historical model?
-- What diagram sizes, devices and latency targets should define a responsive experience?
-- In a shared session, can each participant zoom independently? How should simultaneous edits to the same component be resolved and saved to Git?
-- When there is too little room to expand in place, should the view allow neighbours to move off screen or zoom out to keep them visible?
-- How does a call to a collapsed component map to its internal entry point? What should a viewer see when a trace contains an unknown service?
-- How should checkpoints be stored in Git? Can an author also import states from existing commits?
-- Which positions are fixed during a migration? If the new processor cannot fit, who decides what moves?
+- If only part of an agent request can be undone safely, should the editor undo that part immediately or keep the request intact until the reader resolves the conflict?
+- What happens when a file changes on disk while the editor has unsaved changes to the same definition?
+- Should shared layout links follow the latest revision or pin a specific commit? What should happen when the recipient has a different revision?
 - What identifies a component across file moves and renames? How do we associate a reference with the team that uses it?
 - Should usage discovery include indirect dependencies or observed traffic as well as direct references?
+- In a shared session, can each participant zoom independently? How should simultaneous edits to the same component be resolved and saved to Git?
+
+### Views, flows and migrations
+
+- What diagram sizes, devices and latency targets should define a responsive experience?
+- When there is too little room to expand in place, should the view allow neighbours to move off screen or zoom out to keep them visible?
+- How does a call to a collapsed component map to its internal entry point?
+- Should a saved layout remember the selected flow and filter mode?
+- How should checkpoints be stored in Git? Can an author also import states from existing commits?
+- Which positions are fixed during a migration? If the new processor cannot fit, who decides what moves?
+
+### Optional integrations and backlinks
+
+- How should a reviewer choose which live samples to follow on a busy diagram? What should a viewer see when a trace contains an unknown service?
+- How should a viewer select an environment or audience when rollout rules vary? What should appear when the provider cannot supply a meaningful percentage or its data goes stale?
+- Should annotations also be able to target connections, flow steps or migration stages?
+- How should Nuanced surface references to missing components? Which Git revision should links open when browsing a historical model?

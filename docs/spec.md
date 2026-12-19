@@ -1,6 +1,14 @@
 # Nuanced product requirements
 
-Draft for discussion. Each requirement describes behaviour a user should be able to verify.
+This draft describes the intended product. Release scope is still open. **MUST** marks required behaviour and **SHOULD** marks a design preference. Proposals are under consideration. Stretch goals are optional capabilities. Requirements in those sections apply only if the capability is adopted. See the [design notes](design.md) for examples and open questions.
+
+## Terms
+
+- A **template** defines a reusable component. An **instance** is one occurrence of a template in the architecture. Connections join named ports on instances.
+- A **layout** records how to present the architecture. **Authored placements** are positions chosen by a person or agent. Temporary shifts to make room for expanded components are computed placements.
+- A **view** is the diagram currently on screen, including any unsaved edits and active filters.
+- A **flow** describes an ordered sequence of interactions over modelled connections. A call and its reply can be separate steps on the same connection.
+- A **checkpoint** records one architecture state in a migration. The **canonical architecture** is the project's current reference model.
 
 ## Local desktop application
 
@@ -8,7 +16,7 @@ r[desktop.files]
 The native desktop application MUST let a user open a local project and save model and layout changes directly to its files.
 
 r[desktop.offline]
-A user MUST be able to browse and edit a local project offline without an account or a separate server.
+A user MUST be able to open, browse, edit and save a local project without a network connection, account or separate server.
 
 ## Exploring a system
 
@@ -28,10 +36,10 @@ r[component.sharing]
 Multiple routes MUST be able to reference the same component instance when they pass through a shared deployment.
 
 r[view.detail]
-Views MUST be able to show or omit an upstream component while preserving the underlying route and the identity of the components that remain visible.
+Hiding an instance in a view MUST leave the model's connections and instance identities unchanged.
 
 r[view.collapse]
-A user MUST be able to represent a component and its internal structure as a single component in the diagram.
+A user MUST be able to collapse an instance into a single node that retains its visible external connections.
 
 r[view.expand]
 A user MUST be able to expand a component in place while retaining the surrounding components and their connections in the same view.
@@ -48,31 +56,25 @@ Nuanced MUST update the visible diagram continuously as the user pans or zooms, 
 ## Following requests
 
 r[flow.model]
-A user MUST be able to follow a request through successive connections in the model without supplying a recorded trace.
-
-r[flow.definition]
-A user MUST be able to define a flow through modelled connections without installing an extension or supplying telemetry.
+A user MUST be able to define and follow a flow using the architecture model alone, without extensions or recorded telemetry.
 
 r[flow.sketch]
 A user MUST be able to draw, revise and discard a draft path directly on the diagram without publishing it.
 
 r[flow.publish]
-A user MUST be able to refine a draft path and publish it as a named flow that others can reuse across layouts.
+A user MUST be able to publish a draft as a named flow that others can reuse across layouts of the same architecture.
 
 r[flow.visibility]
-When a user selects a flow, Nuanced MUST automatically hide or dim components and connections outside that flow according to the user's chosen mode.
-
-r[flow.connections]
-Nuanced MUST apply the selected mode to connections outside the flow even when both endpoints participate in it.
+Selecting a flow MUST hide or dim unrelated components and connections according to the chosen mode. This includes unused connections between two participating instances.
 
 r[flow.abstraction]
 When a selected flow passes through components hidden by the layout, Nuanced MUST preserve the flow between visible steps while keeping those components abstracted until the user explicitly reveals them.
 
 r[flow.overview]
-Selecting a flow MUST highlight the complete path at the current level of detail and show the order of its interactions.
+Selecting a flow MUST highlight the path at the current level of detail and show the order of visible steps, including repeated use of the same connection.
 
 r[flow.steps]
-A reader MUST be able to select a visible step directly and move to the previous or next step in the same diagram.
+A reader MUST be able to select a visible step directly and move to the previous or next visible step in the same diagram.
 
 r[flow.playback]
 A reader MUST be able to play an animated traversal, pause it to inspect or change the current step and resume from the selected step.
@@ -83,28 +85,22 @@ r[migration.checkpoints]
 An author MUST be able to save the current architecture as a checkpoint, edit it and save subsequent checkpoints without manually describing differences or changing earlier states.
 
 r[migration.stages]
-A user MUST be able to step through a migration from the current architecture through intermediate states to the target architecture.
+A user MUST be able to inspect each checkpoint independently and step through the ordered checkpoints from the initial architecture to the target.
 
 r[migration.diff]
-A user MUST be able to inspect either checkpoint independently or open a separate diff identifying the source and target checkpoints and the added, removed and modified components and connections.
-
-r[migration.transition]
-Nuanced SHOULD let a reader pause and resume a transition between checkpoints at any point, with changes distinguished by colour and visible markers. A paused transition SHOULD be identifiable as a comparison between the two checkpoints.
+A user MUST be able to compare two selected checkpoints in a separate diff that identifies the source, target and all added, removed or modified components and connections.
 
 r[migration.layout]
 Nuanced SHOULD plan the layout using components and connections across all known checkpoints, including those introduced later or retired before the final checkpoint.
 
 r[migration.visibility]
-Space reserved for other checkpoints MUST NOT cause components or connections absent from the selected checkpoint to appear in its diagram.
+When viewing a single checkpoint, Nuanced MUST show only components and connections present at that checkpoint, even if the layout reserves space for others.
 
 r[migration.stability]
-When moving between successive stages, Nuanced SHOULD preserve the positions of unchanged components wherever the changed components fit in the available space.
+When moving between successive checkpoints, Nuanced SHOULD preserve the positions of unchanged components wherever the changed components fit in the available space.
 
 r[migration.promotion]
-By default, making a migration's final checkpoint the canonical architecture MUST require an explicit user action.
-
-r[migration.automation]
-Teams SHOULD be able to configure an integration to perform the same promotion automatically when their chosen conditions are met.
+Unless a team has configured automatic promotion, Nuanced MUST require an explicit user action to make the final checkpoint canonical. Viewing the final checkpoint or reaching full rollout alone does not promote it.
 
 ## Authoring
 
@@ -112,7 +108,7 @@ r[authoring.text]
 People and agents MUST be able to edit both the architecture model and the layout directly in human-readable text files without running the graphical editor.
 
 r[authoring.graphical]
-The graphical editor MUST reflect edits to either file when opened and save graphical changes to the corresponding model or layout text.
+Opening a project MUST reflect changes made directly to its text files. Saving graphical edits MUST update the corresponding model or layout definitions.
 
 r[authoring.roundtrip]
 Opening and saving a model or layout without edits MUST leave its contents byte-for-byte unchanged.
@@ -123,10 +119,10 @@ Saving a graphical edit MUST limit changes to the affected definitions and refer
 ## Working with an agent
 
 r[agent.presence]
-In a shared editing session, a user MUST be able to distinguish an agent from a human participant and identify the agent's selection and edits independently of their own.
+The canvas MUST distinguish agents from human participants and show each agent's selection separately from the user's selection.
 
 r[agent.interaction]
-A user MUST be able to initiate a task from the diagram and continue navigating and editing while the agent works. Agent edits MUST appear in the open diagram without a manual reload.
+A user MUST be able to continue navigating and editing the diagram while an agent works.
 
 r[agent.render]
 An agent MUST be able to request both SVG and raster renderings of the current diagram, including unsaved changes.
@@ -141,13 +137,13 @@ r[agent.history]
 Both inline prompts and integrated chat MUST let a user revisit conversation history and inspect the diff attributable to each request, excluding unrelated concurrent edits.
 
 r[agent.live]
-By default, Nuanced MUST apply agent edits directly to the open diagram without requiring approval for each edit.
+By default, Nuanced MUST apply agent edits to the open diagram as they arrive without requiring per-edit approval or a manual reload.
 
 r[agent.undo]
-A user MUST be able to undo the edits attributable to a selected agent request while preserving independent changes by other participants.
+A user MUST be able to undo a selected agent request while preserving independent edits by any participant, even after the agent disconnects.
 
 r[agent.undo.conflict]
-If undoing a request would overwrite a later edit or invalidate a dependent change, Nuanced MUST identify the conflict before discarding anyone else's work.
+If undo would overwrite a later edit or invalidate a dependent change, Nuanced MUST surface the conflict and preserve the affected work until the conflict is resolved.
 
 r[agent.context]
 Nuanced MUST prepare context from the visible diagram and selection before a request without blocking interaction, and refresh stale context to reflect the view when the user submits the prompt.
@@ -164,10 +160,10 @@ r[layout.visibility.performance]
 Nuanced SHOULD skip rendering hidden elements and avoid computing internal layouts for hidden subtrees when displaying a filtered view.
 
 r[layout.sharing]
-A user MUST be able to share a link to a saved layout that opens with the chosen instances expanded, the authored placements preserved and the intended components in view.
+A user MUST be able to share a link to a saved layout. When opened with access to the same project revision, the link MUST restore saved expansion, visibility and authored placements and bring the chosen focus into view.
 
 r[layout.git]
-Saved layouts MUST use a human-readable text representation suitable for versioning in Git. Saving an expansion change alone MUST leave unrelated entries and authored coordinates unchanged.
+Saving an expansion change alone MUST update only the expansion state. Temporary shifts of neighbouring components MUST NOT overwrite authored positions.
 
 r[layout.seed]
 Nuanced MUST support programmatic generation of an initial layout from the architecture model.
@@ -185,13 +181,13 @@ r[layout.expansion.stability]
 Expanding a component SHOULD use available space before moving neighbours, limit how far they move and animate any necessary displacement smoothly.
 
 r[layout.collapse.restore]
-When collapsing a component restores the previous set of expanded components and no other layout edits have intervened, Nuanced MUST restore the component positions from before expansion.
+When a collapse restores the original set of expanded instances, Nuanced MUST restore all previously visible positions from before expansion, provided the model, authored placements and visibility choices are unchanged.
 
 r[layout.collapse.placement]
-Nuanced MUST preserve manual placements across collapse and re-expansion, including the positions of subcomponents within their parent.
+An authored placement made after expansion MUST take precedence over the earlier position on collapse and re-expansion. This includes placements of subcomponents within their parent.
 
 r[layout.collapse.reflow]
-When another component expanded in the meantime remains open, Nuanced MUST keep it expanded and recalculate the layout for the remaining visible components.
+Collapsing one instance MUST preserve the expansion state of its neighbours. If the resulting set of expanded instances differs from the set before expansion, Nuanced MUST recalculate the layout for the resulting view.
 
 r[layout.responsiveness]
 When a user drags a component, its displayed position MUST track the pointer throughout the drag without waiting for a full layout calculation to finish.
@@ -217,7 +213,12 @@ r[catalogue.reuse]
 A team MUST be able to reference another team's component in its architecture model without copying the definition.
 
 r[catalogue.consumers]
-A component owner MUST be able to discover which teams use that component in their architecture models.
+A component owner MUST be able to identify teams whose architecture models directly reference the component, even when no traffic has been observed.
+
+## Proposal — migration transitions
+
+r[migration.transition]
+Nuanced SHOULD let a reader pause and resume a transition at any point. The view SHOULD identify the two checkpoints and distinguish additions, removals and modifications using both colour and visible symbols.
 
 ## Proposal — flows in the marketplace
 
@@ -260,6 +261,11 @@ Multiple people SHOULD be able to edit the same diagram concurrently and see eac
 
 r[integrations.plugins]
 Nuanced SHOULD let plugins supply live data for model elements without requiring changes to the diagram renderer for each provider.
+
+### Migration promotion
+
+r[migration.automation]
+Teams SHOULD be able to configure an integration to promote the final checkpoint automatically when their chosen conditions are met.
 
 ### Feature flags
 
