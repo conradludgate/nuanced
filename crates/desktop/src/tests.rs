@@ -111,8 +111,12 @@ fn snapshots() -> anyhow::Result<()> {
     );
     let out = std::path::Path::new("../../target/frames");
     fs::create_dir_all(out)?;
-    for name in ["expanded", "collapsed", "moved", "palette"] {
-        let mut project = Project::open(STUDY)?;
+    for name in ["expanded", "collapsed", "moved", "palette", "constraints"] {
+        let mut project = Project::open(if name == "constraints" {
+            "../../example/reactive"
+        } else {
+            STUDY
+        })?;
         match name {
             "collapsed" => project.layout = Layout::default(),
             "moved" => project.layout.places.get_mut(ID).unwrap().x = 410.,
@@ -121,6 +125,9 @@ fn snapshots() -> anyhow::Result<()> {
         let win = cx.open_window(size(px(1280.), px(780.)), |w, cx| {
             cx.new(|cx| {
                 let mut editor = Editor::new(project, w, cx);
+                if name == "constraints" {
+                    editor.action(Action::Inspect, w);
+                }
                 if name == "palette" {
                     editor.action(Action::Commands, w);
                 }
@@ -251,4 +258,105 @@ fn palette_filters_and_isolates_input(cx: &mut TestAppContext) {
         assert_eq!(v.engine.name(), "Graphlay");
         assert!(!v.project.dirty());
     });
+}
+
+// r[verify layout.inspector]
+// r[verify layout.drag]
+// r[verify layout.multifile]
+// r[verify layout.composition]
+#[gpui::test]
+fn inspect_drag_switch_and_save(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    for file in fs::read_dir("../../example/reactive").unwrap() {
+        let file = file.unwrap();
+        fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
+    }
+    let project = Project::open(dir.path()).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(cx, "ctrl-shift-p i n s p enter");
+    cx.run_until_parked();
+    // Click +8 on the local column constraint, then undo the change.
+    let target = cx.debug_bounds("gap-column-8").unwrap().center();
+    cx.simulate_click(target, Modifiers::default());
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.project.layout.rules["column"].gap, 8)
+    });
+    keys(cx, "ctrl-z");
+    let (start, delta) = view.read_with(cx, |v, _| {
+        assert!(!v.project.dirty());
+        let b = v.scene.boxes["proxy-b"].pos;
+        (
+            v.camera.screen(b + pt(44., 26.)),
+            pt(40., 0.) * v.camera.scale,
+        )
+    });
+    cx.simulate_mouse_down(pixel(start), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(
+        pixel(start + delta),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.scene.boxes["proxy-a"].pos.x, 310.);
+        assert_eq!(v.scene.boxes["proxy-b"].pos.x, 310.);
+        assert!(!v.project.dirty());
+    });
+    cx.simulate_mouse_up(
+        pixel(start + delta),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    let (via, delta) = view.read_with(cx, |v, _| {
+        assert_eq!(v.project.layout.places["proxy-a"].x, 270.);
+        (
+            v.camera
+                .screen(v.scene.waypoint(&v.project.model, "direct").unwrap()),
+            pt(0., 8.) * v.camera.scale,
+        )
+    });
+    drag(cx, via, via + delta);
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.project.layout.routes["direct"].gap, 32)
+    });
+    let (anchor, end) = view.read_with(cx, |v, _| {
+        let r = v.scene.boxes["db"];
+        (
+            v.camera.screen(r.pos + pt(0., 48.)),
+            v.camera.screen(r.pos + pt(0., 40.)),
+        )
+    });
+    drag(cx, anchor, end);
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.project.layout.anchors.values().next(), Some(&0.63))
+    });
+    // Select empty canvas to expose inherited rules. Change only A's outbound gap.
+    cx.simulate_click(pixel(pt(40., 100.)), Modifiers::default());
+    cx.run_until_parked();
+    let target = cx.debug_bounds("gap-proxy-a.outbound-8").unwrap().center();
+    cx.simulate_click(target, Modifiers::default());
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.scene.rules["proxy-a.outbound"].gap, 44)
+    });
+    keys(cx, "ctrl-shift-p p h y s enter");
+    keys(cx, "ctrl-shift-p o v e r enter");
+    view.read_with(cx, |v, _| {
+        assert!(v.physics);
+        assert_eq!(v.project.name, "overview");
+        assert!(v.history.is_empty())
+    });
+    keys(cx, "ctrl-shift-p r e v i enter");
+    keys(cx, "ctrl-s");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.project.name, "review");
+        assert!(!v.project.dirty(), "{}", v.status)
+    });
+    let p = Project::open(dir.path()).unwrap();
+    assert_eq!(p.layout.routes["direct"].gap, 32);
+    assert_eq!(p.layout.effective()["proxy-a.outbound"].gap, 44);
+    assert_eq!(p.layout.effective()["proxy-b.outbound"].gap, 64);
+    assert_eq!(
+        Layered.arrange(&p.model, &p.layout).boxes["proxy-a"].pos.x,
+        310.
+    );
 }

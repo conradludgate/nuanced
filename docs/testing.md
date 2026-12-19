@@ -15,7 +15,7 @@ tracey query status
 
 [Tracey configuration](../.config/tracey/config.styx) connects [requirements](spec.md) to Rust comments such as `r[impl layout.git]` and `r[verify layout.git]`. Use `tracey query rule layout.git` to inspect an individual requirement. Coverage counts references. Review the assertions to assess behaviour.
 
-GPUI 0.3's headless wgpu renderer produced the collapsed, expanded, moved and command palette frames under `target/frames/` on Linux at 1280 × 780 and scale 1. The capture test checks dimensions and distinct header and canvas pixels. Review the routes visually before updating the [README image](connection-study.png). There is no automated image baseline comparison yet.
+GPUI 0.3's headless wgpu renderer produced the collapsed, expanded, moved, command palette and constraint inspector frames under `target/frames/` on Linux at 1280 × 780 and scale 1. The capture test checks dimensions and distinct header and canvas pixels. Review the routes visually before updating the [README image](connection-study.png) and [inspector view](constraints.png). There is no automated image baseline comparison yet.
 
 For an initial native timing check, run `NUANCED_MEASURE_PAN=1 cargo run --locked -p nuanced-desktop` from the repository root. The window pans automatically and exits. The probe discards 20 warm-up intervals and records 120 GPUI frame callback intervals. A Linux debug run at 1280 × 780 with 11 visible nodes and 13 links gave p50 16.68 ms and p95 17.64 ms. 49 of 120 intervals exceeded 16.7 ms. These numbers include display pacing. Input latency and large-graph performance remain unmeasured.
 

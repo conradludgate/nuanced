@@ -27,9 +27,13 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 | Search for “engine” in the palette | Switch between the built-in layered layout and Graphlay for generated positions |
 | Commands → Reset layout | Clear manual positions and collapse all groups in memory. Save to write the reset to disk. |
 | Ctrl/Cmd+Z | Undo an edit, including Reset layout |
-| Ctrl/Cmd+S | Save changes to the layout file in the checkout |
+| Ctrl/Cmd+S | Save pending edits across all layouts and their files |
 
 **Save writes to the project you opened.** Use a copy of the example if you want to experiment without changing tracked files. Run `git diff -- example/neon/format` to inspect your edit. The editor reads the [draft-1 connection study](example/neon/format/), including definitions in subdirectories. Edit the model in text and reopen to reload. Flow and migration declarations are left untouched.
+
+## Try reactive layout
+
+Run `cargo run --locked -p nuanced-desktop -- example/reactive` and search Commands for **Open constraint inspector**. Drag Proxy B, pin Proxy A, adjust an inherited gap or switch layouts. The [reactive layout walkthrough](docs/reactive-layout.md) covers authoring, experimental physics and multi-file saves.
 
 ## Project documents
 

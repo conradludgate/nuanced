@@ -1,6 +1,7 @@
 use gpui::{prelude::*, *};
 use nuanced_core::{Camera, Layered, Layout, LayoutEngine, Point as XY, Scene, parent, pt};
 use nuanced_kdl::Project;
+mod inspector;
 mod paint;
 mod palette;
 #[cfg(test)]
@@ -98,6 +99,8 @@ fn viewport(w: &Window) -> XY {
 enum Gesture {
     Pan { at: XY, origin: XY },
     Move { id: String, at: XY, start: XY },
+    Anchor(nuanced_core::Port, XY),
+    Guide(String, XY),
 }
 struct Editor {
     project: Project,
@@ -107,12 +110,21 @@ struct Editor {
     selected: Option<String>,
     gesture: Option<Gesture>,
     history: Vec<Layout>,
+    histories: std::collections::BTreeMap<String, Vec<Layout>>,
+    physics: bool,
+    inspect: bool,
+    picking: Option<inspector::Pick>,
+    before_drag: Option<Scene>,
+    transition: Option<(Scene, std::time::Instant)>,
     palette: Option<palette::Palette>,
     status: String,
     focus: FocusHandle,
 }
 #[derive(Clone, Copy)]
 enum Action {
+    Inspect,
+    Physics,
+    Open(usize),
     Commands,
     SwitchEngine,
     ToggleGroup,
@@ -146,15 +158,22 @@ impl Editor {
             selected: None,
             gesture: None,
             history: vec![],
+            histories: Default::default(),
+            physics: false,
+            inspect: false,
+            picking: None,
+            before_drag: None,
+            transition: None,
             palette: None,
             status: String::new(),
             focus,
         }
     }
     fn rebuild(&mut self) {
-        self.scene = self
-            .engine
-            .arrange(&self.project.model, &self.project.layout);
+        self.transition = None;
+        self.scene =
+            self.engine
+                .arrange_with(&self.project.model, &self.project.layout, self.physics);
         self.selected = self
             .selected
             .take()
@@ -163,18 +182,56 @@ impl Editor {
     fn edit(&mut self, f: impl FnOnce(&mut Layout)) {
         let old = self.project.layout.clone();
         f(&mut self.project.layout);
+        let from = (old.expanded != self.project.layout.expanded).then(|| self.frame());
         if old != self.project.layout {
             self.history.push(old);
         }
         self.status.clear();
         self.rebuild();
+        self.transition = from.map(|scene| (scene, std::time::Instant::now()));
+    }
+    fn frame(&self) -> Scene {
+        match &self.transition {
+            Some((old, at)) => {
+                self.scene
+                    .between(old, &self.project.model, at.elapsed().as_secs_f32() / 0.18)
+            }
+            None => self.scene.clone(),
+        }
     }
     fn action(&mut self, a: Action, w: &Window) {
         if self.gesture.is_some() {
             return;
         }
         self.status.clear();
+        self.picking = None;
         match a {
+            Action::Open(i) => {
+                let name = &self.project.names()[i];
+                let old = self.project.name.clone();
+                if let Err(e) = self.project.switch(name) {
+                    self.status = e.to_string();
+                    return;
+                }
+                self.histories
+                    .insert(old, std::mem::take(&mut self.history));
+                self.history = self.histories.remove(name).unwrap_or_default();
+                self.selected = None;
+                self.rebuild();
+                self.action(Action::Fit, w);
+            }
+            Action::Inspect => {
+                self.inspect = !self.inspect;
+                self.action(Action::Fit, w);
+            }
+            Action::Physics => {
+                self.physics = !self.physics;
+                self.rebuild();
+                self.status = format!(
+                    "Experimental physics {}",
+                    if self.physics { "on" } else { "off" }
+                );
+            }
             Action::Commands => self.palette = Some(self.commands()),
             Action::SwitchEngine => {
                 self.engine = if self.engine.name() == "Layered" {
@@ -196,7 +253,8 @@ impl Editor {
             Action::ResetLayout => {
                 self.edit(|l| {
                     l.expanded.clear();
-                    l.places.clear()
+                    l.places.clear();
+                    l.priority.clear();
                 });
                 self.action(Action::Fit, w);
                 self.status = "Layout reset   ·   Undo to restore".into();
@@ -207,7 +265,12 @@ impl Editor {
                     self.rebuild()
                 }
             }
-            Action::Fit => self.camera = Camera::fit(self.scene.bounds(), viewport(w)),
+            Action::Fit => {
+                self.camera = Camera::fit(
+                    self.scene.bounds(),
+                    viewport(w) - pt(if self.inspect { inspector::WIDTH } else { 0. }, 0.),
+                )
+            }
             Action::Save => {
                 self.status = match self.project.save() {
                     Ok(()) => "Saved locally".into(),
@@ -236,7 +299,11 @@ impl Editor {
             return;
         }
         self.status.clear();
+        self.transition = None;
         let p = self.camera.world(at);
+        if self.inspect && self.inspect_click(p) {
+            return;
+        }
         self.selected = self.scene.hit(p).map(str::to_owned);
         if let Some(id) = self.selected.clone() {
             let r = self.scene.boxes[&id];
@@ -245,6 +312,7 @@ impl Editor {
             {
                 self.action(Action::ToggleGroup, w);
             } else {
+                self.before_drag = Some(self.scene.clone());
                 self.gesture = Some(Gesture::Move {
                     id,
                     at,
@@ -267,8 +335,27 @@ impl Editor {
                     target.x = target.x.max(r.pos.x + 12.);
                     target.y = target.y.max(r.pos.y + 48.);
                 }
-                let delta = target - self.scene.boxes[id].pos;
-                self.scene.translate(&self.project.model, id, delta);
+                self.scene
+                    .drag(&self.project.model, &self.project.layout, id, target);
+            }
+            Some(Gesture::Anchor(port, _)) => {
+                let r = self.scene.boxes[&port.node];
+                let f = ((self.camera.world(p).y - r.pos.y) / r.size.y).clamp(0., 1.);
+                self.scene
+                    .anchors
+                    .insert(port.clone(), (f * 100.).round() / 100.);
+            }
+            Some(Gesture::Guide(name, _)) => {
+                let g = self.scene.guides.get_mut(name).unwrap();
+                let r = self.scene.boxes[&g.obstacle];
+                let point = self.camera.world(p);
+                let gap = match g.side {
+                    nuanced_core::Side::Above => r.pos.y - point.y,
+                    nuanced_core::Side::Below => point.y - r.end().y,
+                    nuanced_core::Side::Left => r.pos.x - point.x,
+                    nuanced_core::Side::Right => point.x - r.end().x,
+                };
+                g.gap = (gap.round() as i32).max(4);
             }
             None => {}
         }
@@ -276,16 +363,45 @@ impl Editor {
     // r[impl layout.human]
     fn up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.motion(xy(e.position));
-        if let Some(Gesture::Move { id, start, .. }) = self.gesture.take() {
-            let pos = self.scene.boxes[&id].pos;
-            if (pos.x - start.x).abs().max((pos.y - start.y).abs()) >= 0.5 {
-                let local = self.scene.local(&id);
-                self.edit(|l| {
-                    l.places.insert(id, pt(local.x.round(), local.y.round()));
-                });
-            } else {
-                self.rebuild()
+        self.before_drag = None;
+        match self.gesture.take() {
+            Some(Gesture::Anchor(port, at)) => {
+                if (at.y - self.camera.world(xy(e.position)).y).abs() < 0.5 {
+                    self.rebuild()
+                } else {
+                    let value = self.scene.anchors[&port];
+                    self.edit(|l| {
+                        l.anchors.insert(port, value);
+                    });
+                }
             }
+            Some(Gesture::Guide(key, at)) => {
+                let delta = at - self.camera.world(xy(e.position));
+                if delta.x.abs() + delta.y.abs() < 0.5 {
+                    self.rebuild()
+                } else {
+                    let value = self.scene.guides[&key].clone();
+                    self.edit(|l| {
+                        l.routes.insert(key, value);
+                    });
+                }
+            }
+            Some(Gesture::Move { id, start, .. }) => {
+                let pos = self.scene.boxes[&id].pos;
+                if (pos.x - start.x).abs().max((pos.y - start.y).abs()) >= 0.5 {
+                    let local = self.scene.local(&id);
+                    self.edit(|l| {
+                        l.set_position(
+                            id,
+                            start + (local - pos),
+                            pt(local.x.round(), local.y.round()),
+                        );
+                    });
+                } else {
+                    self.rebuild()
+                }
+            }
+            _ => {}
         }
         cx.notify();
     }
@@ -304,6 +420,9 @@ impl Editor {
         };
         match e.keystroke.key.as_str() {
             "escape" => {
+                self.picking = None;
+                self.before_drag = None;
+                self.status.clear();
                 self.gesture = None;
                 self.selected = None;
                 self.rebuild()
@@ -319,7 +438,14 @@ impl Editor {
 
 // r[impl model.diagram]
 impl Render for Editor {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some((_, start)) = &self.transition {
+            if start.elapsed().as_secs_f32() >= 0.18 {
+                self.transition = None
+            } else {
+                w.request_animation_frame();
+            }
+        }
         let view = cx.entity();
         div()
             .size_full()
@@ -348,6 +474,7 @@ impl Render for Editor {
                 )
                 .size_full(),
             )
+            .when(self.inspect, |root| root.child(self.inspector(cx)))
             .when_some(self.palette.as_ref(), |root, p| root.child(p.render(cx)))
     }
 }

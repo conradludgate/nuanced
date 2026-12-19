@@ -15,6 +15,23 @@ struct Brush<'a> {
     cx: &'a mut App,
 }
 impl Brush<'_> {
+    fn dash(&mut self, a: XY, b: XY, color: u32) {
+        let d = b - a;
+        let length = d.x.hypot(d.y);
+        if length < 1. {
+            return;
+        }
+        let mut path = PathBuilder::stroke(px(1.5));
+        let mut i = 0.;
+        while i < length {
+            path.move_to(pixel(a + d * (i / length)));
+            path.line_to(pixel(a + d * ((i + 5.).min(length) / length)));
+            i += 9.;
+        }
+        if let Ok(line) = path.build() {
+            self.w.paint_path(line, rgb(color));
+        }
+    }
     fn rect(&mut self, p: XY, s: XY, r: f32, bg: u32, line: u32) {
         let bounds = Bounds::new(pixel(p), size(px(s.x), px(s.y)));
         self.w.paint_quad(quad(
@@ -135,7 +152,8 @@ impl Editor {
         let cam = self.camera;
         let z = cam.scale;
         let m = &self.project.model;
-        let s = &self.scene;
+        let frame = self.transition.as_ref().map(|_| self.frame());
+        let s = frame.as_ref().unwrap_or(&self.scene);
         b.rect(pt(0., 0.), size, 0., PAPER, PAPER);
         let mut grid = z * 24.;
         while grid < 17. {
@@ -156,7 +174,14 @@ impl Editor {
             let extent = r.size * z;
             let expanded = self.project.layout.expanded.contains(id);
             let selected = self.selected.as_ref() == Some(id);
-            let stroke = if selected {
+            let stroke = if self
+                .before_drag
+                .as_ref()
+                .is_some_and(|old| old.boxes[id] != r)
+                && !selected
+            {
+                PURPLE
+            } else if selected {
                 TEAL
             } else if expanded {
                 0x92a8c2
@@ -168,6 +193,19 @@ impl Editor {
             b.rect(pos, extent, 10. * z, bg, stroke);
             if selected {
                 b.rect(pos + pt(1., 1.), extent - pt(2., 2.), 9. * z, bg, TEAL)
+            }
+        }
+        if let Some(old) = &self.before_drag {
+            for (id, r) in &old.boxes {
+                if s.boxes.get(id) == Some(r) {
+                    continue;
+                }
+                let a = cam.screen(r.pos);
+                let c = cam.screen(r.end());
+                for corner in [pt(a.x, c.y), pt(c.x, a.y)] {
+                    b.dash(a, corner, 0x92a8c2);
+                    b.dash(corner, c, 0x92a8c2);
+                }
             }
         }
         for &idx in &s.links {
@@ -191,6 +229,62 @@ impl Editor {
                     let label = &e.from.name;
                     let offset = (width - label.len() as f32 * 6.).clamp(0., 16.) / 2.;
                     b.text(a + pt(5. + offset, -19.), label, 11., color, width, true);
+                }
+            }
+        }
+        // r[impl layout.inspector]
+        for (key, r) in &s.rules {
+            if r.disabled
+                || (!self.inspect && !self.selected.as_ref().is_some_and(|id| r.touches(id)))
+            {
+                continue;
+            }
+            let (Some(a), Some(other)) = (s.boxes.get(&r.a), s.boxes.get(&r.b)) else {
+                continue;
+            };
+            let color = match s.issues.get(key) {
+                Some(nuanced_core::Weight::Required) => 0xc12d40,
+                Some(_) => 0xc87912,
+                None => PURPLE,
+            };
+            use nuanced_core::Relation::*;
+            let (u, v) = match r.kind {
+                Left => (
+                    cam.screen(a.pos) - pt(8., 0.),
+                    cam.screen(other.pos) - pt(8., 0.),
+                ),
+                Top => (
+                    cam.screen(a.pos) - pt(0., 8.),
+                    cam.screen(other.pos) - pt(0., 8.),
+                ),
+                RightOf => (
+                    cam.screen(a.pos) + pt(0., 12.),
+                    cam.screen(other.pos + pt(other.size.x, 0.)) + pt(0., 12.),
+                ),
+                Below => (
+                    cam.screen(a.pos) + pt(12., 0.),
+                    cam.screen(other.pos + pt(0., other.size.y)) + pt(12., 0.),
+                ),
+                Pin => {
+                    let p = cam.screen(a.pos) + pt(6., 6.);
+                    (p, p)
+                }
+            };
+            b.dash(u, v, color);
+            for p in [u, v] {
+                b.rect(p - pt(3., 3.), pt(6., 6.), 1., color, color);
+            }
+        }
+        if self.inspect {
+            for key in s.guides.keys() {
+                if let Some(via) = s.waypoint(m, key) {
+                    b.rect(
+                        cam.screen(via) - pt(5., 5.),
+                        pt(10., 10.),
+                        2.,
+                        WHITE,
+                        PURPLE,
+                    )
                 }
             }
         }
@@ -282,8 +376,15 @@ impl Editor {
             "Drag to pan or move   ·   Scroll to zoom   ·   Double-click to expand   ·   {}",
             palette::HINT
         );
+        let warning = s
+            .issues
+            .iter()
+            .find(|(_, weight)| **weight == nuanced_core::Weight::Required)
+            .map(|(id, _)| format!("Conflicting constraint   ·   {id}"));
         let status = if !self.status.is_empty() {
             self.status.as_str()
+        } else if let Some(message) = &warning {
+            message
         } else if let Some(id) = &self.selected {
             id
         } else {

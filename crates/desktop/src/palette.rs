@@ -34,6 +34,27 @@ impl Editor {
             Action::SwitchEngine,
             format!("Switch layout engine to {next}"),
         ));
+        commands.push((
+            Action::Inspect,
+            if self.inspect {
+                "Close constraint inspector"
+            } else {
+                "Open constraint inspector"
+            }
+            .into(),
+        ));
+        commands.push((
+            Action::Physics,
+            format!(
+                "{} experimental physics",
+                if self.physics { "Disable" } else { "Enable" }
+            ),
+        ));
+        for (i, name) in self.project.names().into_iter().enumerate() {
+            if name != self.project.name {
+                commands.push((Action::Open(i), format!("Open layout {name}")))
+            }
+        }
         if !self.history.is_empty() {
             commands.push((Action::Undo, "Undo last edit".into()))
         }

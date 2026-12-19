@@ -43,7 +43,7 @@ The editor session owns the following state. The type names describe the propose
 | `Viewport` | Camera origin, zoom and canvas bounds | Per window |
 | `Gesture` | Current pointer target, grab offset and provisional displacement | Until release or cancellation |
 
-The first milestone edits placements and expansion state. It reads focus to frame the initial view. Panning, zooming, hover, selection and temporary reflow have no effect on the saved bytes. Model edits on the canvas arrive in the next milestone.
+The editor saves placements, constraints, routing and expansion state. It retains focus references while fitting the complete diagram. Panning, zooming, hover, selection and temporary reflow have no effect on the saved bytes. Model editing on the canvas remains future work.
 
 ## Load and resolve
 
@@ -97,7 +97,7 @@ Keep the last saved layout alongside the editable one. Derive the net change on 
 2. Reparse the candidate text and verify the intended layout change. Check the loaded file against disk before replacement. On a detected conflict, retain the pending edit and offer reload or retry. Never silently overwrite a known external change.
 3. Write via a temporary sibling file and replace the target on success. Refresh source spans and the saved baseline only after the write succeeds. If edits arrived during save, keep those later changes pending.
 
-This first save path changes one layout file. Cross-file model edits and a stronger concurrency policy for external writers are later work.
+The [reactive layout milestone](reactive-layout.md) extends this path to all dirty named layouts and fragments.
 
 ## Implementation order
 
@@ -111,6 +111,6 @@ This first save path changes one layout file. Cross-file model edits and a stron
 
 ### Implementation notes
 
-The prototype resolves KDL definitions in the adapter and checks endpoints in the core. It uses fixed box dimensions, fits shaped labels to available width and routes orthogonal wires on demand. The built-in engine breaks cycles in declaration order. Both [engines](../crates/core/src/engines.rs) run synchronously per visible container. The desktop owns one active engine. Iterative physics jobs, worker scheduling, general obstacle avoidance and animated displacement are future work.
+The prototype resolves KDL definitions in the adapter and checks endpoints in the core. It uses fixed box dimensions, fits shaped labels to available width and routes orthogonal wires on demand. The built-in engine breaks cycles in declaration order. Both [engines](../crates/core/src/engines.rs) run synchronously per visible container. The desktop owns one active engine. Kasuari solves sibling constraints after optional fixed-step physics. The router searches around obstacles. Worker scheduling remains future work.
 
-The [save adapter](../crates/kdl/src/save.rs) parses the retained layout text again to locate token spans. It verifies the candidate layout before replacing a single file. The external-change check compares the layout file's contents immediately before replacement. It cannot exclude a concurrent writer in the interval between comparison and rename.
+The [save adapter](../crates/kdl/src/save.rs) parses the retained layout text again to locate token spans. It verifies all affected layouts and checks project files before replacing each changed fragment with best-effort rollback. It cannot exclude a concurrent writer in the interval between comparison and rename.
