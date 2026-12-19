@@ -27,7 +27,7 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 | Drag a component, press Escape during a drag | Move it or cancel the move |
 | Search for “engine” in the palette | Switch between the built-in layered layout and Graphlay for generated positions |
 | Commands → Reset layout | Clear manual positions and collapse all groups in memory. Save to write the reset to disk. |
-| Ctrl/Cmd+Z | Undo a layout edit or pending structural edit |
+| Ctrl/Cmd+Z | Undo a layout or structural edit, including after Save |
 | Hold Ctrl and click a highlighted component | Open or focus its template layout |
 | Ctrl/Cmd+S | Save the active tab |
 | Commands → Save all documents | Save every edited layout and template |

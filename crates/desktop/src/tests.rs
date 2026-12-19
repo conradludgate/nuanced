@@ -435,7 +435,7 @@ fn inspect_drag_switch_and_save(cx: &mut TestAppContext) {
     view.read_with(cx, |v, _| {
         assert!(v.physics);
         assert_eq!(v.project.name, "overview");
-        assert!(v.history.is_empty())
+        assert!(v.project.history_len(HistoryDirection::Undo) == 0)
     });
     keys(cx, "ctrl-shift-p r e v i enter");
     keys(cx, "ctrl-s");
@@ -548,7 +548,7 @@ fn navigate_and_edit_nested_templates(cx: &mut TestAppContext) {
         assert_eq!(v.camera.origin, camera.origin);
         assert_eq!(v.scene.local("proxy-a.auth.cache"), pt(24., 140.));
         assert!(v.dirty_instances["proxy-b"].contains("authentication"));
-        assert!(v.history.is_empty());
+        assert!(v.project.history_len(HistoryDirection::Undo) == 0);
         assert!(!v.project.is_dirty("review"));
     });
     let start = view.read_with(cx, |v, _| {
@@ -559,7 +559,7 @@ fn navigate_and_edit_nested_templates(cx: &mut TestAppContext) {
     view.read_with(cx, |v, _| {
         assert!(v.project.is_dirty("@authentication"));
         assert!(!v.project.is_dirty("review"));
-        assert_eq!(v.history.len(), 1);
+        assert_eq!(v.project.history_len(HistoryDirection::Undo), 1);
     });
     click_template(cx, "proxy-b");
     click_tab(cx, "@authentication");
@@ -569,7 +569,7 @@ fn navigate_and_edit_nested_templates(cx: &mut TestAppContext) {
         assert!(v.dirty_instances.is_empty());
         assert_eq!(v.tabs.len(), 3);
         assert_eq!(v.scene.local("proxy-a.auth.cache"), pt(24., 100.));
-        assert_eq!(v.history.len(), 1);
+        assert_eq!(v.project.history_len(HistoryDirection::Undo), 1);
     });
     click_tab(cx, "@authentication");
     keys(cx, "ctrl-shift-p r e d o enter");
@@ -642,7 +642,7 @@ fn right_drag_pans_over_interactive_targets(cx: &mut TestAppContext) {
             assert_eq!(v.selected.as_deref(), Some("client"));
             assert_eq!(v.project.name, "review");
             assert_eq!(v.project.layout, layout);
-            assert!(v.history.is_empty() && v.gesture.is_none());
+            assert!(v.project.history_len(HistoryDirection::Undo) == 0 && v.gesture.is_none());
         });
     }
 }
@@ -744,7 +744,7 @@ fn retry_pin_after_restoring_component_in_other_view(cx: &mut TestAppContext) {
         assert!(v.status.contains("Missing component test"), "{}", v.status);
         assert_eq!(v.scene, before);
         assert!(!v.project.dirty());
-        assert_eq!(v.redo.len(), 1);
+        assert_eq!(v.project.history_len(HistoryDirection::Redo), 1);
     });
     keys(
         cx,
@@ -752,6 +752,6 @@ fn retry_pin_after_restoring_component_in_other_view(cx: &mut TestAppContext) {
     );
     view.read_with(cx, |v, _| {
         assert_eq!(v.scene.boxes["test"].pos, pt(150., 150.));
-        assert!(v.redo.is_empty());
+        assert!(v.project.history_len(HistoryDirection::Redo) == 0);
     });
 }

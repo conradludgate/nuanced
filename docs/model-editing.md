@@ -61,6 +61,6 @@ Older projects with loose top-level components and edges still work. A layout wi
 
 **Save** writes the active tab's structural edits and layout changes. A different view can display those structural edits and remain clean. **Save all** also includes pending changes from other tabs. If a connection uses an unsaved port from another tab or a tab edits a new fork, save the prerequisite first or use Save all. The editor reparses the candidate and checks disk contents before publishing. Failed edits and saves preserve the previous draft.
 
-Structural undo and redo cover pending changes in the originating tab. Saving commits those structural changes and ends their undo history. Layout undo remains available. Delete, stable-key renaming, extraction, direct port-to-port dragging and arbitrary attribute editing are future work. Use KDL for those edits and reopen the project.
+Undo and redo follow the originating tab across saves. Saving an undo writes the reversal and keeps redo available until a new edit in that tab. Reopening the project starts a fresh history. Delete, stable-key renaming, extraction, direct port-to-port dragging and arbitrary attribute editing are future work. Use KDL for those edits and reopen the project.
 
 Tracey tracks this work under `model.views`, `model.edit`, `model.template.edit` and `model.fork`.

@@ -7,7 +7,7 @@ type Documents = BTreeMap<PathBuf, String>;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Change {
-    pub owner: String,
+    fork: Option<(Arc<Definition>, Box<Layout>)>,
     scope: String,
     edit: ModelEdit,
     created: Documents,
@@ -207,7 +207,10 @@ impl Project {
             .map_or(self.name.as_str(), String::as_str)
     }
 
-    pub(crate) fn replay(files: &Documents, changes: &[Change]) -> Result<Documents> {
+    pub(crate) fn replay<'a>(
+        files: &Documents,
+        changes: impl IntoIterator<Item = &'a Change>,
+    ) -> Result<Documents> {
         let mut result = files.clone();
         for change in changes {
             change.apply(&mut result)?;
@@ -235,7 +238,10 @@ impl Project {
             .and_then(|n| n.template.as_ref())
             .context("select a template instance")?;
         let source = format!("@{t}");
-        let files = Self::replay(&self.files, &self.pending)?;
+        let files = Self::replay(
+            &self.initial_files,
+            self.history.operations(Revision::Current),
+        )?;
         let (path, n) = locate(&files, &source, None)?;
         let n = n.unwrap();
         let text = &files[&path];
@@ -275,6 +281,13 @@ impl Project {
                 ),
             );
         }
+        for path in created.keys() {
+            ensure!(
+                !files.contains_key(path),
+                "{} already exists",
+                path.display()
+            );
+        }
         Ok(created)
     }
 
@@ -288,6 +301,7 @@ impl Project {
             .edited(&scope, &edit)
             .map_err(anyhow::Error::msg)?;
         let models = next.views(&self.bindings).map_err(anyhow::Error::msg)?;
+        let mut fork = None;
         let mut created = Documents::new();
         if let ModelEdit::Fork {
             component,
@@ -297,17 +311,19 @@ impl Project {
             // A fork must also snapshot source-only declarations such as
             // attributes and paths. Ordinary edits do not touch KDL here.
             created = self.fork_files(component, template)?;
-            let paths = Self::replay(&self.files, &self.pending)?;
-            for path in created.keys() {
-                ensure!(
-                    !paths.contains_key(path),
-                    "{} already exists",
-                    path.display()
-                );
-            }
+            let key = format!("@{template}");
+            ensure!(
+                !self.files.keys().any(|p| created.contains_key(p)),
+                "save the previous fork removal first"
+            );
+            self.history.forget_empty_track(&key);
             let source = self.model.nodes[component].template.as_ref().unwrap();
             let mut defaults = self.document(&format!("@{source}")).clone();
             defaults.defaults.clear();
+            fork = Some((
+                next.definition(&key).unwrap().clone(),
+                Box::new(defaults.clone()),
+            ));
             self.originals
                 .insert(format!("@{template}"), defaults.clone());
             self.others.insert(format!("@{template}"), defaults);
@@ -315,47 +331,128 @@ impl Project {
         self.model = models[&self.name].clone();
         self.catalog = next;
         self.models = models;
-        self.pending.push(Change {
-            owner: self.name.clone(),
-            scope,
-            edit,
-            created,
-        });
+        self.history.model(
+            &self.name,
+            Change {
+                fork,
+                scope,
+                edit,
+                created,
+            },
+        );
         self.refresh();
         Ok(())
     }
 
+    pub(crate) fn catalog_for(&self, revision: Revision<'_>) -> Result<Catalog> {
+        self.history
+            .operations(revision)
+            .try_fold(self.initial_catalog.clone(), |catalog, c| {
+                catalog
+                    .edited_with_snapshot(
+                        &c.scope,
+                        &c.edit,
+                        c.fork.as_ref().map(|(d, _)| d.as_ref()),
+                    )
+                    .map_err(anyhow::Error::msg)
+            })
+    }
+
+    pub fn edit_layout(&mut self, f: impl FnOnce(&mut Layout)) -> Result<bool> {
+        let mut next = self.layout.clone();
+        f(&mut next);
+        let Some(change) = LayoutChange::between(&self.layout, &next) else {
+            return Ok(false);
+        };
+        next.validate_references(&self.model, &self.layout.defaults)
+            .map_err(anyhow::Error::msg)?;
+        let expanded = next.expanded != self.layout.expanded;
+        self.history.layout(&self.name, change);
+        self.layout = next;
+        Ok(expanded)
+    }
+
+    pub fn history_len(&self, dir: Direction) -> usize {
+        self.history.stack(&self.name, dir).len()
+    }
+
     pub fn undo_model(&mut self, edit: &ModelEdit) -> Result<()> {
-        let mut changes = self.pending.clone();
-        let i = changes
-            .iter()
-            .rposition(|c| c.owner == self.name)
-            .context("model change already saved")?;
-        ensure!(&changes[i].edit == edit, "model history changed");
-        changes.remove(i);
-        *self = self.rebase(self.files.clone(), changes)?;
+        ensure!(
+            matches!(self.history.stack(&self.name,Direction::Undo).last(),Some(Entry::Model(i)) if &self.history.operation(*i).edit==edit),
+            "model history changed"
+        );
+        self.step_history(Direction::Undo)?;
         Ok(())
     }
 
-    pub(crate) fn rebase(&self, disk: Documents, changes: Vec<Change>) -> Result<Self> {
-        let mut next = Self::load(&self.root, Self::replay(&disk, &changes)?)?;
-        next.switch(&self.name)?;
-        for (name, mut layout) in self.views() {
-            layout.defaults.clear();
-            if name == self.name {
-                next.layout = layout;
-            } else if let Some(l) = next.others.get_mut(&name) {
-                *l = layout;
-            } else {
-                ensure!(!self.is_dirty(&name), "undo edits in {name} first");
+    // r[impl workspace.history.references]
+    pub fn step_history(&mut self, dir: Direction) -> Result<bool> {
+        let Some(entry) = self.history.stack(&self.name, dir).last() else {
+            return Ok(false);
+        };
+        match entry {
+            Entry::Layout(change) => {
+                let mut next = self.layout.clone();
+                change.apply(&mut next, dir);
+                next.validate_references(&self.model, &self.layout.defaults)
+                    .map_err(anyhow::Error::msg)?;
+                self.layout = next;
+            }
+            Entry::Model(i) => {
+                let change = self.history.operation(*i);
+                let next = self.catalog_for(Revision::Toggle(*i))?;
+                let models = next.views(&self.bindings).map_err(anyhow::Error::msg)?;
+                let mut fork = None;
+                if let ModelEdit::Fork { template, .. } = &change.edit {
+                    let key = format!("@{template}");
+                    let layout = change.fork.as_ref().unwrap().1.as_ref();
+                    if dir == Direction::Undo {
+                        ensure!(
+                            !self.is_dirty(&key)
+                                && self.history.stack(&key, Direction::Undo).is_empty()
+                                && self.document(&key).same_authored(layout),
+                            "undo edits in {key} and save them first"
+                        );
+                    }
+                    fork = Some((key, layout));
+                }
+                // Check dormant tabs too. A redo may bring back a template
+                // that is not yet in the open document map.
+                let lookup = |name: &str| match &fork {
+                    Some((key, l)) if key == name => *l,
+                    _ => self.document(name),
+                };
+                for key in self.originals.keys().chain(
+                    fork.iter()
+                        .filter(|_| dir == Direction::Redo)
+                        .map(|(key, _)| key),
+                ) {
+                    let Some(model) = models.get(key) else {
+                        continue;
+                    };
+                    let layout = lookup(key);
+                    let defaults = Self::inherit(model, lookup);
+                    layout
+                        .validate_references(model, &defaults.rules)
+                        .map_err(anyhow::Error::msg)
+                        .with_context(|| format!("Layout {key}"))?;
+                }
+                if let Some((key, l)) = fork {
+                    if dir == Direction::Undo {
+                        self.others.remove(&key);
+                        self.originals.remove(&key);
+                    } else {
+                        self.others.insert(key.clone(), l.clone());
+                        self.originals.insert(key, l.clone());
+                    }
+                }
+                self.model = models[&self.name].clone();
+                self.catalog = next;
+                self.models = models;
+                self.refresh();
             }
         }
-        // A structural undo must not strand placements in a different view.
-        let candidate = next.edited(&next.views())?;
-        layouts::read(&candidate, &next.models)?;
-        next.files = disk;
-        next.pending = changes;
-        next.refresh();
-        Ok(next)
+        self.history.advance(&self.name, dir);
+        Ok(true)
     }
 }

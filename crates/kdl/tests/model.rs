@@ -346,3 +346,107 @@ fn edits_preserve_fragment_order_and_unrelated_allocations() {
     p.save_all().unwrap();
     assert_eq!(Project::open(dir.path()).unwrap().model, updated);
 }
+
+// r[verify workspace.history.persistence]
+#[test]
+fn saved_model_and_layout_reversals_round_trip_byte_for_byte() {
+    use nuanced_core::Direction::*;
+    let d = fixture();
+    let file = d.path().join("system.kdl");
+    let layout = d.path().join("diagram.kdl");
+    let bytes = || (fs::read(&file).unwrap(), fs::read(&layout).unwrap());
+    let original = bytes();
+    let mut p = Project::open(d.path()).unwrap();
+    p.switch("review").unwrap();
+    p.edit_model(add("metrics")).unwrap();
+    p.edit_layout(|l| {
+        l.places.insert("metrics".into(), pt(13., 14.));
+    })
+    .unwrap();
+    p.save().unwrap();
+    let saved = bytes();
+    assert_ne!(original, saved);
+    assert!(!p.dirty());
+    for _ in 0..2 {
+        assert!(p.step_history(Undo).unwrap());
+    }
+    assert!(p.dirty());
+    p.save_all().unwrap();
+    assert_eq!(bytes(), original);
+    for _ in 0..2 {
+        assert!(p.step_history(Redo).unwrap());
+    }
+    p.save().unwrap();
+    assert_eq!(bytes(), saved);
+    p.step_history(Undo).unwrap();
+    p.step_history(Redo).unwrap();
+    assert!(!p.dirty());
+}
+
+// r[verify workspace.history.references]
+#[test]
+fn saving_one_view_keeps_other_edits_and_undo_dependencies() {
+    use nuanced_core::Direction::*;
+    let d = fixture();
+    let mut p = Project::open(d.path()).unwrap();
+    p.switch("review").unwrap();
+    p.edit_model(add("queue")).unwrap();
+    p.switch("overview").unwrap();
+    p.edit_model(add("events")).unwrap();
+    p.save().unwrap();
+    let disk = Project::open(d.path()).unwrap();
+    assert!(disk.model.nodes.contains_key("events"));
+    assert!(!disk.model.nodes.contains_key("queue"));
+    p.edit_layout(|l| {
+        l.places.insert("queue".into(), pt(100., 20.));
+    })
+    .unwrap();
+    p.switch("review").unwrap();
+    assert!(p.step_history(Undo).is_err());
+    assert_eq!(p.history_len(Undo), 1);
+    p.switch("overview").unwrap();
+    p.step_history(Undo).unwrap();
+    assert!(!p.is_dirty("overview"));
+    p.switch("review").unwrap();
+    p.step_history(Undo).unwrap();
+    assert!(!p.dirty());
+    p.step_history(Redo).unwrap();
+    p.save().unwrap();
+    p.switch("overview").unwrap();
+    p.step_history(Redo).unwrap();
+    p.save().unwrap();
+    assert!(!p.dirty());
+}
+
+#[test]
+fn fork_redo_uses_original_snapshot_and_checks_disk_before_removal() {
+    use nuanced_core::Direction::*;
+    let d = fixture();
+    let mut p = Project::open(d.path()).unwrap();
+    p.switch("review").unwrap();
+    p.edit_model(Fork {
+        component: "proxy-b".into(),
+        template: "private".into(),
+    })
+    .unwrap();
+    p.save().unwrap();
+    let path = d.path().join("private.template.kdl");
+    let original = fs::read(&path).unwrap();
+    p.step_history(Undo).unwrap();
+    fs::write(&path, "// external change").unwrap();
+    assert!(p.save().is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "// external change");
+    fs::write(&path, &original).unwrap();
+    p.save().unwrap();
+    assert!(!path.exists());
+    assert!(!d.path().join("private.layout.kdl").exists());
+    p.switch("@gateway").unwrap();
+    p.edit_model(add("new")).unwrap();
+    p.switch("review").unwrap();
+    p.step_history(Redo).unwrap();
+    assert!(p.model.nodes.contains_key("proxy-a.new"));
+    assert!(!p.model.nodes.contains_key("proxy-b.new"));
+    p.save_all().unwrap();
+    assert_eq!(fs::read(path).unwrap(), original);
+    assert!(!p.dirty());
+}

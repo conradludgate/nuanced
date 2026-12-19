@@ -2,7 +2,7 @@ use gpui::{prelude::*, *};
 use nuanced_core::{Camera, Layered, Layout, LayoutEngine, Point as XY, Scene, parent, pt};
 use nuanced_kdl::{ModelEdit, Project};
 mod model;
-use model::History;
+use nuanced_core::Direction as HistoryDirection;
 mod inspector;
 mod paint;
 mod palette;
@@ -122,8 +122,6 @@ struct Editor {
     camera: Camera,
     selected: Option<String>,
     gesture: Option<Gesture>,
-    history: Vec<History>,
-    redo: Vec<History>,
     tabs: Vec<String>,
     back: Vec<String>,
     forward: Vec<String>,
@@ -188,8 +186,6 @@ impl Editor {
             camera,
             selected: None,
             gesture: None,
-            history: vec![],
-            redo: vec![],
             inactive: Default::default(),
             back: vec![],
             forward: vec![],
@@ -218,13 +214,13 @@ impl Editor {
             .filter(|id| self.scene.boxes.contains_key(id));
     }
     fn edit(&mut self, f: impl FnOnce(&mut Layout)) {
-        let old = self.project.layout.clone();
-        f(&mut self.project.layout);
-        let from = (old.expanded != self.project.layout.expanded).then(|| self.frame());
-        if old != self.project.layout {
-            self.history.push(History::Layout(Box::new(old)));
-            self.redo.clear();
-        }
+        let from = match self.project.edit_layout(f) {
+            Ok(expanded) => expanded.then(|| self.frame()),
+            Err(e) => {
+                self.status = format!("{e:#}");
+                return;
+            }
+        };
         self.status.clear();
         self.rebuild();
         self.transition = from.map(|scene| (scene, std::time::Instant::now()));
@@ -311,9 +307,7 @@ impl Editor {
                 } else {
                     self.project.save()
                 };
-                if result.is_ok() {
-                    self.saved_history(all);
-                }
+                if result.is_ok() {}
                 self.dirty_instances = self.project.dirty_instances();
                 self.status = match result {
                     Ok(()) if all => "Saved all documents".into(),

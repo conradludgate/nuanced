@@ -14,15 +14,7 @@ impl Project {
         let l = self.document(name);
         let saved = &self.originals[name];
         // Defaults are a cache, never part of the document's edit history.
-        self.pending.iter().any(|change| change.owner == name)
-            || l.expanded != saved.expanded
-            || l.places != saved.places
-            || l.focus != saved.focus
-            || l.rules != saved.rules
-            || l.overrides != saved.overrides
-            || l.anchors != saved.anchors
-            || l.routes != saved.routes
-            || l.priority != saved.priority
+        self.history.model_dirty(name) || !l.same_authored(saved)
     }
 
     // r[impl workspace.dirty]
@@ -46,13 +38,19 @@ impl Project {
     // Resolve from the inside out. A template may itself override a nested
     // template. Never copy inherited coordinates into the editable document.
     pub fn refresh(&mut self) {
+        let mut inherited = Self::inherit(&self.model, |name| self.document(name));
+        self.layout.defaults = std::mem::take(&mut inherited.rules);
+        self.inherited = inherited;
+    }
+
+    pub(crate) fn inherit<'a>(model: &Model, document: impl Fn(&str) -> &'a Layout) -> Layout {
         let mut inherited = Layout::default();
-        for (scope, node) in self.model.nodes.iter().rev() {
+        for (scope, node) in model.nodes.iter().rev() {
             let Some(t) = &node.template else { continue };
             if scope.is_empty() {
                 continue;
             }
-            let doc = self.document(&format!("@{t}"));
+            let doc = document(&format!("@{t}"));
             for (id, point) in &doc.places {
                 let k = child(scope, id);
                 inherited.priority.remove(&k);
@@ -81,8 +79,7 @@ impl Project {
                 inherited.routes.insert(child(scope, id), g);
             }
         }
-        self.layout.defaults = std::mem::take(&mut inherited.rules);
-        self.inherited = inherited;
+        inherited
     }
 
     pub fn resolved(&self) -> Layout {

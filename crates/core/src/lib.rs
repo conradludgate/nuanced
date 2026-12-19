@@ -7,6 +7,8 @@ mod engines;
 mod routing;
 mod solve;
 pub use constraints::*;
+mod history;
+pub use history::*;
 mod layout;
 pub use engines::*;
 pub use layout::*;

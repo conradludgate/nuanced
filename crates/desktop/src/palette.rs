@@ -144,10 +144,10 @@ impl Editor {
         if self.tabs.len() > 1 {
             commands.push((Action::CloseTab, "Close current tab".into()));
         }
-        if !self.history.is_empty() {
+        if self.project.history_len(HistoryDirection::Undo) > 0 {
             commands.push((Action::Undo, "Undo last edit".into()))
         }
-        if !self.redo.is_empty() {
+        if self.project.history_len(HistoryDirection::Redo) > 0 {
             commands.push((Action::Redo, "Redo last edit".into()));
         }
         commands.push((Action::Save, "Save current view".into()));

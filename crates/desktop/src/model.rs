@@ -1,10 +1,5 @@
 use super::*;
 
-pub enum History {
-    Layout(Box<Layout>),
-    Model(ModelEdit),
-}
-
 #[derive(Clone, Copy, PartialEq)]
 pub enum Command {
     Add,
@@ -82,8 +77,7 @@ impl Editor {
     pub fn submit_model(&mut self, command: Command, text: &str, w: &Window) -> anyhow::Result<()> {
         let edit = command.parse(text, self.selected.as_deref())?;
         self.project.edit_model(edit.clone())?;
-        self.history.push(History::Model(edit.clone()));
-        self.redo.clear();
+
         self.rebuild();
         match edit {
             ModelEdit::Add { key, .. } => {
@@ -101,41 +95,22 @@ impl Editor {
     }
 
     pub fn step_history(&mut self, undo: bool) {
-        let (from, to) = if undo {
-            (&mut self.history, &mut self.redo)
+        let dir = if undo {
+            HistoryDirection::Undo
         } else {
-            (&mut self.redo, &mut self.history)
+            HistoryDirection::Redo
         };
-        let Some(entry) = from.pop() else { return };
-        match entry {
-            History::Layout(mut l) => {
-                if let Err(message) =
-                    l.validate_references(&self.project.model, &self.project.layout.defaults)
-                {
-                    let action = if undo { "undo" } else { "redo" };
-                    self.status = format!("Cannot {action} · {message}. Restore it and retry.");
-                    from.push(History::Layout(l));
-                    return;
-                }
-                std::mem::swap(&mut self.project.layout, &mut *l);
-                to.push(History::Layout(l));
-                self.project.refresh();
-            }
-            History::Model(edit) => {
-                let result = if undo {
-                    self.project.undo_model(&edit)
-                } else {
-                    self.project.edit_model(edit.clone())
-                };
-                if let Err(error) = result {
-                    self.status = format!("{error:#}");
-                    from.push(History::Model(edit));
-                    return;
-                }
-                to.push(History::Model(edit));
+        match self.project.step_history(dir) {
+            Ok(true) => {
                 self.prune_tabs();
+                self.status.clear();
+                self.rebuild();
+            }
+            Ok(false) => (),
+            Err(e) => {
+                let action = if undo { "undo" } else { "redo" };
+                self.status = format!("Cannot {action} · {e:#}");
             }
         }
-        self.rebuild();
     }
 }

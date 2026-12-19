@@ -23,11 +23,13 @@ pub struct Project {
     catalog: Catalog,
     models: BTreeMap<String, Arc<Model>>,
     bindings: BTreeMap<String, String>,
-    pending: Vec<editing::Change>,
+    history: History<editing::Change>,
+    initial_catalog: Catalog,
+    initial_files: Arc<BTreeMap<PathBuf, String>>,
     inherited: Layout,
     originals: BTreeMap<String, Layout>,
     others: BTreeMap<String, Layout>,
-    files: BTreeMap<PathBuf, String>,
+    files: Arc<BTreeMap<PathBuf, String>>,
     root: PathBuf,
 }
 
@@ -163,12 +165,15 @@ impl Project {
         let model = models.get(&name).unwrap_or(&models[""]).clone();
         let originals = others.clone();
         let layout = others.remove(&name).unwrap();
+        let documents = Arc::new(documents);
         let mut project = Self {
             model,
+            initial_catalog: catalog.clone(),
             catalog,
             models,
             bindings,
-            pending: vec![],
+            history: History::default(),
+            initial_files: documents.clone(),
             inherited: Layout::default(),
             layout,
             name,

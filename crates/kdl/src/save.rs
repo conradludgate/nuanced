@@ -185,17 +185,12 @@ pub(crate) fn append(text: &str, n: &KdlNode, added: Vec<String>, edits: &mut Ed
     Ok(())
 }
 impl Project {
-    pub(crate) fn views(&self) -> BTreeMap<String, Layout> {
-        let mut views = self.others.clone();
-        views.insert(self.name.clone(), self.layout.clone());
-        views
-    }
     // r[impl repository.ownership]
     pub(crate) fn edited(
         &self,
         views: &BTreeMap<String, Layout>,
     ) -> Result<BTreeMap<PathBuf, String>> {
-        let mut files = self.files.clone();
+        let mut files = self.files.as_ref().clone();
         let mut changes: BTreeMap<PathBuf, Edits> = BTreeMap::new();
         for (name, l) in views {
             let (kind, id) = name
@@ -212,7 +207,7 @@ impl Project {
                 .map(|(_, v)| v.clone())
                 .collect();
             let mut found = false;
-            for (path, text) in &self.files {
+            for (path, text) in self.files.iter() {
                 let doc = parse(text)?;
                 for block in doc
                     .nodes()
@@ -291,43 +286,45 @@ impl Project {
         }) {
             return Ok(());
         }
-        let (saving, remaining): (Vec<_>, Vec<_>) = self
-            .pending
-            .iter()
-            .cloned()
-            .partition(|c| all || c.owner == self.name);
+        let revision = if all {
+            Revision::Current
+        } else {
+            Revision::SaveOnly(&self.name)
+        };
         let prepare = || -> Result<_> {
-            let base = Self::load(&self.root, Self::replay(&self.files, &saving)?)?;
+            let source = Self::replay(&self.initial_files, self.history.operations(revision))?;
+            let base = Self::load(&self.root, source)?;
             let mut views = base.originals.clone();
-            for (name, mut layout) in self.views() {
-                if all || name == self.name {
+            ensure!(
+                views.contains_key(&self.name),
+                "save the new template first"
+            );
+            for (name, layout) in &mut views {
+                if let Some(saved) = self.originals.get(name) {
+                    *layout = if all || *name == self.name {
+                        self.document(name)
+                    } else {
+                        saved
+                    }
+                    .clone();
                     layout.defaults.clear();
-                    ensure!(views.contains_key(&name), "save the new template first");
-                    views.insert(name, layout);
                 }
             }
             let files = base.edited(&views)?;
             let (verified, _) = layouts::read(&files, &base.models)?;
             ensure!(verified == views, "layout did not round trip");
-            // Saving one tab may reorder structural edits from different tabs.
-            // Only allow this if replay produces the same architecture.
-            if !remaining.is_empty() && !saving.is_empty() {
-                let mut ordered = saving.clone();
-                ordered.extend(remaining.iter().cloned());
-                ensure!(
-                    Self::replay(&self.files, &ordered)?
-                        == Self::replay(&self.files, &self.pending)?,
-                    "dependent model edits require Save all"
-                );
-            }
-            let next = self.rebase(files.clone(), remaining)?;
+            let expected = if all {
+                &self.catalog
+            } else {
+                &self.catalog_for(revision)?
+            };
             ensure!(
-                next.catalog.same_graphs(&self.catalog),
+                base.catalog.same_graphs(expected),
                 "model did not round trip"
             );
-            Ok((files, next))
+            Ok((files, views))
         };
-        let (files, next) = prepare().map_err(|error| {
+        let (files, views) = prepare().map_err(|error| {
             if !all && self.others.keys().any(|name| self.is_dirty(name)) {
                 error.context("Cannot save independently. Check dependencies or use Save all")
             } else {
@@ -335,7 +332,16 @@ impl Project {
             }
         })?;
         storage::publish(&self.root, &self.files, &files)?;
-        *self = next;
+        self.files = Arc::new(files);
+        self.history
+            .mark_saved((!all).then_some(self.name.as_str()));
+        for (name, layout) in views {
+            if (all || name == self.name)
+                && let Some(saved) = self.originals.get_mut(&name)
+            {
+                *saved = layout;
+            }
+        }
         Ok(())
     }
 }

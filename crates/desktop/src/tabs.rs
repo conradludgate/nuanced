@@ -3,23 +3,11 @@ use super::*;
 pub struct Tab {
     camera: Camera,
     selected: Option<String>,
-    history: Vec<History>,
-    redo: Vec<History>,
 }
 
 // r[impl workspace.documents]
 // r[impl workspace.navigation]
 impl Editor {
-    pub fn saved_history(&mut self, all: bool) {
-        let layout = |entry: &History| matches!(entry, History::Layout(_));
-        self.history.retain(layout);
-        if all {
-            for tab in self.inactive.values_mut() {
-                tab.history.retain(layout);
-            }
-        }
-    }
-
     pub fn prune_tabs(&mut self) {
         let names = self.project.names();
         self.tabs.retain(|key| names.contains(key));
@@ -62,8 +50,6 @@ impl Editor {
             Tab {
                 camera: self.camera,
                 selected: self.selected.take(),
-                history: std::mem::take(&mut self.history),
-                redo: std::mem::take(&mut self.redo),
             },
         );
         if !self.tabs.iter().any(|tab| tab == name) {
@@ -74,8 +60,6 @@ impl Editor {
         if let Some(tab) = self.inactive.remove(name) {
             self.camera = tab.camera;
             self.selected = tab.selected;
-            self.history = tab.history;
-            self.redo = tab.redo;
             self.rebuild();
         } else {
             self.rebuild();

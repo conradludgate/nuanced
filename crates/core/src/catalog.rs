@@ -293,6 +293,20 @@ impl Catalog {
     /// rebuilt. Multiple views share one projection of a model.
     // r[impl workspace.incremental]
     pub fn edited(&self, scope: &str, edit: &ModelEdit) -> Result<Self, String> {
+        self.edited_with_snapshot(scope, edit, None)
+    }
+
+    pub fn definition(&self, scope: &str) -> Option<&Arc<Definition>> {
+        self.definitions.get(scope)
+    }
+
+    /// A fork copies the definition at the time of the original action.
+    pub fn edited_with_snapshot(
+        &self,
+        scope: &str,
+        edit: &ModelEdit,
+        snapshot: Option<&Definition>,
+    ) -> Result<Self, String> {
         let mut next = self.clone();
         let mut affected = scope
             .strip_prefix('@')
@@ -366,7 +380,9 @@ impl Catalog {
                 }
                 let c = def.component_mut(component)?;
                 let t = c.template.as_ref().ok_or("select a template instance")?;
-                let mut fork = (*self.definitions[&format!("@{t}")]).clone();
+                let mut fork = snapshot
+                    .unwrap_or_else(|| &self.definitions[&format!("@{t}")])
+                    .clone();
                 fork.clear_ids();
                 c.template = Some(template.clone());
                 next.definitions.insert(name.clone(), Arc::new(fork));
