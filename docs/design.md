@@ -109,6 +109,12 @@ For example, Proxy and the control plane might need to coordinate a change to th
 
 During rollout, the shared view could show live evidence alongside the plan. A flag might indicate that 10% of eligible accounts use the new format, while traces show which format individual requests used. Reviewers could see where the rollout stands without changing the planned checkpoints.
 
+### Promote the final checkpoint
+
+By default, the team explicitly promotes the final checkpoint to make it the canonical architecture. Reaching 100% rollout alone leaves the canonical model unchanged. For example, the team may still need to verify that the old authentication path has been retired.
+
+A team could configure an integration to perform the same promotion automatically when its release workflow confirms completion.
+
 ## Share components across teams
 
 The Payments team checks its component definition into the company monorepo. The Checkout team finds Payments in the marketplace and references it in its own model. When Payments plans the migration, its maintainers can look up the teams that depend on it.

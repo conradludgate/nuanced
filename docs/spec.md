@@ -92,6 +92,12 @@ Space reserved for other checkpoints MUST NOT cause components or connections ab
 r[migration.stability]
 When moving between successive stages, Nuanced SHOULD preserve the positions of unchanged components wherever the changed components fit in the available space.
 
+r[migration.promotion]
+By default, making a migration's final checkpoint the canonical architecture MUST require an explicit user action.
+
+r[migration.automation]
+Teams SHOULD be able to configure an integration to perform the same promotion automatically when their chosen conditions are met.
+
 ## Controlling layout
 
 r[layout.persistence]
