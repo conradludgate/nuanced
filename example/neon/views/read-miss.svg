@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="640" viewBox="0 0 1120 640" role="img" aria-labelledby="title desc">
+<title id="title">Page reconstruction paused at interaction seven</title>
+<desc id="desc">The storage manager missed the local cache. A layer file is returning from object storage to the timeline. The next step is WAL redo.</desc>
+<defs>
+<marker id="teal" markerWidth="5" markerHeight="5" refX="4.5" refY="2.5" orient="auto"><path d="M0 0 5 2.5 0 5Z" fill="#007a70"/></marker>
+<marker id="violet" markerWidth="4" markerHeight="4" refX="3.8" refY="2" orient="auto"><path d="M0 0 4 2 0 4Z" fill="#7956b5"/></marker>
+<marker id="grey" markerWidth="5" markerHeight="5" refX="4.5" refY="2.5" orient="auto"><path d="M0 0 5 2.5 0 5Z" fill="#8da1ae"/></marker>
+<pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#dfe5e7"/></pattern>
+</defs>
+<rect width="1120" height="640" fill="#f9fbfc"/><rect y="94" width="1120" height="382" fill="url(#grid)"/>
+<g font-family="Arial, sans-serif" fill="#183449" font-size="17">
+<text x="32" y="33" font-size="14" font-weight="bold" letter-spacing="2" fill="#007a70">NEON   /   STORAGE</text>
+<text x="32" y="73" font-size="32" font-weight="bold">Reconstruct a page after a cache miss</text>
+<rect x="907" y="32" width="181" height="36" rx="18" fill="#ede6fb"/><text x="997" y="55" text-anchor="middle" font-size="15" font-weight="bold" fill="#6946a5">Paused · 7 of 11</text>
+<g fill="#eef4f7" stroke="#a6bbc8"><rect x="32" y="120" width="340" height="321" rx="16"/><rect x="485" y="120" width="342" height="321" rx="16"/></g>
+<g font-size="19" font-weight="bold"><text x="54" y="155">Primary compute</text><text x="507" y="155">Pageserver</text></g>
+<g fill="white" stroke="#8fa8b5" stroke-width="1.5">
+<rect x="51" y="195" width="126" height="62" rx="10"/><rect x="212" y="195" width="141" height="62" rx="10"/>
+<rect x="212" y="351" width="141" height="58" rx="10"/><rect x="504" y="195" width="124" height="62" rx="10"/>
+<rect x="663" y="351" width="145" height="58" rx="10" stroke-dasharray="5 4"/>
+</g>
+<g stroke="#7956b5" stroke-width="2.5" fill="#f4efff"><rect x="663" y="195" width="145" height="62" rx="10"/><rect x="937" y="195" width="151" height="62" rx="10"/></g>
+<g text-anchor="middle">
+<text x="114" y="232">PostgreSQL</text><text x="282" y="222">Storage</text><text x="282" y="242">manager</text><text x="282" y="386">Local file cache</text>
+<text x="566" y="232">Page service</text><text x="735" y="222">Timeline</text><text x="735" y="242">and layer map</text>
+<text x="735" y="386" fill="#536d7c">WAL redo</text><text x="1012" y="222">Object storage</text><text x="1012" y="242">S3</text>
+<g fill="none" stroke="#007a70" stroke-width="2.6" marker-end="url(#teal)"><path d="M177 226H211"/><path d="M261 257V350"/><path d="M353 213H503"/><path d="M628 213H662"/><path d="M808 213H936"/></g>
+<path d="M305 351V258" stroke="#7956b5" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#violet)"/>
+<g stroke="#8da1ae" stroke-width="2.3" stroke-dasharray="4 4" marker-end="url(#grey)"><path d="M714 257V350"/><path d="M757 351V258"/><path d="M663 241H629"/><path d="M504 241H354"/></g>
+<path d="M937 241H810" stroke="#7956b5" stroke-width="4" marker-end="url(#violet)"/>
+<circle cx="874" cy="241" r="14" fill="#e6dbff"/><circle cx="874" cy="241" r="7" fill="#7956b5"/>
+<g fill="#00695f" font-weight="bold" font-size="15">
+<text x="194" y="209">1</text><text x="244" y="309">2</text><text x="428" y="198">4 · GetPage</text><text x="645" y="198">5</text><text x="882" y="198">6 · Fetch</text></g>
+<g font-size="15" fill="#6946a5" font-weight="bold"><text x="327" y="304">3</text><text x="327" y="322">Miss</text><text x="886" y="277">7 · Layer file</text></g>
+<g fill="#536d7c" font-size="15"><text x="697" y="308">8</text><text x="775" y="308">9</text><text x="645" y="259">10</text><text x="428" y="263">11 · Page</text></g>
+</g>
+<rect x="32" y="481" width="1056" height="131" rx="16" fill="#193448"/>
+<text x="59" y="516" fill="#c9b5ff" font-size="14" font-weight="bold" letter-spacing="1.5">07   /   LAYER RECEIVED</text>
+<text x="59" y="552" fill="#fff" font-size="22" font-weight="bold">The pageserver has the layer it needs.</text>
+<text x="59" y="582" fill="#d2e3ea">Next, WAL redo reconstructs the requested page.</text>
+<g stroke-width="6" stroke-linecap="round"><path d="M727 550H1044" stroke="#637d8e"/><path d="M727 550H917" stroke="#65ddc5"/></g>
+<circle cx="917" cy="550" r="9" fill="#c9b5ff" stroke="#193448" stroke-width="3"/>
+<g fill="#d2e3ea" font-size="15"><text x="724" y="582">Read</text><text x="1048" y="582" text-anchor="end">Page returned</text></g>
+</g></svg>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1120" height="664" viewBox="0 0 1120 664" role="img" aria-labelledby="title desc">
+<title id="title">Moving WebSocket termination into Proxy</title>
+<desc id="desc">The original driver connects through a bridge to the proxy. The comparison marks the bridge and forwarding hop as removed and the new WebSocket destination as changed. In the final checkpoint the driver connects directly to Proxy.</desc>
+<defs>
+<marker id="t" markerWidth="4" markerHeight="4" refX="3.7" refY="2" orient="auto"><path d="M0 0 4 2 0 4Z" fill="#007a70"/></marker>
+<marker id="r" markerWidth="4" markerHeight="4" refX="3.7" refY="2" orient="auto"><path d="M0 0 4 2 0 4Z" fill="#b33e4a"/></marker>
+<pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#dfe5e7"/></pattern>
+<g id="driver"><rect x="212" y="-31" width="140" height="62" rx="10" fill="#193448"/><text x="282" y="6" font-weight="bold" fill="white">Driver</text></g>
+<g id="proxy"><rect x="906" y="-31" width="176" height="62" rx="10" fill="white" stroke="#8fa8b5" stroke-width="1.5"/><text x="994" y="6" font-weight="bold">Postgres proxy</text></g>
+</defs>
+<rect width="1120" height="664" fill="#f9fbfc"/>
+<rect x="184" y="107" width="936" height="488" fill="url(#grid)"/>
+<g font-family="Arial, sans-serif" fill="#183449" font-size="17">
+<text x="32" y="33" font-size="14" font-weight="bold" letter-spacing="2" fill="#007a70">NEON   /   MIGRATION</text>
+<text x="32" y="73" font-weight="bold" font-size="32">Moving WebSocket termination into Proxy</text>
+<path d="M32 105H1088M32 259H1088M32 448H1088M32 598H1088" stroke="#ccd8df"/>
+<g fill="#4b6676" font-size="14" letter-spacing="1.3" font-weight="bold"><text x="32" y="172">BEFORE</text><text x="32" y="341">DIFF</text><text x="32" y="511">AFTER</text></g>
+<text x="32" y="199">Separate bridge</text><text x="32" y="368">What changed</text><text x="32" y="538">Integrated</text>
+<g text-anchor="middle">
+<g transform="translate(0 181)">
+<use xlink:href="#driver"/><use xlink:href="#proxy"/>
+<rect x="535" y="-31" width="188" height="62" rx="10" fill="white" stroke="#8fa8b5" stroke-width="1.5"/>
+<text x="629" y="-3">WebSocket to</text><text x="629" y="17">TCP bridge</text>
+<g stroke="#007a70" stroke-width="3" marker-end="url(#t)"><path d="M352 0H534"/><path d="M723 0H905"/></g>
+<text fill="#00695f" x="444" y="-13">WebSocket</text><text fill="#00695f" x="814" y="-13">Postgres / TCP</text>
+</g>
+<g transform="translate(0 348)">
+<use xlink:href="#driver"/>
+<rect x="906" y="-31" width="176" height="62" rx="10" fill="#fff4d8" stroke="#b97910" stroke-width="2"/>
+<text x="994" y="-3" font-weight="bold">Postgres proxy</text><text x="994" y="18" fill="#825106" font-size="15">+ WebSocket input</text>
+<rect x="535" y="-31" width="188" height="62" rx="10" fill="#fff0ee" stroke="#b33e4a" stroke-dasharray="6 4" stroke-width="2"/>
+<text x="629" y="6" font-weight="bold" fill="#a33140">− Bridge removed</text>
+<g stroke="#b33e4a" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#r)"><path d="M352 -12H534"/><path d="M723 -12H905"/></g>
+<text fill="#a33140" x="444" y="-26" font-size="16">Old destination</text><text fill="#a33140" x="814" y="-26" font-size="16">− Forwarding hop</text>
+<path d="M352 14H387Q402 14 402 29V44Q402 59 417 59H841Q856 59 856 44V29Q856 14 871 14H905" fill="none" stroke="#007a70" stroke-width="3" marker-end="url(#t)"/>
+<text x="629" y="82" fill="#00695f" font-weight="bold" font-size="16">WebSocket now goes directly to Proxy</text>
+</g>
+<g transform="translate(0 523)">
+<use xlink:href="#driver"/><use xlink:href="#proxy"/>
+<path d="M352 0H905" stroke="#007a70" stroke-width="3" marker-end="url(#t)"/>
+<text fill="#00695f" x="629" y="-13">WebSocket</text>
+</g>
+</g>
+<text x="32" y="638" fill="#4b6676">The middle row compares two checkpoints. Only the top and bottom rows describe architectures.</text>
+</g></svg>

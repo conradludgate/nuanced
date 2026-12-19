@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1120" height="668" viewBox="0 0 1120 668" role="img" aria-labelledby="title desc">
+<title id="title">A pooled WebSocket session at two levels of detail</title>
+<desc id="desc">The driver connects through Proxy to Compute. Opening both shows the WebSocket upgrade, handshake, two cached lookups, and the handoff to PgBouncer and PostgreSQL.</desc>
+<defs>
+  <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#dfe5e7"/></pattern>
+  <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5 0 10Z" fill="#007a70"/></marker>
+  <marker id="back" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5 0 10Z" fill="#7956b5"/></marker>
+  <g id="driver"><rect x="32" y="-29" width="124" height="58" rx="11" fill="#193448"/><text x="94" y="-3" fill="white" font-weight="bold">Serverless</text><text x="94" y="17" fill="white">driver</text></g>
+  <g id="cache"><rect width="148" height="48" rx="9" fill="#f6f1ff" stroke="#bca8de"/><path d="M55 48V116" stroke="#7956b5" stroke-dasharray="5 4" stroke-width="2.5" marker-end="url(#back)"/><path d="M93 116V48" stroke="#007a70" stroke-width="2.5" marker-end="url(#tip)"/></g>
+</defs>
+<rect width="1120" height="668" fill="#f9fbfc"/>
+<rect y="94" width="1120" height="498" fill="url(#grid)"/>
+<g font-family="Arial, sans-serif" fill="#183449" font-size="17">
+<text x="32" y="33" font-size="14" font-weight="bold" letter-spacing="2" fill="#007a70">NEON   /   CONNECTIONS</text>
+<text x="32" y="73" font-size="32" font-weight="bold">A pooled WebSocket session</text>
+<g text-anchor="middle">
+<rect x="906" y="32" width="182" height="36" rx="18" fill="#def3ee"/><text x="997" y="55" fill="#00695f" font-size="15" font-weight="bold">Both caches warm</text>
+<use xlink:href="#driver" y="180"/>
+<g fill="#fff" stroke="#7895a4" stroke-width="1.5"><rect x="321" y="145" width="230" height="70" rx="12"/><rect x="835" y="145" width="230" height="70" rx="12"/></g>
+<g font-weight="bold" font-size="20"><text x="436" y="187">Proxy</text><text x="950" y="187">Primary compute</text></g>
+<g stroke="#007a70" stroke-width="3" marker-end="url(#tip)"><path d="M156 180H320"/><path d="M551 180H834"/></g>
+<g fill="#00695f" font-size="16"><text x="238" y="166">WebSocket</text><text x="693" y="166">Pooled connection</text></g>
+<path d="M32 256H1088" stroke="#ccd8df"/>
+<rect x="180" y="287" width="603" height="275" rx="16" fill="#eef4f7" stroke="#a6bbc8"/>
+<rect x="830" y="287" width="258" height="275" rx="16" fill="#eef4f7" stroke="#a6bbc8"/>
+<g text-anchor="start" font-weight="bold" font-size="19"><text x="201" y="318">Proxy</text><text x="851" y="318">Primary compute</text></g>
+<use xlink:href="#driver" y="462"/>
+<use xlink:href="#cache" x="439" y="321"/><use xlink:href="#cache" x="610" y="321"/>
+<text x="513" y="351">Project cache</text><text x="684" y="351">Address cache</text>
+<g fill="white" stroke="#8fa8b5" stroke-width="1.4">
+<rect x="202" y="437" width="103" height="50" rx="9"/><rect x="337" y="437" width="112" height="50" rx="9"/>
+<rect x="470" y="437" width="86" height="50" rx="9"/><rect x="605" y="437" width="158" height="50" rx="9"/>
+<rect x="854" y="437" width="210" height="50" rx="9"/><rect x="854" y="340" width="210" height="50" rx="9"/>
+</g>
+<text x="253" y="468">Upgrade</text><text x="393" y="468">Handshake</text><text x="513" y="468">Auth</text>
+<text x="684" y="468">Connector</text><text x="959" y="468">PgBouncer</text><text x="959" y="371">PostgreSQL</text>
+<g stroke="#007a70" stroke-width="3" marker-end="url(#tip)"><path d="M156 462H201"/><path d="M305 462H336"/><path d="M449 462H469"/><path d="M556 462H604"/><path d="M763 462H853"/><path d="M959 437V391"/></g>
+<g fill="#fff" stroke="#007a70" stroke-width="2.5"><circle cx="180" cy="462" r="5"/><circle cx="783" cy="462" r="5"/><circle cx="830" cy="462" r="5"/></g>
+<g font-size="15" font-weight="bold" fill="#00695f"><text x="166" y="424">1</text><text x="320" y="424">2</text><text x="459" y="424">3</text><text x="548" y="409">4</text><text x="580" y="424">6</text><text x="719" y="409">7</text><text x="806" y="424">9</text><text x="982" y="419">10</text></g>
+<g font-size="15" font-weight="bold" fill="#7956b5"><text x="477" y="409">5</text><text x="648" y="409">8</text></g>
+<g font-size="15" fill="#4b6676"><text x="253" y="518">WebSocket</text><text x="513" y="518">Role verified</text><text x="684" y="518">Target found</text><text x="959" y="518">Pooled endpoint</text></g>
+</g>
+<path d="M32 592H1088" stroke="#ccd8df"/>
+<path d="M34 628H74" stroke="#007a70" stroke-width="3" marker-end="url(#tip)"/><text x="86" y="634">Request</text>
+<path d="M190 628H230" stroke="#7956b5" stroke-width="3" stroke-dasharray="5 4" marker-end="url(#back)"/><text x="242" y="634">Reply</text>
+<circle cx="339" cy="628" r="5" stroke="#007a70" fill="white" stroke-width="2.5"/><text x="354" y="634">Port</text>
+<text x="1088" y="634" text-anchor="end" fill="#4b6676">Both lookups stay inside Proxy.</text>
+</g></svg>

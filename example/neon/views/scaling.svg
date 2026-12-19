@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="520" viewBox="0 0 1120 520" role="img" aria-labelledby="title desc">
+<title id="title">Scaling a running compute</title>
+<desc id="desc">A VM monitor signals pressure. The autoscaler agent reserves capacity with the Kubernetes scheduler. After approval, the agent requests a NeonVM resize that adjusts the same VM's allocation.</desc>
+<defs>
+<marker id="t" markerWidth="4" markerHeight="4" refX="3.7" refY="2" orient="auto"><path d="M0 0 4 2 0 4Z" fill="#007a70"/></marker>
+<marker id="v" markerWidth="4" markerHeight="4" refX="3.7" refY="2" orient="auto"><path d="M0 0 4 2 0 4Z" fill="#7956b5"/></marker>
+<pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#dfe5e7"/></pattern>
+</defs>
+<rect width="1120" height="520" fill="#f9fbfc"/><rect y="95" width="1120" height="355" fill="url(#grid)"/>
+<g font-family="Arial, sans-serif" fill="#183449" font-size="17">
+<text x="32" y="33" font-size="14" font-weight="bold" letter-spacing="2" fill="#007a70">NEON   /   AUTOSCALING</text>
+<text x="32" y="73" font-size="32" font-weight="bold">Scaling a running compute</text>
+<rect x="32" y="119" width="262" height="302" rx="16" fill="#eef4f7" stroke="#a6bbc8"/>
+<text x="56" y="155" font-size="19" font-weight="bold">Primary compute</text>
+<g text-anchor="middle">
+<g fill="white" stroke="#8fa8b5" stroke-width="1.5"><rect x="56" y="181" width="214" height="62" rx="10"/><rect x="56" y="331" width="214" height="62" rx="10"/><rect x="877" y="172" width="208" height="80" rx="10"/><rect x="496" y="331" width="188" height="62" rx="10"/></g>
+<rect x="496" y="172" width="188" height="80" rx="11" fill="#193448"/>
+<text x="163" y="218">VM monitor</text><text x="163" y="357">VM resources</text><text x="163" y="379" font-size="15" fill="#4b6676">CPU and memory</text>
+<text x="590" y="218" font-size="19" fill="white" font-weight="bold">Autoscaler agent</text>
+<text x="981" y="208">Kubernetes</text><text x="981" y="229">scheduler</text>
+<text x="590" y="368">NeonVM</text>
+<g fill="none" stroke="#007a70" stroke-width="3" marker-end="url(#t)"><path d="M270 212H495"/><path d="M684 192H876"/><path d="M590 252V330"/><path d="M496 362H271"/></g>
+<path d="M877 232H685" stroke="#7956b5" stroke-width="3" stroke-dasharray="6 4" marker-end="url(#v)"/>
+<g font-size="16" fill="#00695f" font-weight="bold"><text x="383" y="195">1 · Memory pressure</text><text x="780" y="177">2 · Reserve capacity</text><text x="383" y="347">5 · Apply allocation</text></g>
+<text x="780" y="259" fill="#7956b5" font-size="16" font-weight="bold">3 · Approved</text>
+</g>
+<text x="606" y="297" fill="#00695f" font-size="16" font-weight="bold">4 · Request resize</text>
+<path d="M32 450H1088" stroke="#ccd8df"/><text x="32" y="490" fill="#4b6676">The node has spare capacity in this example. The VM stays on the same node.</text>
+</g></svg>

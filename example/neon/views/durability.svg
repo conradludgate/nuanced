@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="620" viewBox="0 0 1120 620" role="img" aria-labelledby="title desc">
+<title id="title">Where the synchronous commit ends</title>
+<desc id="desc">Postgres waits for acknowledgement from a quorum of safekeepers. Pageservers receive committed WAL independently and upload layers to object storage. Broker messages carry status only.</desc>
+<defs>
+<marker id="t" markerWidth="4" markerHeight="4" refX="3.7" refY="2" orient="auto"><path d="M0 0 4 2 0 4Z" fill="#007a70"/></marker>
+<marker id="v" markerWidth="4" markerHeight="4" refX="3.7" refY="2" orient="auto"><path d="M0 0 4 2 0 4Z" fill="#7956b5"/></marker>
+<marker id="g" markerWidth="5" markerHeight="5" refX="4.7" refY="2.5" orient="auto"><path d="M0 0 5 2.5 0 5Z" fill="#667f90"/></marker>
+<pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#dfe5e7"/></pattern>
+</defs>
+<rect width="1120" height="620" fill="#f9fbfc"/><rect y="95" width="1120" height="490" fill="url(#grid)"/>
+<g font-family="Arial, sans-serif" fill="#183449" font-size="17">
+<text x="32" y="33" font-size="14" font-weight="bold" letter-spacing="2" fill="#007a70">NEON   /   DURABILITY</text>
+<text x="32" y="73" font-size="32" font-weight="bold">What does a commit wait for?</text>
+<rect x="32" y="124" width="443" height="181" rx="16" fill="#eef4f7" stroke="#a6bbc8"/>
+<text x="54" y="158" font-size="19" font-weight="bold">Primary compute</text>
+<g text-anchor="middle">
+<g fill="white" stroke="#8fa8b5" stroke-width="1.5"><rect x="54" y="196" width="131" height="70" rx="10"/><rect x="306" y="196" width="148" height="70" rx="10"/></g>
+<text x="119" y="237">PostgreSQL</text><text x="380" y="237">WAL proposer</text>
+<g fill="none" stroke="#007a70" stroke-width="3" marker-end="url(#t)"><path d="M185 211H305"/><path d="M454 211H652"/></g>
+<g stroke="#7956b5" stroke-dasharray="6 4" stroke-width="3" marker-end="url(#v)"><path d="M652 250H455"/><path d="M306 250H186"/></g>
+<g font-size="15" font-weight="bold"><text x="246" y="197" fill="#007a70">1 · Records</text><text x="555" y="197" fill="#007a70">2 · Propose WAL</text>
+<text x="554" y="276" fill="#7956b5">3 · Quorum confirms</text><text x="246" y="276" fill="#7956b5">4 · Commit</text></g>
+<rect x="653" y="185" width="203" height="92" rx="12" fill="#193448"/>
+<text x="754" y="225" font-size="20" font-weight="bold" fill="white">Safekeepers</text><text x="754" y="251" font-size="16" fill="#ace7db">WAL durability</text>
+<path d="M755 277V450" stroke="#007a70" stroke-width="3" marker-end="url(#t)"/>
+<rect x="653" y="452" width="203" height="80" rx="12" fill="#e0f5ef" stroke="#007a70"/>
+<text x="754" y="486" font-weight="bold" font-size="19">Pageservers</text><text x="754" y="511" font-size="16">Index WAL in layers</text>
+<rect x="944" y="329" width="146" height="70" rx="11" fill="white" stroke="#8fa8b5"/>
+<text x="1017" y="360">Storage</text><text x="1017" y="380">broker</text>
+<g fill="none" stroke="#667f90" stroke-width="2.4" stroke-dasharray="3 5" marker-end="url(#g)">
+<path d="M856 231H1005Q1017 231 1017 243V328"/><path d="M1017 399V480Q1017 492 1005 492H857"/></g>
+<g font-size="15" fill="#456379"><text x="953" y="216">Publish status</text><text x="945" y="517">Discover source</text></g>
+<rect x="290" y="452" width="185" height="80" rx="12" fill="white" stroke="#8fa8b5"/>
+<text x="382" y="486" font-weight="bold">Object storage</text><text x="382" y="511">S3</text>
+<path d="M653 492H476" stroke="#007a70" stroke-width="3" marker-end="url(#t)"/>
+<text x="564" y="477" fill="#00695f" font-size="16">Upload layers</text>
+</g>
+<text x="771" y="369" font-size="16" fill="#00695f">Committed WAL</text>
+<text x="34" y="364" font-size="14" letter-spacing="1.6" fill="#007a70" font-weight="bold">BACKGROUND INGESTION</text>
+<text x="34" y="396" font-size="19">The commit can finish before the layer upload.</text>
+<path d="M32 564H1088" stroke="#ccd8df"/><text x="34" y="598" fill="#456379">Dotted lines carry timeline status. The WAL stream goes straight to the pageserver.</text>
+</g></svg>
