@@ -71,7 +71,7 @@ impl Editor {
             );
         });
     }
-    pub fn inspect_click(&mut self, p: XY) -> bool {
+    pub fn inspect_click(&mut self, p: XY, double: bool) -> bool {
         let hit = self.scene.hit(p).map(str::to_string);
         if let Some(pick) = self.picking.take() {
             self.status.clear();
@@ -107,10 +107,37 @@ impl Editor {
             if let Some(via) = self.scene.waypoint(&self.project.model, key)
                 && close(via)
             {
-                self.gesture = Some(Gesture::Guide(key.clone(), p));
+                let key = key.clone();
+                if double {
+                    self.edit(|l| {
+                        l.routes.remove(&key);
+                    });
+                } else {
+                    self.status = "Drag to change clearance · Double-click to remove guide".into();
+                    self.gesture = Some(Gesture::Guide(key, p));
+                }
                 return true;
             }
         }
+        if let Some((port, anchor)) = self.hit_port(close) {
+            self.selected = Some(port.node.clone());
+            if double {
+                if self.project.layout.anchors.contains_key(&port) {
+                    self.edit(|l| {
+                        l.anchors.remove(&port);
+                    });
+                }
+            } else {
+                self.status =
+                    "Drag vertically to anchor · Double-click for automatic placement".into();
+                self.gesture = Some(Gesture::Anchor(port, p, anchor.y));
+            }
+            return true;
+        }
+        false
+    }
+
+    fn hit_port(&self, close: impl Fn(XY) -> bool) -> Option<(Port, XY)> {
         let m = &self.project.model;
         for id in self.scene.order.iter().rev() {
             let node = &m.nodes[id];
@@ -121,15 +148,14 @@ impl Editor {
                         name: name.clone(),
                         output,
                     };
-                    if close(self.scene.anchor(m, &port)) {
-                        self.selected = Some(id.clone());
-                        self.gesture = Some(Gesture::Anchor(port, p));
-                        return true;
+                    let anchor = self.scene.anchor(m, &port);
+                    if close(anchor) {
+                        return Some((port, anchor));
                     }
                 }
             }
         }
-        false
+        None
     }
 
     // r[impl layout.inspector]

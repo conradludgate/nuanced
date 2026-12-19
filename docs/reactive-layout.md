@@ -16,16 +16,16 @@ Run `cargo run --locked -p nuanced-desktop -- example/reactive` from the workspa
 
 ![Proxy A and Proxy B aligned in the constraint inspector](constraints.png)
 
-1. Open **Commands → Open constraint inspector**. Click blank space to see all rules or select a component to narrow the list. Purple dashed lines show relationships. A square on the wire is a route guide.
+1. Open **Commands → Open constraint inspector**. Click blank space to see all rules or select a component to narrow the list. Purple dashed lines show relationships. The Proxy B to database wire starts with automatic routing.
 2. Drag the header of Proxy B to the right. The left edges stay aligned. Ghost outlines show previous positions. The solver moves A with B and the editor records B's placement. Undo the move.
 3. Select Proxy A and choose **Pin**. Try the same drag. Required alignment and the pin now restrict B's horizontal movement. Undo the pin. Collapse A and watch B maintain the specified gap below it.
 4. Select a child and choose **Align left**, **Align top**, **Right of** or **Below**, then click a sibling. The first selection is positioned relative to the second. Escape cancels picking. Change a gap in increments of eight units. Click the strength to cycle it. Amber marks unmet soft relationships and red marks conflicting required ones. Disable a rule to suspend it, remove a local rule or restore an inherited default.
-5. Drag a port vertically to set its anchor. Select its owner to restore automatic alignment. Choose **Route … past** on a source, click another sibling as the obstacle, choose a side in the inspector and drag the square to adjust clearance.
+5. Drag a port vertically to set its anchor. Double-click the port to restore automatic alignment. Choose **Route … past** on a source, click another sibling as the obstacle, choose a side in the inspector and drag the square to adjust clearance. Double-click the square to remove the guide. Both resets support undo. Moving less than four screen pixels along the relevant axis leaves the setting unchanged.
 6. Search for **Open layout overview**, then return to **review**. Each layout retains its own pending edits and undo history. **Save writes all edited views**. Check `git diff -- example/reactive` and reopen. The command palette also switches seed engines and toggles experimental physics. Those two preferences are local to the session.
 
 ### Dragging inside a container
 
-Drag the **Authenticate** header down inside Proxy A. Proxy A grows and Proxy B follows, keeping the 56-unit gap. The route through that gap moves too. Drag back to shrink the stack or press Escape to cancel. Try moving **Token cache** to resize both Authenticate and Proxy A. Releasing saves only the dragged component’s local placement in the pending edit.
+Drag the **Authenticate** header down inside Proxy A. Proxy A grows and Proxy B follows, keeping the 56-unit gap. The wire from Proxy B to the database follows its port. Drag back to shrink the stack or press Escape to cancel. Try moving **Token cache** to resize both Authenticate and Proxy A. Releasing saves only the dragged component’s local placement in the pending edit.
 
 ![Dragging Authenticate down with the previous positions outlined](reflow.png)
 

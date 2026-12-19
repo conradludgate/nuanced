@@ -174,7 +174,8 @@ impl Scene {
         } else if e.to.node == e.scope {
             a.x + 12.
         } else if e.scope.is_empty() && b.x - a.x > 40. {
-            b.x - 18.
+            // Give steep runs room to bend without hugging the destination.
+            b.x - ((a.y - b.y).abs() * 0.35).clamp(18., (b.x - a.x) * 0.5)
         } else {
             (a.x + b.x) * 0.5
         };

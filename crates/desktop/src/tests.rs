@@ -294,10 +294,40 @@ fn inspect_drag_switch_and_save(cx: &mut TestAppContext) {
         let file = file.unwrap();
         fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
     }
+    fs::write(
+        dir.path().join("guided.kdl"),
+        include_str!("../../kdl/tests/guided.kdl"),
+    )
+    .unwrap();
     let project = Project::open(dir.path()).unwrap();
     let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
     cx.simulate_resize(size(px(1280.), px(780.)));
     keys(cx, "ctrl-shift-p i n s p enter");
+    cx.run_until_parked();
+    // Tiny pointer movements must not create edits. Double-clicking each
+    // handle restores automatic routing and each change is undoable.
+    let (port, guide) = view.read_with(cx, |v, _| {
+        let m = &v.project.model;
+        let edge = m.links.iter().find(|e| e.name == "direct").unwrap();
+        (
+            v.scene.anchor(m, &edge.to),
+            v.scene.waypoint(m, "direct").unwrap(),
+        )
+    });
+    for handle in [port, guide] {
+        let at = view.read_with(cx, |v, _| v.camera.screen(handle));
+        drag(cx, at, at + pt(1., 2.));
+    }
+    view.read_with(cx, |v, _| assert!(!v.project.dirty()));
+    for handle in [port, guide] {
+        view.update(cx, |v, _| assert!(v.inspect_click(handle, true)));
+    }
+    view.read_with(cx, |v, _| {
+        assert!(v.project.layout.anchors.is_empty());
+        assert!(v.project.layout.routes.is_empty());
+    });
+    keys(cx, "ctrl-z ctrl-z");
+    cx.simulate_click(pixel(pt(40., 100.)), Modifiers::default());
     cx.run_until_parked();
     // Click +8 on the local column constraint, then undo the change.
     let target = cx.debug_bounds("gap-column-8").unwrap().center();

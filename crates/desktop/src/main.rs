@@ -99,7 +99,7 @@ fn viewport(w: &Window) -> XY {
 enum Gesture {
     Pan { at: XY, origin: XY },
     Move { id: String, at: XY, start: XY },
-    Anchor(nuanced_core::Port, XY),
+    Anchor(nuanced_core::Port, XY, f32),
     Guide(String, XY),
 }
 struct Editor {
@@ -301,7 +301,7 @@ impl Editor {
         self.status.clear();
         self.transition = None;
         let p = self.camera.world(at);
-        if self.inspect && self.inspect_click(p) {
+        if self.inspect && self.inspect_click(p, e.click_count == 2) {
             return;
         }
         self.selected = self.scene.hit(p).map(str::to_owned);
@@ -344,24 +344,31 @@ impl Editor {
                     target,
                 );
             }
-            Some(Gesture::Anchor(port, _)) => {
+            Some(Gesture::Anchor(port, at, start_y)) => {
+                let dy = self.camera.world(p).y - at.y;
+                if dy.abs() * self.camera.scale < 4. {
+                    self.scene.anchors.clone_from(&self.project.layout.anchors);
+                    return;
+                }
                 let r = self.scene.boxes[&port.node];
-                let f = ((self.camera.world(p).y - r.pos.y) / r.size.y).clamp(0., 1.);
+                let f = ((start_y + dy - r.pos.y) / r.size.y).clamp(0., 1.);
                 self.scene
                     .anchors
                     .insert(port.clone(), (f * 100.).round() / 100.);
             }
-            Some(Gesture::Guide(name, _)) => {
+            Some(Gesture::Guide(name, at)) => {
                 let g = self.scene.guides.get_mut(name).unwrap();
-                let r = self.scene.boxes[&g.obstacle];
-                let point = self.camera.world(p);
-                let gap = match g.side {
-                    nuanced_core::Side::Above => r.pos.y - point.y,
-                    nuanced_core::Side::Below => point.y - r.end().y,
-                    nuanced_core::Side::Left => r.pos.x - point.x,
-                    nuanced_core::Side::Right => point.x - r.end().x,
+                let delta = self.camera.world(p) - *at;
+                let change = match g.side {
+                    nuanced_core::Side::Above => -delta.y,
+                    nuanced_core::Side::Below => delta.y,
+                    nuanced_core::Side::Left => -delta.x,
+                    nuanced_core::Side::Right => delta.x,
                 };
-                g.gap = (gap.round() as i32).max(4);
+                g.gap = self.project.layout.routes[name].gap;
+                if change.abs() * self.camera.scale >= 4. {
+                    g.gap = (g.gap + change.round() as i32).max(4);
+                }
             }
             None => {}
         }
@@ -371,22 +378,17 @@ impl Editor {
         self.motion(xy(e.position));
         let before = self.before_drag.take();
         match self.gesture.take() {
-            Some(Gesture::Anchor(port, at)) => {
-                if (at.y - self.camera.world(xy(e.position)).y).abs() < 0.5 {
-                    self.rebuild()
-                } else {
+            Some(Gesture::Anchor(port, ..)) => {
+                if self.scene.anchors.get(&port) != self.project.layout.anchors.get(&port) {
                     let value = self.scene.anchors[&port];
                     self.edit(|l| {
                         l.anchors.insert(port, value);
                     });
                 }
             }
-            Some(Gesture::Guide(key, at)) => {
-                let delta = at - self.camera.world(xy(e.position));
-                if delta.x.abs() + delta.y.abs() < 0.5 {
-                    self.rebuild()
-                } else {
-                    let value = self.scene.guides[&key].clone();
+            Some(Gesture::Guide(key, _)) => {
+                let value = self.scene.guides[&key].clone();
+                if value != self.project.layout.routes[&key] {
                     self.edit(|l| {
                         l.routes.insert(key, value);
                     });

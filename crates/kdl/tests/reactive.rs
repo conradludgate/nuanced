@@ -168,6 +168,7 @@ fn deterministic_collision_experiment() {
 #[test]
 fn route_tracks_obstacle_and_anchor() {
     let d = fixture();
+    fs::write(d.path().join("guided.kdl"), include_str!("guided.kdl")).unwrap();
     let mut p = Project::open(d.path()).unwrap();
     let m = &p.model;
     let direct = m.links.iter().find(|e| e.name == "direct").unwrap();
@@ -259,6 +260,7 @@ fn sparse_overrides_and_axis_priority_round_trip() {
 #[test]
 fn nested_drag_updates_ancestors_and_route() {
     let d = fixture();
+    fs::write(d.path().join("guided.kdl"), include_str!("guided.kdl")).unwrap();
     let p = Project::open(d.path()).unwrap();
     let (m, l) = (&p.model, &p.layout);
     for physics in [false, true] {

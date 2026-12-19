@@ -8,8 +8,6 @@ layout review {
     place db 870 180
     align-left column proxy-b proxy-a
     below stack proxy-b proxy-a gap=56
-    route direct below=proxy-a gap=24
-    anchor db.direct 0.75
 }
 layout overview {
     place db 680 100
