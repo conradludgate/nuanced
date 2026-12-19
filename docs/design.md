@@ -53,6 +53,19 @@ The template names the ports involved. A team adding Proxy A to a shard wires th
 
 The wiring tells Nuanced where the call goes. To follow it inside Compute through PgBouncer to Postgres, Compute could publish its own flow starting at the connected input. If several flows start there, the reader could choose which one to follow.
 
+### Proposal — choose among named examples
+
+The Proxy team could package two examples of connection establishment. A reader investigating a cache miss can select that example directly and follow a predictable sequence.
+
+| Example | Required Proxy ports | After the cache lookup |
+| --- | --- | --- |
+| Cache hit | pq, Compute | Use the cached result and connect to Compute. |
+| Cache miss | pq, control plane, Compute | Fetch the result from the control plane, then connect to Compute. |
+
+In this simplified model, leaving the control plane port disconnected rules out the cache miss example. It tells us nothing about whether a real request will hit the cache.
+
+Simple Boolean conditions could narrow the choices further. For example, setting `cacheHit` to false selects the miss path if it is available. If the control plane is disconnected, neither example fits that choice. For exploration, the reader could ask Nuanced to pick randomly among the remaining eligible examples.
+
 ## Follow a request through a change
 
 Imagine Checkout calls Payments to authorise a purchase. From Checkout's perspective, Payments is one box. Zoom into Payments and the request passes through a router to a processor. Zoom back out and the diagram shows the call from Checkout to Payments again.

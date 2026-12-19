@@ -132,7 +132,16 @@ r[flow.template]
 A component author SHOULD be able to publish a flow with a template using logical ports to refer to interactions with external components.
 
 r[flow.instance]
-Once the ports required by a published flow are connected, Nuanced SHOULD automatically make the flow available on that instance using its own connections.
+Nuanced SHOULD automatically offer applicable published examples on each instance using its own connections.
+
+r[flow.eligibility]
+Nuanced SHOULD exclude an example from the available paths on an instance if any port required by that example is disconnected.
+
+r[flow.conditions]
+An author SHOULD be able to express simple Boolean conditions that further restrict which examples apply.
+
+r[flow.selection]
+A reader SHOULD be able to choose an eligible example by name or request a random choice among eligible examples. If none qualify, Nuanced SHOULD report that no example matches.
 
 ## Proposal — model backlinks
 
