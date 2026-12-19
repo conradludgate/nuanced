@@ -145,6 +145,21 @@ The architecture model could describe components, their internal structure and c
 
 A layout algorithm could seed a new diagram. People and agents could adjust the result. When a processor is added, the layout needs a way to distinguish positions worth preserving from space it can reuse.
 
+### Edit in text and on the canvas
+
+A typical workflow is to describe the architecture in text, open the diagram and arrange components visually. Both the model and the layout support editing in either direction. People and agents can edit either file directly. A connection added on the canvas appears in the model text, and a placement edited in text appears on the canvas.
+
+Graphical edits should produce small, reviewable Git diffs. For example, dragging Proxy A horizontally changes only its horizontal position in the layout file. The model file stays untouched. This example uses illustrative syntax.
+
+```diff
+ shard-a/proxy:
+-  x: 240
++  x: 320
+   y: 100
+```
+
+A useful round-trip check is to open and save both files without edits and expect an empty Git diff. After a single edit, unrelated formatting, comments and entry order should survive.
+
 ### Save and share a layout
 
 A Proxy engineer saves a layout with Proxy and Compute expanded in shard A and shares a link with a colleague. Opening it brings the connection pool and PgBouncer into view together, with the engineer's placements intact. Shard B can stay collapsed because the layout records expansion by instance.

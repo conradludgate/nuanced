@@ -98,6 +98,20 @@ By default, making a migration's final checkpoint the canonical architecture MUS
 r[migration.automation]
 Teams SHOULD be able to configure an integration to perform the same promotion automatically when their chosen conditions are met.
 
+## Authoring
+
+r[authoring.text]
+People and agents MUST be able to edit both the architecture model and the layout directly in human-readable text files without running the graphical editor.
+
+r[authoring.graphical]
+The graphical editor MUST reflect edits to either file when opened and save graphical changes to the corresponding model or layout text.
+
+r[authoring.roundtrip]
+Opening and saving a model or layout without edits MUST leave its contents byte-for-byte unchanged.
+
+r[authoring.diff]
+Saving a graphical edit MUST limit changes to the affected definitions and references, preserving unrelated formatting, comments and entry order.
+
 ## Controlling layout
 
 r[layout.persistence]
