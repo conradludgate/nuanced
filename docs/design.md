@@ -93,16 +93,22 @@ Authors can write instance definitions without UUIDs. When a tool first needs a 
 
 Opening a project and saving it unchanged leaves the files untouched. For example, if a tool needs a UUID for Proxy A, it leaves Proxy B alone.
 
+### Proposal — use TypeID for references
+
+[TypeID](https://github.com/jetify-com/typeid) gives a UUIDv7 a 26-character base32 representation and a type prefix. For example, `inst_01h2xcejqtf2nbrexx3vqjhp41` identifies an instance. A tool expecting an instance could flag a template reference such as `tpl_…` before looking it up.
+
+The prefix describes the kind of object. Both Proxy and Compute would use `inst_`, so renaming a service or changing its attributes leaves its references intact. Files would retain the full identifier even when a view abbreviates it.
+
 ### Proposal — find instances with attributes
 
 Two instances can both be called Proxy. A reader could find them by combining attributes, then follow a reference to one particular instance. The identifiers below are abbreviated for readability.
 
-| Display name | application | shard | UUID (abbreviated) |
+| Display name | application | shard | TypeID (abbreviated) |
 | --- | --- | --- | --- |
-| Proxy | proxy | a | 7f21 |
-| Proxy | proxy | b | 94ce |
+| Proxy | proxy | a | `inst_…hp41` |
+| Proxy | proxy | b | `inst_…94ce` |
 
-Selecting `application=proxy` finds both. Adding `shard=a` narrows the selection today, but a rollout might put a second Proxy in that shard. A saved placement referencing UUID `7f21…` should still apply to just the original instance.
+Selecting `application=proxy` finds both. Adding `shard=a` narrows the selection today, but a rollout might put a second Proxy in that shard. A saved placement referencing `inst_…hp41` should still apply to just the original instance.
 
 A selector can match many instances. If an operation needs exactly one, the editor could show ambiguous matches for the author to resolve.
 
