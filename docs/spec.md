@@ -1,6 +1,6 @@
 # Nuanced product requirements
 
-This draft describes the intended product. Release scope is still open. **MUST** marks required behaviour and **SHOULD** marks a design preference. Proposals are under consideration. Stretch goals are optional capabilities. Requirements in those sections apply only if the capability is adopted. See the [design notes](design.md) for examples and open questions.
+This draft describes the intended product. The [v1 scope proposal](v1.md) groups requirements by release priority. **MUST** marks required behaviour and **SHOULD** marks a design preference. Proposals are under consideration. Stretch goals are optional capabilities. Requirements in those sections apply only if the capability is adopted. See the [design notes](design.md) for examples and open questions.
 
 ## Terms
 
