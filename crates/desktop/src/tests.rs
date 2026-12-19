@@ -143,13 +143,18 @@ fn snapshots() -> anyhow::Result<()> {
 // r[verify layout.collapse.restore]
 // r[verify layout.human]
 #[gpui::test]
-fn generate_cancel_and_restore(cx: &mut TestAppContext) {
+fn reset_cancel_and_restore(cx: &mut TestAppContext) {
     let project = Project::open(STUDY).unwrap();
     let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
     cx.simulate_resize(size(px(1280.), px(780.)));
     cx.run_until_parked();
     let click = |cx: &mut VisualTestContext, at| cx.simulate_click(pixel(at), Modifiers::default());
-    click(cx, pt(button_x(1280., 1) + 24., 32.));
+    assert!(
+        !BUTTONS
+            .iter()
+            .any(|(action, _)| matches!(action, Action::ResetLayout))
+    );
+    keys(cx, "ctrl-shift-p r e s e t enter");
     view.read_with(cx, |v, _| assert_eq!(v.scene.boxes.len(), 5));
     for id in ["proxy-a", "db"] {
         let at = view.read_with(cx, |v, _| {

@@ -247,13 +247,14 @@ impl Editor {
             );
         }
         b.text(pt(58., 18.), "Nuanced", 20., WHITE, 102., true);
-        if size.x > 735. {
+        let name_width = button_x(size.x, 0) - 200.;
+        if name_width > 93. {
             b.text(
                 pt(180., 22.),
                 &self.project.name,
                 14.,
                 0xb6c8da,
-                size.x - 642.,
+                name_width,
                 false,
             );
         }

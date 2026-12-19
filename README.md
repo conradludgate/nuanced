@@ -25,8 +25,8 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 | Drag the background, scroll, click Fit | Pan, zoom about the pointer, fit the diagram |
 | Drag a component, press Escape during a drag | Move it or cancel the move |
 | Search for “engine” in the palette | Switch between the built-in layered layout and Graphlay for generated positions |
-| Generate | Clear placements and expansions in memory and fit a fresh layout |
-| Ctrl/Cmd+Z | Undo an edit, including Generate |
+| Commands → Reset layout | Clear manual positions and collapse all groups in memory. Save to write the reset to disk. |
+| Ctrl/Cmd+Z | Undo an edit, including Reset layout |
 | Ctrl/Cmd+S | Save changes to the layout file in the checkout |
 
 **Save writes to the project you opened.** Use a copy of the example if you want to experiment without changing tracked files. Run `git diff -- example/neon/format` to inspect your edit. The editor reads the [draft-1 connection study](example/neon/format/), including definitions in subdirectories. Edit the model in text and reopen to reload. Flow and migration declarations are left untouched.

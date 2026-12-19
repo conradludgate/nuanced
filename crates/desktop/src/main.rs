@@ -116,20 +116,19 @@ enum Action {
     Commands,
     SwitchEngine,
     ToggleGroup,
-    Generate,
+    ResetLayout,
     Undo,
     Fit,
     Save,
 }
-const BUTTONS: [(Action, &str); 5] = [
+const BUTTONS: [(Action, &str); 4] = [
     (Action::Commands, "Commands"),
-    (Action::Generate, "Generate"),
     (Action::Undo, "Undo"),
     (Action::Fit, "Fit"),
     (Action::Save, "Save"),
 ];
 fn button_x(width: f32, i: usize) -> f32 {
-    width - 442. + 86. * i as f32
+    width - 12. - 86. * (BUTTONS.len() - i) as f32
 }
 
 impl Editor {
@@ -194,13 +193,13 @@ impl Editor {
                     self.edit(|l| l.toggle(&id))
                 }
             }
-            Action::Generate => {
+            Action::ResetLayout => {
                 self.edit(|l| {
                     l.expanded.clear();
                     l.places.clear()
                 });
                 self.action(Action::Fit, w);
-                self.status = "Generated layout   ·   Undo to restore".into();
+                self.status = "Layout reset   ·   Undo to restore".into();
             }
             Action::Undo => {
                 if let Some(l) = self.history.pop() {

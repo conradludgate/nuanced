@@ -34,11 +34,11 @@ impl Editor {
             Action::SwitchEngine,
             format!("Switch layout engine to {next}"),
         ));
-        commands.push((Action::Generate, "Generate fresh layout".into()));
         if !self.history.is_empty() {
             commands.push((Action::Undo, "Undo last edit".into()))
         }
         commands.push((Action::Save, "Save layout".into()));
+        commands.push((Action::ResetLayout, "Reset layout".into()));
         Palette {
             query: String::new(),
             selected: 0,
@@ -154,7 +154,14 @@ impl Palette {
                     .when(i == self.selected, |d| {
                         d.bg(rgb(0xd5f6ee)).text_color(rgb(0x006357))
                     })
-                    .child(label.clone())
+                    .child(div().flex().flex_col().child(label.clone()).when(
+                        matches!(action, Action::ResetLayout),
+                        |d| {
+                            d.child(div().text_size(px(12.)).text_color(rgb(0x586b83)).child(
+                                "Clear manual positions and collapse all groups. Undo to restore.",
+                            ))
+                        },
+                    ))
                     .when(i == self.selected, |d| {
                         d.child(div().text_size(px(12.)).child("Enter"))
                     })
