@@ -1,0 +1,17 @@
+[package]
+name = "nuanced-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nuanced-core = { path = "../core" }
+nuanced-kdl = { path = "../kdl" }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["wayland", "x11"] }
+anyhow = "1"
+
+[dev-dependencies]
+gpui = { version = "=0.3.0", features = ["test-support"] }
+tempfile = "3"
+gpui_platform = { version = "=0.3.0", features = ["test-support"] }

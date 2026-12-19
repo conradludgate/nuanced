@@ -2,7 +2,22 @@
 
 The first question for the [desktop milestone](v1.md#first-working-milestone) is whether a reader can follow a connection through an expanded diagram, move one object and trust the resulting Git diff. Test that workflow at three levels. Check the graph and saved bytes in Rust, drive the canvas through GPUI, then inspect the pixels and timing on a real desktop.
 
-This is a plan. There is no Nuanced test runner yet.
+## Run the milestone checks
+
+From the repository root, enter `nix-shell` on NixOS. The default suite exercises both layout engines, KDL persistence and GPUI input. Run the capture test separately on a machine with fonts and a supported headless GPU renderer.
+
+```sh
+cargo test --locked --workspace
+cargo test --locked -p nuanced-desktop snapshots -- --ignored
+tracey query validate
+tracey query status
+```
+
+[Tracey configuration](../.config/tracey/config.styx) connects [requirements](spec.md) to Rust comments such as `r[impl layout.git]` and `r[verify layout.git]`. Use `tracey query rule layout.git` to inspect an individual requirement. Coverage counts references. Review the assertions to assess behaviour.
+
+GPUI 0.3's headless wgpu renderer produced the collapsed, expanded and moved frames under `target/frames/` on Linux at 1280 × 780 and scale 1. The capture test checks dimensions and distinct header and canvas pixels. Review the routes visually before updating the [README image](connection-study.png). There is no automated image baseline comparison yet.
+
+For an initial native timing check, run `NUANCED_MEASURE_PAN=1 cargo run --locked -p nuanced-desktop` from the repository root. The window pans automatically and exits. The probe discards 20 warm-up intervals and records 120 GPUI frame callback intervals. A Linux debug run at 1280 × 780 with 11 visible nodes and 13 links gave p50 16.68 ms and p95 17.64 ms. 49 of 120 intervals exceeded 16.7 ms. These numbers include display pacing. Input latency and large-graph performance remain unmeasured.
 
 ## The first regression test
 

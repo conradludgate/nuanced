@@ -1,14 +1,36 @@
 # Nuanced
 
-Nuanced is a proposed architecture diagram tool for exploring systems at different levels of detail, following requests and planning migrations.
+Nuanced is a native architecture diagram editor for exploring systems at different levels of detail. Request flows and migrations are planned.
 
 Imagine following a purchase from Checkout to Payments. Zoom into Payments to see how the router chooses a processor. Step through a migration to see the new processor take over while the rest of the diagram stays in place.
 
 The goal is to keep the architecture model in Git so teams can share component definitions and arrange their own views of the same system.
 
-## Project status
+## Try the connection study
 
-Nuanced is in the design phase. There is no runnable implementation yet.
+Run from the repository root with Rust 1.100 and the GPUI platform dependencies. On NixOS, enter `nix-shell` first with rustup available.
+
+```sh
+cargo run --locked -p nuanced-desktop -- example/neon/format
+```
+
+![Two Proxy instances reach the same compute through pooled and direct ports](docs/connection-study.png)
+
+The editor opens the first layout it finds in sorted project files. Without a saved layout it generates a collapsed view. Try moving the connector inside Proxy A, collapsing Proxy A while Compute stays open and expanding it again.
+
+| Control | Action |
+| --- | --- |
+| Double-click a group, click its plus or minus, or press Enter after selecting it | Expand or collapse |
+| Drag the background, scroll, press F | Pan, zoom about the pointer, fit the diagram |
+| Drag a component, press Escape during a drag | Move it or cancel the move |
+| L | Switch between the built-in layered layout and Graphlay for generated positions |
+| Generate | Clear placements and expansions in memory and fit a fresh layout |
+| Ctrl/Cmd+Z | Undo an edit, including Generate |
+| Ctrl/Cmd+S | Save changes to the layout file in the checkout |
+
+**Save writes to the project you opened.** Use a copy of the example if you want to experiment without changing tracked files. Run `git diff -- example/neon/format` to inspect your edit. The editor reads the [draft-1 connection study](example/neon/format/), including definitions in subdirectories. Edit the model in text and reopen to reload. Flow and migration declarations are left untouched.
+
+## Project documents
 
 - [Design notes](docs/design.md) walk through the Payments example, proposed integrations and open questions.
 - [Draft specification](docs/spec.md) describes the intended behaviour using [Tracey](https://tracey.bearcove.eu/) requirement identifiers.

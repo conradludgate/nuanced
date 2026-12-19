@@ -59,4 +59,4 @@ The candidate uses the third form. Every edge reads left to right with a key, an
 
 **Keep snapshot storage open.** Commit 5 adds a whole checkpoint. A reviewer looking for the removed bridge will find the [visual comparison](../views/migration.svg) more helpful than the Git additions alone.
 
-The sample files use KDL v2 syntax. The meaning of the nodes is experimental. There is no Nuanced implementation of these rules yet. Evidence keys in comments refer to the [public source index](../SOURCES.md).
+The sample files use KDL v2 syntax. The [desktop prototype](../../../README.md#try-the-connection-study) loads the model and edits the layout. Flows and migrations remain design examples. Evidence keys in comments refer to the [public source index](../SOURCES.md).

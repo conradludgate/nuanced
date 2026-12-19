@@ -1,0 +1,272 @@
+use super::*;
+use nuanced_core::Port;
+const INK: u32 = 0x15273b;
+const SUB: u32 = 0x586b83;
+const TEAL: u32 = 0x007d72;
+const PURPLE: u32 = 0x7351c5;
+const PAPER: u32 = 0xf5f7fa;
+const WHITE: u32 = 0xffffff;
+
+pub fn pixel(p: XY) -> Point<Pixels> {
+    point(px(p.x), px(p.y))
+}
+struct Brush<'a> {
+    w: &'a mut Window,
+    cx: &'a mut App,
+}
+impl Brush<'_> {
+    fn rect(&mut self, p: XY, s: XY, r: f32, bg: u32, line: u32) {
+        let bounds = Bounds::new(pixel(p), size(px(s.x), px(s.y)));
+        self.w.paint_quad(quad(
+            bounds,
+            px(r),
+            rgb(bg),
+            px(if bg == line { 0. } else { 1. }),
+            rgb(line),
+            BorderStyle::Solid,
+        ))
+    }
+    fn line(&mut self, a: XY, b: XY, c: u32) {
+        self.rect(
+            pt(a.x.min(b.x) - 1., a.y.min(b.y) - 1.),
+            pt((b.x - a.x).abs() + 2., (b.y - a.y).abs() + 2.),
+            1.,
+            c,
+            c,
+        )
+    }
+    fn text(&mut self, p: XY, label: &str, font_size: f32, color: u32, width: f32, strong: bool) {
+        let mut f = font(".SystemUIFont");
+        if strong {
+            f.weight = FontWeight::SEMIBOLD;
+        }
+        let text = label.replace(['\n', '\r'], " ");
+        let run = TextRun {
+            len: text.len(),
+            font: f,
+            color: rgb(color).into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line = self
+            .w
+            .text_system()
+            .shape_line(text.into(), px(font_size), &[run], None);
+        let actual: f32 = line.width().into();
+        if actual > width && font_size > 8. {
+            self.text(
+                p,
+                label,
+                (font_size * width / actual).max(8.).min(font_size - 0.5),
+                color,
+                width,
+                strong,
+            );
+            return;
+        }
+        if actual > width + 2. {
+            return;
+        }
+        let _ = line.paint(
+            pixel(p),
+            px(font_size * 1.35),
+            TextAlign::Left,
+            None,
+            self.w,
+            self.cx,
+        );
+    }
+}
+fn tint(name: &str) -> u32 {
+    match name {
+        "direct" => PURPLE,
+        "pooled" => TEAL,
+        _ => 0x5478a0,
+    }
+}
+impl Editor {
+    pub fn paint(&self, w: &mut Window, cx: &mut App) {
+        let size = viewport(w);
+        let mut b = Brush { w, cx };
+        let cam = self.camera;
+        let z = cam.scale;
+        let m = &self.project.model;
+        let s = &self.scene;
+        b.rect(pt(0., 0.), size, 0., PAPER, PAPER);
+        let mut grid = z * 24.;
+        while grid < 17. {
+            grid *= 2.;
+        }
+        let mut y = cam.origin.y.rem_euclid(grid);
+        while y < size.y {
+            let mut x = cam.origin.x.rem_euclid(grid);
+            while x < size.x {
+                b.rect(pt(x, y), pt(1.5, 1.5), 0., 0xcdd6e1, 0xcdd6e1);
+                x += grid;
+            }
+            y += grid;
+        }
+        for id in &s.order {
+            let r = s.boxes[id];
+            let pos = cam.screen(r.pos);
+            let extent = r.size * z;
+            let expanded = self.project.layout.expanded.contains(id);
+            let selected = self.selected.as_ref() == Some(id);
+            let stroke = if selected {
+                TEAL
+            } else if expanded {
+                0x92a8c2
+            } else {
+                0xafbed0
+            };
+            let bg = if expanded { 0xe7eef7 } else { WHITE };
+            b.rect(pos + pt(0., 3.), extent, 10. * z, 0xdce3eb, 0xdce3eb);
+            b.rect(pos, extent, 10. * z, bg, stroke);
+            if selected {
+                b.rect(pos + pt(1., 1.), extent - pt(2., 2.), 9. * z, bg, TEAL)
+            }
+        }
+        for &idx in &s.links {
+            let e = &m.links[idx];
+            let color = if e.from.name == "direct" || e.from.name == "pooled" {
+                tint(&e.from.name)
+            } else {
+                tint(&e.to.name)
+            };
+            let route = s.route(m, e);
+            for segment in route.windows(2) {
+                b.line(cam.screen(segment[0]), cam.screen(segment[1]), color);
+            }
+            let tip = cam.screen(*route.last().unwrap()) - pt(6., 0.);
+            for delta in [-4., 4.] {
+                let base = tip + pt(-4., delta);
+                for i in 0..4 {
+                    let p = base + pt(i as f32, -delta.signum() * i as f32);
+                    b.line(p, p, color)
+                }
+            }
+            if e.scope.is_empty() && z > 0.65 {
+                let a = cam.screen(route[0]);
+                let end = cam.screen(route[1]);
+                let width = (end.x - a.x - 8.).max(0.);
+                if width > 24. {
+                    let label = &e.from.name;
+                    let offset = (width - label.len() as f32 * 6.).clamp(0., 16.) / 2.;
+                    b.text(a + pt(5. + offset, -19.), label, 11., color, width, true);
+                }
+            }
+        }
+        for id in &s.order {
+            let n = &m.nodes[id];
+            let r = s.boxes[id];
+            let pos = cam.screen(r.pos);
+            let open = self.project.layout.expanded.contains(id);
+            let expandable = !n.children.is_empty();
+            let width = (r.size.x - if expandable { 48. } else { 22. }) * z;
+            let key = id.rsplit('.').next().unwrap();
+            if z >= 0.55 {
+                b.text(pos + pt(12., 8.) * z, key, 11. * z, SUB, width, false);
+            }
+            b.text(
+                pos + pt(12., if z < 0.55 { 12. } else { 26. }) * z,
+                &n.label,
+                (14. * z).max(9.),
+                INK,
+                width,
+                true,
+            );
+            if expandable {
+                let p = pos + pt(r.size.x - 30., 10.) * z;
+                b.rect(p, pt(20., 20.) * z, 5. * z, WHITE, 0xb7c8db);
+                b.line(p + pt(6., 10.) * z, p + pt(14., 10.) * z, INK);
+                if !open {
+                    b.line(p + pt(10., 6.) * z, p + pt(10., 14.) * z, INK);
+                }
+            }
+            for (output, ports) in [(false, &n.inputs), (true, &n.outputs)] {
+                for name in ports {
+                    let at = cam.screen(s.anchor(
+                        m,
+                        &Port {
+                            node: id.clone(),
+                            output,
+                            name: name.clone(),
+                        },
+                    ));
+                    b.rect(at - pt(4., 4.), pt(8., 8.), 4., tint(name), WHITE);
+                }
+            }
+        }
+        b.rect(pt(0., 0.), pt(size.x, 64.), 0., INK, INK);
+        for i in 0..3 {
+            let h = [12., 24., 18.][i];
+            b.rect(
+                pt(24. + 7. * i as f32, 44. - h),
+                pt(4., h),
+                2.,
+                0x52debf,
+                0x52debf,
+            );
+        }
+        b.text(pt(58., 18.), "Nuanced", 20., WHITE, 102., true);
+        if size.x > 650. {
+            b.text(
+                pt(180., 22.),
+                &self.project.name,
+                14.,
+                0xb6c8da,
+                size.x - 556.,
+                false,
+            );
+        }
+        for (i, (action, name)) in BUTTONS.iter().enumerate() {
+            let pos = pt(button_x(size.x, i), 14.);
+            let save = matches!(action, Action::Save);
+            let bg = if save { 0x65e2c6 } else { 0x2b4056 };
+            b.rect(pos, pt(78., 36.), 7., bg, bg);
+            let label = if save && self.project.dirty() {
+                "Save *"
+            } else {
+                name
+            };
+            b.text(
+                pos + pt(39. - label.len() as f32 * 3.65, 9.),
+                label,
+                13.,
+                if save { INK } else { WHITE },
+                68.,
+                true,
+            )
+        }
+        b.rect(pt(0., size.y - 36.), pt(size.x, 36.), 0., WHITE, WHITE);
+        let status = if !self.status.is_empty() {
+            self.status.as_str()
+        } else if let Some(id) = &self.selected {
+            id
+        } else {
+            "Drag to pan or move   ·   Scroll to zoom   ·   Double-click to expand   ·   F to fit   ·   L for layout engine"
+        };
+        b.text(
+            pt(20., size.y - 26.),
+            status,
+            12.,
+            SUB,
+            size.x - 222.,
+            false,
+        );
+        b.text(
+            pt(size.x - 190., size.y - 26.),
+            &format!(
+                "{} nodes   /   {} links     {:.0}%",
+                s.order.len(),
+                s.links.len(),
+                z * 100.
+            ),
+            12.,
+            SUB,
+            185.,
+            true,
+        );
+    }
+}

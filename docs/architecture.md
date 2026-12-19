@@ -1,6 +1,6 @@
 # Rust architecture for the first desktop milestone
 
-The [first milestone](v1.md#first-working-milestone) ends when a reader can open the Neon connection study offline, inspect both routes, change a placement and trust the saved diff. This proposal covers the pieces needed for that workflow. The repository is still in the design phase.
+The [first milestone](v1.md#first-working-milestone) lets a reader open the Neon connection study offline, inspect both routes, change a placement and check the saved diff. The [desktop prototype](../README.md#try-the-connection-study) implements that walkthrough. This document also describes planned refinements.
 
 ## Workspace
 
@@ -109,6 +109,8 @@ This first save path changes one layout file. Cross-file model edits and a stron
 | 4 | Expand independent branches and restore a saved layout | Check the two visible routes and all four collapse cases. |
 | 5 | Drag, save and reopen | Pass the [one-coordinate regression](testing.md#the-first-regression-test) and the external-edit conflict test. Record initial frame timings. |
 
-### Initial feasibility check
+### Implementation notes
 
-A local probe with Rust's `kdl` 6.7.1 and its `span` feature located exactly the three bytes of the connector's x coordinate in [layouts.kdl](../example/neon/format/layouts.kdl). Replacing `462` with `410` produced the expected text and reparsed successfully, including in a second input with CRLF line endings and a Unicode comment. This covers one existing numeric argument. Insertion, removal and handling of surrounding comments still need tests. The GPUI build and capture checks remain open.
+The prototype resolves KDL definitions in the adapter and checks endpoints in the core. It uses fixed box dimensions, fits shaped labels to available width and routes orthogonal wires on demand. The built-in engine breaks cycles in declaration order. Both [engines](../crates/core/src/engines.rs) run synchronously per visible container. The desktop owns one active engine. Iterative physics jobs, worker scheduling, general obstacle avoidance and animated displacement are future work.
+
+The [save adapter](../crates/kdl/src/save.rs) parses the retained layout text again to locate token spans. It verifies the candidate layout before replacing a single file. The external-change check compares the layout file's contents immediately before replacement. It cannot exclude a concurrent writer in the interval between comparison and rename.

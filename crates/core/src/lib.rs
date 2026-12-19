@@ -1,0 +1,184 @@
+//! Framework-independent resolved graph and editor geometry.
+use std::collections::{BTreeMap, BTreeSet};
+mod engines;
+mod layout;
+pub use engines::*;
+pub use layout::*;
+
+// r[impl component.interfaces]
+// r[impl component.instances]
+#[derive(Default, Debug, Clone)]
+pub struct Node {
+    pub label: String,
+    pub inputs: Vec<String>,
+    pub outputs: Vec<String>,
+    pub children: Vec<String>,
+    pub persistent_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Port {
+    pub node: String,
+    pub name: String,
+    pub output: bool,
+}
+#[derive(Debug, Clone)]
+pub struct Link {
+    pub scope: String,
+    pub name: String,
+    pub from: Port,
+    pub to: Port,
+}
+
+// r[impl component.sharing]
+#[derive(Default, Debug, Clone)]
+pub struct Model {
+    // Empty key denotes the document root.
+    pub nodes: BTreeMap<String, Node>,
+    pub links: Vec<Link>,
+}
+
+pub fn child(scope: &str, name: &str) -> String {
+    if scope.is_empty() {
+        name.into()
+    } else {
+        format!("{scope}.{name}")
+    }
+}
+pub fn parent(id: &str) -> &str {
+    id.rsplit_once('.').map_or("", |p| p.0)
+}
+
+// r[impl component.ports.wiring]
+impl Model {
+    pub fn endpoint(
+        &self,
+        scope: &str,
+        reference: &str,
+        source: bool,
+        wire: bool,
+    ) -> Result<Port, String> {
+        let (key, name) = reference
+            .split_once('.')
+            .ok_or_else(|| format!("expected component.port, got {reference}"))?;
+        let boundary = key == "self";
+        if boundary && (!wire || scope.is_empty()) {
+            return Err(format!("invalid boundary {reference}"));
+        }
+        let id = if boundary {
+            scope.into()
+        } else {
+            child(scope, key)
+        };
+        let node = self
+            .nodes
+            .get(&id)
+            .ok_or_else(|| format!("unknown component {id}"))?;
+        let output = source != boundary;
+        if !(if output { &node.outputs } else { &node.inputs })
+            .iter()
+            .any(|s| s == name)
+        {
+            return Err(format!(
+                "unknown {} port {reference}",
+                if output { "output" } else { "input" }
+            ));
+        }
+        Ok(Port {
+            node: id,
+            name: name.into(),
+            output,
+        })
+    }
+}
+
+// r[impl layout.persistence]
+#[derive(Default, Debug, Clone, PartialEq)]
+pub struct Layout {
+    pub expanded: BTreeSet<String>,
+    pub places: BTreeMap<String, Point>,
+    pub focus: Vec<String>,
+}
+impl Layout {
+    // r[impl layout.collapse.reflow]
+    pub fn toggle(&mut self, id: &str) {
+        if !self.expanded.remove(id) {
+            self.expanded.insert(id.into());
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Point {
+    pub x: f32,
+    pub y: f32,
+}
+pub const fn pt(x: f32, y: f32) -> Point {
+    Point { x, y }
+}
+impl std::ops::Add for Point {
+    type Output = Self;
+    fn add(self, b: Self) -> Self {
+        pt(self.x + b.x, self.y + b.y)
+    }
+}
+impl std::ops::Sub for Point {
+    type Output = Self;
+    fn sub(self, b: Self) -> Self {
+        pt(self.x - b.x, self.y - b.y)
+    }
+}
+impl std::ops::Mul<f32> for Point {
+    type Output = Self;
+    fn mul(self, b: f32) -> Self {
+        pt(self.x * b, self.y * b)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub pos: Point,
+    pub size: Point,
+}
+impl Rect {
+    pub fn end(self) -> Point {
+        self.pos + self.size
+    }
+    pub fn contains(self, p: Point) -> bool {
+        p.x >= self.pos.x && p.y >= self.pos.y && p.x <= self.end().x && p.y <= self.end().y
+    }
+    pub fn conflicts(self, b: Self) -> bool {
+        self.pos.x < b.end().x + 12.
+            && b.pos.x < self.end().x + 12.
+            && self.pos.y < b.end().y + 12.
+            && b.pos.y < self.end().y + 12.
+    }
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Camera {
+    pub origin: Point,
+    pub scale: f32,
+}
+impl Camera {
+    pub fn screen(self, p: Point) -> Point {
+        self.origin + p * self.scale
+    }
+    pub fn world(self, p: Point) -> Point {
+        (p - self.origin) * (1. / self.scale)
+    }
+    // r[impl view.responsiveness]
+    pub fn zoom(&mut self, at: Point, factor: f32) {
+        let anchor = self.world(at);
+        self.scale = (self.scale * factor).clamp(0.08, 3.);
+        self.origin = at - anchor * self.scale;
+    }
+    pub fn fit(bounds: Rect, size: Point) -> Self {
+        let scale = ((size.x - 80.) / bounds.size.x)
+            .min((size.y - 160.) / bounds.size.y)
+            .clamp(0.08, 1.4);
+        Self {
+            origin: (size - bounds.size * scale) * 0.5 - bounds.pos * scale + pt(0., 16.),
+            scale,
+        }
+    }
+}

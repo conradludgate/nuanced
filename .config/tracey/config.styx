@@ -1,0 +1,12 @@
+specs (
+  {
+    name nuanced
+    include (docs/spec.md)
+    impls (
+      {
+        name rust
+        include (crates/**/*.rs)
+      }
+    )
+  }
+)
