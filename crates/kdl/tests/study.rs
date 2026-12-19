@@ -274,3 +274,29 @@ fn boundary_ports_follow_children_through_drag_and_collapse() {
         assert_eq!(collapsed.anchor(m, &socket.to).y, r.pos.y + r.size.y * 0.5);
     }
 }
+
+// r[verify layout.expansion.stability]
+#[test]
+fn expansion_uses_small_adjacent_gap_and_collapse_restores_positions() {
+    let dir = tempdir().unwrap();
+    // Expanded width is 168. At x=176 the neighbour lacks only four
+    // units of clearance. Moving it down a full row loses the reading order.
+    fs::write(dir.path().join("scene.kdl"),
+    "nuanced draft-1\ncomponent group { component child }\ncomponent neighbour\ncomponent third\nlayout demo { place group 0 80; place neighbour 176 80; place third 450 80 }\n").unwrap();
+    let mut p = Project::open(dir.path()).unwrap();
+    let base = Layered.arrange(&p.model, &p.layout);
+    p.layout.toggle("group");
+    let next = Layered.arrange(&p.model, &p.layout);
+    assert_eq!(next.boxes["third"], base.boxes["third"]);
+    assert_eq!(next.boxes["group"].pos, base.boxes["group"].pos);
+    let start = base.boxes["neighbour"].pos;
+    let end = next.boxes["neighbour"].pos;
+    assert_eq!(end.y, start.y);
+    assert!(end.x > start.x && end.x - start.x <= 8.);
+    assert!(!next.boxes["neighbour"].conflicts(next.boxes["group"]));
+    let middle = next.between(&base, &p.model, 0.5);
+    assert_eq!(middle.boxes["neighbour"].pos, (start + end) * 0.5);
+    assert_eq!(p.layout.places["neighbour"], start);
+    p.layout.toggle("group");
+    assert_eq!(Layered.arrange(&p.model, &p.layout), base);
+}

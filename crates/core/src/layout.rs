@@ -403,22 +403,66 @@ impl Scene {
             // Sorting puts the component under the pointer first.
             candidates[0].1.pos = target;
         }
-        let mut taken: Vec<Rect> = vec![];
-        for (id, r) in candidates {
-            // A small horizontal correction keeps a generated neighbour on
-            // the same row when an authored offset narrows its gap.
-            if !l.places.contains_key(*id) {
-                for other in &taken {
-                    let dx = other.end().x + 16. - r.pos.x;
-                    if r.conflicts(*other) && dx > 0. && dx <= 24. {
-                        r.pos.x += dx
-                    }
-                }
-            }
-            while let Some(other) = taken.iter().find(|b| r.conflicts(**b)) {
-                r.pos.y = other.end().y + 32.;
-            }
+        let mut taken = Vec::with_capacity(candidates.len());
+        for (_, r) in candidates {
+            *r = nearest_gap(*r, &taken, !scope.is_empty());
             taken.push(*r);
         }
     }
+}
+
+// r[impl layout.expansion.stability]
+// Search in four directions from the authored or seeded location. Only
+// the scene moves. Every trial advances past an obstacle, in one direction,
+// so it cannot bounce back and forth between closely spaced siblings.
+fn nearest_gap(requested: Rect, taken: &[Rect], nested: bool) -> Rect {
+    let Some(first) = taken.iter().find(|r| requested.conflicts(**r)) else {
+        return requested;
+    };
+    let mut best = requested;
+    let mut distance = f32::INFINITY;
+    for (horizontal, positive) in [(false, true), (true, true), (false, false), (true, false)] {
+        let mut candidate = requested;
+        let mut obstacle = first;
+        loop {
+            let pos = if horizontal {
+                if positive {
+                    obstacle.end().x + 16.
+                } else {
+                    obstacle.pos.x - requested.size.x - 16.
+                }
+            } else if positive {
+                obstacle.end().y + 32.
+            } else {
+                obstacle.pos.y - requested.size.y - 32.
+            };
+            let start = if horizontal {
+                requested.pos.x
+            } else {
+                requested.pos.y
+            };
+            let delta = (pos - start).abs();
+            if delta >= distance || (nested && pos < if horizontal { 12. } else { 48. }) {
+                break;
+            }
+            let axis = if horizontal {
+                &mut candidate.pos.x
+            } else {
+                &mut candidate.pos.y
+            };
+            if *axis == pos {
+                break;
+            }
+            *axis = pos;
+            match taken.iter().find(|r| candidate.conflicts(**r)) {
+                Some(next) => obstacle = next,
+                None => {
+                    best = candidate;
+                    distance = delta;
+                    break;
+                }
+            }
+        }
+    }
+    best
 }
