@@ -2,6 +2,8 @@
 use super::*;
 use nuanced_core::{Flow, Model};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
+const INTERVAL: Duration = Duration::from_millis(1500);
 
 #[derive(Clone, Copy)]
 pub enum Command {
@@ -10,6 +12,7 @@ pub enum Command {
     Previous,
     Next,
     Filter,
+    Play,
     Close,
 }
 
@@ -21,6 +24,8 @@ pub struct Reader {
     links: BTreeSet<usize>,
     nodes: BTreeSet<String>,
     hide: bool,
+    started: Option<Instant>,
+    elapsed: Duration,
     scroll: ScrollHandle,
 }
 
@@ -48,6 +53,8 @@ impl Reader {
             links,
             nodes,
             hide: false,
+            started: None,
+            elapsed: Duration::ZERO,
             scroll: ScrollHandle::new(),
         }
     }
@@ -85,7 +92,44 @@ impl Reader {
             .or_else(|| self.visible.last().copied());
         self.select(next);
     }
+    // r[impl flow.playback]
+    pub fn tick(&mut self, now: Instant) -> bool {
+        let Some(start) = self.started else {
+            return false;
+        };
+        self.elapsed += now.saturating_duration_since(start);
+        self.started = Some(now);
+        if self.elapsed >= INTERVAL {
+            let last = self.current;
+            self.move_by(1);
+            // Keep each step readable even after an interrupted frame.
+            self.elapsed = Duration::ZERO;
+            if self.current == last {
+                self.started = None;
+            }
+        }
+        self.started.is_some()
+    }
+    fn play(&mut self, now: Instant) {
+        if self.started.is_some() {
+            self.tick(now);
+            self.started = None;
+        } else if self.current.is_some() {
+            self.started = Some(now);
+        }
+    }
+    pub fn marker(&self, i: usize) -> Option<f32> {
+        (self.flow.steps[self.current?].edge == i
+            && (self.started.is_some() || !self.elapsed.is_zero()))
+        .then(|| self.elapsed.as_secs_f32() / INTERVAL.as_secs_f32())
+    }
     fn select(&mut self, n: Option<usize>) {
+        if n != self.current {
+            self.elapsed = Duration::ZERO;
+        }
+        if n.is_none() {
+            self.started = None;
+        }
         self.current = n;
         if let Some(n) = n
             && let Ok(i) = self.visible.binary_search(&n)
@@ -113,6 +157,7 @@ impl Editor {
         }
         if self.reader.is_some() {
             for (cmd, label) in [
+                (Command::Play, "Play or pause flow"),
                 (Command::Next, "Next flow step"),
                 (Command::Previous, "Previous flow step"),
                 (Command::Filter, "Toggle flow filter"),
@@ -183,6 +228,7 @@ impl Editor {
                     Command::Filter => r.hide = !r.hide,
                     Command::Previous => return r.move_by(-1),
                     Command::Next => return r.move_by(1),
+                    Command::Play => return r.play(Instant::now()),
                     Command::Select(n) => {
                         if r.visible.contains(&n) {
                             r.select(Some(n));
@@ -292,6 +338,15 @@ impl Reader {
                 div()
                     .flex()
                     .gap_1()
+                    .child(control(
+                        if self.started.is_some() {
+                            "Pause"
+                        } else {
+                            "Play"
+                        },
+                        Command::Play,
+                        cx,
+                    ))
                     .child(control("Previous", Command::Previous, cx))
                     .child(control("Next", Command::Next, cx))
                     .child(control(
@@ -329,6 +384,30 @@ mod tests {
         let target = click_target(cx, &format!("flow-{label}"));
         cx.simulate_click(target, Modifiers::default());
         cx.run_until_parked();
+    }
+
+    // r[verify flow.playback]
+    #[test]
+    fn pause_seek_resume_across_a_collapsed_component() {
+        let p = Project::open("../../example/neon/format").unwrap();
+        let mut r = Reader::new(p.model.clone(), p.flow("pooled").unwrap());
+        let scene = Layered.arrange(&p.model, &Layout::default());
+        r.project(&scene);
+        let now = Instant::now();
+        r.play(now);
+        r.play(now + INTERVAL / 2);
+        assert!(!r.tick(now + INTERVAL * 2));
+        assert_eq!(r.marker(r.flow.steps[0].edge), Some(0.5));
+        r.play(now + INTERVAL * 2);
+        assert!(r.tick(now + INTERVAL * 3));
+        assert_eq!(r.current, Some(4));
+        r.play(now + INTERVAL * 3);
+        r.select(Some(0));
+        r.play(now + INTERVAL * 4);
+        assert!(r.tick(now + INTERVAL * 5));
+        assert_eq!(r.current, Some(4));
+        assert!(!r.tick(now + INTERVAL * 6));
+        assert_eq!(r.current, Some(4));
     }
 
     // r[verify flow.steps]

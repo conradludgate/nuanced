@@ -52,10 +52,19 @@ impl Brush<'_> {
             c,
         )
     }
-    fn connection(&mut self, route: &[XY], color: u32, arrow: bool, smooth: bool, branch: bool) {
+    fn connection(
+        &mut self,
+        route: &[XY],
+        color: u32,
+        arrow: bool,
+        smooth: bool,
+        branch: bool,
+        progress: Option<f32>,
+    ) {
         let mut path = PathBuilder::stroke(px(2.));
         path.move_to(pixel(route[0]));
         let start = route[0];
+        let mut trail = progress.map(|_| vec![start]);
         let end = *route.last().unwrap();
         let span = end.x - start.x;
         // Ease small changes of height over the open gap between columns.
@@ -63,6 +72,21 @@ impl Brush<'_> {
         if smooth {
             let lead = (span * 0.18).min(12.);
             let mid = (start.x + end.x) * 0.5;
+            if let Some(trail) = &mut trail {
+                let a = start + pt(lead, 0.);
+                let b = end - pt(lead, 0.);
+                trail.push(a);
+                for i in 1..=32 {
+                    let t = i as f32 / 32.;
+                    let u = 1. - t;
+                    trail.push(
+                        a * (u * u * u)
+                            + pt(mid, start.y) * (3. * u * u * t)
+                            + pt(mid, end.y) * (3. * u * t * t)
+                            + b * (t * t * t),
+                    );
+                }
+            }
             path.line_to(pixel(start + pt(lead, 0.)));
             path.cubic_bezier_to(
                 pixel(end - pt(lead, 0.)),
@@ -82,9 +106,21 @@ impl Brush<'_> {
                     10f32.min(a * 0.5).min(b * 0.5)
                 };
                 if radius > 0. {
+                    if let Some(trail) = &mut trail {
+                        let from = turn + incoming * (radius / a);
+                        let to = turn + outgoing * (radius / b);
+                        for i in 0..=8 {
+                            let t = i as f32 / 8.;
+                            let u = 1. - t;
+                            trail.push(from * (u * u) + turn * (2. * u * t) + to * (t * t));
+                        }
+                    }
                     path.line_to(pixel(turn + incoming * (radius / a)));
                     path.curve_to(pixel(turn + outgoing * (radius / b)), pixel(turn));
                 } else {
+                    if let Some(trail) = &mut trail {
+                        trail.push(turn)
+                    }
                     path.line_to(pixel(turn))
                 }
             }
@@ -97,6 +133,11 @@ impl Brush<'_> {
         }
         if let Ok(path) = path.build() {
             self.w.paint_path(path, rgb(color));
+        }
+        if let (Some(mut trail), Some(f)) = (trail, progress) {
+            trail.push(end);
+            let p = marker_position(&trail, f);
+            self.rect(p - pt(5., 5.), pt(10., 10.), 5., color, WHITE);
         }
     }
     fn text(&mut self, p: XY, label: &str, font_size: f32, color: u32, width: f32, strong: bool) {
@@ -153,6 +194,24 @@ impl Brush<'_> {
         );
     }
 }
+// Approximate arc length only on the animated edge. Long straight runs
+// and rounded corners should share the same travel speed.
+fn marker_position(trail: &[XY], progress: f32) -> XY {
+    let length = |pair: &[XY]| {
+        let d = pair[1] - pair[0];
+        d.x.hypot(d.y)
+    };
+    let mut remaining = trail.windows(2).map(length).sum::<f32>() * progress;
+    for pair in trail.windows(2) {
+        let distance = length(pair);
+        if distance > 0. && remaining <= distance {
+            return pair[0] + (pair[1] - pair[0]) * (remaining / distance);
+        }
+        remaining -= distance;
+    }
+    trail[trail.len() - 1]
+}
+
 fn tint(name: &str) -> u32 {
     match name {
         "direct" => PURPLE,
@@ -297,7 +356,13 @@ impl Editor {
             };
             route.clear();
             route.extend(link.points.iter().map(|p| cam.screen(*p)));
-            if z < 0.45 && route.len() == 2 && route[0].y == route[1].y && route[1].x > route[0].x {
+            let progress = self.reader.as_ref().and_then(|r| r.marker(link.index));
+            if progress.is_none()
+                && z < 0.45
+                && route.len() == 2
+                && route[0].y == route[1].y
+                && route[1].x > route[0].x
+            {
                 b.rect(
                     route[0] - pt(0., 0.5),
                     pt(route[1].x - route[0].x, 1.),
@@ -313,6 +378,7 @@ impl Editor {
                 !s.boundary(&e.to) && z > 0.55,
                 smooth,
                 branch,
+                progress,
             );
             if branch && z > 0.55 {
                 b.rect(route[1] - pt(3., 3.), pt(6., 6.), 3., color, color);
@@ -598,5 +664,20 @@ impl Editor {
             185.,
             true,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn marker_moves_by_distance_across_short_and_zero_length_legs() {
+        let route = [pt(0., 0.), pt(0., 0.), pt(0., 10.), pt(90., 10.)];
+        assert_eq!(marker_position(&route, 0.), route[0]);
+        assert_eq!(marker_position(&route, 0.5), pt(40., 10.));
+        assert_eq!(marker_position(&route, 1.), route[3]);
+        assert_eq!(marker_position(&route[..2], 0.5), route[0]);
     }
 }

@@ -38,7 +38,7 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 ### Follow a request
 
 Choose **Commands → Follow flow pooled**. Select an interaction or use Previous
-and Next. Orange shows the current step through the enclosing ports. Teal
+and Next. Play follows each visible edge for 1.5 seconds. Pause keeps the marker in place. Select a different step and press Play to continue from there. Orange shows the current step through the enclosing ports. Teal
 shows the rest of the path. Collapse Proxy A to skip internal steps, then
 expand it to inspect them again. Switch to **Follow flow rejected** to see
 where authentication stops the request.

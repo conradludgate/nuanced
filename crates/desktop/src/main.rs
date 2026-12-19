@@ -597,6 +597,11 @@ impl Render for Editor {
                 w.request_animation_frame();
             }
         }
+        if let Some(reader) = &mut self.reader
+            && reader.tick(std::time::Instant::now())
+        {
+            w.request_animation_frame();
+        }
         let view = cx.entity();
         div()
             .size_full()
