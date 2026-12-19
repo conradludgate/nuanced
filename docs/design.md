@@ -344,7 +344,17 @@ An agent could refine the layout in the background, for example by aligning the 
 
 The diagram should follow the user's input throughout a pan, zoom or drag. For example, when someone drags the Payments router, they should see it move with the pointer even if recalculating all the connection paths takes longer.
 
-To evaluate responsiveness, measure the time from input to visible feedback and the gaps between frames during sustained interaction. Try both a company-wide overview and a densely connected service expanded in place.
+Target 60 frames per second during sustained panning, zooming and dragging. That gives roughly 16.7 ms per frame. Measure gaps between frames and the time from input to visible feedback separately, since a smooth animation can still lag behind the pointer.
+
+Use these orders of magnitude to design benchmarks. They describe a workload and leave maximum supported sizes open.
+
+| Scope | Component instances |
+| --- | --- |
+| Entire repository | Hundreds of thousands |
+| Active diagram, including off-screen instances | Thousands |
+| Visible viewport | Hundreds |
+
+Try both a company-wide overview and a densely connected service expanded in place. Record the number of visible connections alongside the instance count.
 
 ## Stretch goal — live collaboration
 
@@ -383,7 +393,7 @@ The extension would handle OpenTelemetry data and pass the mapped paths to Nuanc
 
 ### Views, flows and migrations
 
-- What diagram sizes, devices and latency targets should define a responsive experience?
+- Which devices and display resolutions should we benchmark? How much input latency and how many missed frames are acceptable?
 - When there is too little room to expand in place, should the view allow neighbours to move off screen or zoom out to keep them visible?
 - Should a saved layout remember the selected flow and filter mode?
 - How should checkpoints be stored in Git? Can an author also import states from existing commits?

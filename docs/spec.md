@@ -62,6 +62,9 @@ As the user zooms out, Nuanced SHOULD reduce displayed detail to keep key labels
 r[view.responsiveness]
 Nuanced MUST update the visible diagram continuously as the user pans or zooms, including while the gesture is in progress.
 
+r[view.framerate]
+Nuanced SHOULD sustain 60 frames per second while panning, zooming or dragging with hundreds of instances visible in a diagram containing thousands of instances, drawn from a repository containing hundreds of thousands.
+
 ## Following requests
 
 r[flow.model]
