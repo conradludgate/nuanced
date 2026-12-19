@@ -36,6 +36,8 @@ Compare complete file contents, including comments, whitespace and line endings.
 
 For generated graphs and interaction sequences, record the seed and retain a small failing example. Inject fixed text measurements into geometry tests. Exercise real font measurements separately in the desktop tests.
 
+Run the same containment, port, fixed-position and collapse checks for each [layout engine](architecture.md#swappable-layout-engines). Allow different engines to choose different coordinates. For a simulation, replay the same input with different numbers of steps per displayed frame and compare settled positions. Switch engines mid-run, deliver a late update from the abandoned job and verify that the scene stays current and saving produces no diff.
+
 ## Drive the GPUI canvas
 
 Use GPUI's [testing example](https://github.com/zed-industries/zed/blob/main/crates/gpui/examples/testing.rs) and [test contexts](https://github.com/zed-industries/zed/blob/main/crates/gpui/src/app/test_context.rs) as the starting point. Enable `test-support` for tests. Verify these APIs against the dependency revision selected for the first build.

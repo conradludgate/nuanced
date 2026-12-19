@@ -73,13 +73,21 @@ The [Rust layout engine survey](layout-engines.md) compares alternatives to the 
 
 **Input.** Transform window coordinates into canvas coordinates and invert the camera transform before hit testing in reverse paint order. Zoom about the cursor. During a drag retain the original grab offset, preview the new position and update attached segments immediately. On release convert the position back to the parent's local coordinates and record one placement edit. Escape discards the preview. A full graph layout on every pointer move would put layout latency directly into dragging.
 
+### Swappable layout engines
+
+Define an internal Rust `LayoutEngine` trait in `nuanced-core`. Select engines independently for initial placement and subsequent adjustments. For example, a layered engine could seed a view and a physics simulation could make room for an expanded Proxy. Start with the baseline above behind this interface. Runtime plugin loading and a file format for engine settings can wait.
+
+Each request includes the visible hierarchy, stable instance and port identities, measured sizes, authored offsets, fixed nodes, affected region and a deterministic seed. The core supplies the starting geometry for adjustments. An engine starts a job that can emit intermediate placements and finishes with a result. A batch engine returns one result. A simulation keeps velocities and other private state within the job and advances in bounded steps.
+
+Results use parent-relative coordinates keyed by instance. Engines may supply routes for the same geometry. The core checks containment, fixed positions and port attachments, routing missing or invalid segments itself. It owns projection, drag previews, undo and persistence. Switching engines cancels the current job and leaves authored data intact.
+
 ## GPUI and scheduling
 
 Use a GPUI root view to own the session and dispatch actions. Use regular elements for project controls and a custom canvas for diagram content. GPUI's [canvas API](https://github.com/zed-industries/zed/blob/main/crates/gpui/src/elements/canvas.rs) passes prepaint state to paint. Prepare the visible slice of the scene and text runs for the frame there. Paint edges, component bodies, ports, labels and interaction overlays in a consistent order, keeping boundary wires visible inside expanded containers.
 
 Keep GPUI handles and text shaping on the UI side. Supply measured sizes to the core. Paint and hit testing must use the same scene and camera. Expose a read-only snapshot of those values to tests.
 
-Start with synchronous pure layout on small fixtures. Read and parse files off the UI thread. When layout becomes expensive, submit immutable inputs to a worker and tag results with model, layout and measurement revisions. Drop stale results and retain the last usable frame while waiting. Camera changes need only a redraw. An active drag takes precedence over a pending layout result.
+Start with synchronous pure layout on small fixtures. Read and parse files off the UI thread. When layout becomes expensive, submit immutable inputs to a worker and tag results with a job ID and model, layout and measurement revisions. Display at most the latest valid update per frame. Drop stale results and retain the last usable frame while waiting. Camera changes need only a redraw. An active drag takes precedence over a pending layout result.
 
 ## Save a placement
 
