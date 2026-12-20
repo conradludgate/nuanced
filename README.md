@@ -89,6 +89,17 @@ selection and editor controls are omitted. The stream accepts no write
 operations or paths. Only enable it for a parent process you trust with
 unsaved work.
 
+### Make a second view
+
+Choose **New view of current model** for a fresh layout or **Duplicate
+current view** to copy the current tab’s placements, expansion, focus and
+constraints, including unsaved changes. The new tab has independent layout
+history and shares the underlying model. Save it to create
+`view-<name>.kdl`. If the checkout had only an implicit layout, this first
+save also gives the original tab its own declaration. A duplicate that
+uses newly added components needs the model edits saved first or together
+via **Save all documents**.
+
 ### Find an instance
 
 Open **Find components by name, attribute or ID**. Try `application=proxy

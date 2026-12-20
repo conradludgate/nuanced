@@ -1536,3 +1536,41 @@ fn change_destination_then_diagnose_a_broken_request(cx: &mut TestAppContext) {
     keys(cx, "ctrl-z");
     v.read_with(cx, |v, _| assert!(!v.project.dirty()));
 }
+
+// r[verify workspace.documents]
+#[gpui::test]
+fn duplicate_and_switch_back_keeps_the_original_dirty(cx: &mut TestAppContext) {
+    let d = tempfile::tempdir().unwrap();
+    fs::write(
+        d.path().join("base.kdl"),
+        "nuanced draft-1\ncomponent node\nlayout original\n",
+    )
+    .unwrap();
+    let p = Project::open(d.path()).unwrap();
+    let (v, cx) = cx.add_window_view(|w, cx| Editor::new(p, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    let camera = v.update(cx, |v, _| {
+        v.edit(|l| {
+            l.places.insert("node".into(), pt(100., 150.));
+        });
+        v.camera.origin = pt(32., 64.);
+        v.camera
+    });
+    keys(cx, "ctrl-shift-p d u p l i c a t e enter s t u d y enter");
+    v.read_with(cx, |v, _| {
+        assert_eq!(v.project.name, "study");
+        assert_eq!(v.camera.origin, camera.origin);
+        assert!(v.project.is_dirty("study"));
+        assert!(v.project.is_dirty("original"));
+    });
+    keys(cx, "ctrl-s ctrl-shift-p g o space b a c k enter");
+    v.read_with(cx, |v, _| {
+        assert_eq!(v.project.name, "original");
+        assert!(v.project.is_dirty("original"));
+        assert!(!v.project.is_dirty("study"));
+    });
+    keys(cx, "ctrl-z");
+    let mut reloaded = Project::open(d.path()).unwrap();
+    reloaded.switch("study").unwrap();
+    assert_eq!(reloaded.layout.places["node"], pt(100., 150.));
+}

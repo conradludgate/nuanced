@@ -22,6 +22,7 @@ enum Choice {
     Consumers,
     Export,
     CopySvg,
+    Create(bool),
     CheckFlows,
     Structure(structure::Operation),
     References,
@@ -31,6 +32,7 @@ enum Choice {
 
 #[derive(Clone, Copy)]
 enum Prompt {
+    View(bool),
     Endpoint(usize, bool),
     Edge,
     Export,
@@ -43,6 +45,7 @@ impl Prompt {
         match self {
             Self::Endpoint(_, true) => "New output, e.g. proxy-b.session",
             Self::Endpoint(_, false) => "New input, e.g. db.direct",
+            Self::View(_) => "New view name. Save the new tab to create view-<name>.kdl.",
             Self::Edge => "Name this connection. Enter to add it or Escape to cancel.",
             Self::Export => "New .svg or .png path, relative to the launch directory or absolute",
             Self::Model(command) => command.hint(),
@@ -294,6 +297,14 @@ impl Editor {
                 .commands
                 .push((Choice::Checkpoint, "Record migration checkpoint".into()));
         }
+        if !self.project.name.starts_with('@') {
+            palette
+                .commands
+                .push((Choice::Create(false), "New view of current model".into()));
+            palette
+                .commands
+                .push((Choice::Create(true), "Duplicate current view".into()));
+        }
         self.structure_choices(&mut palette);
         palette
     }
@@ -353,6 +364,18 @@ impl Editor {
                 self.catalogue(matches!(choice, Choice::Consumers))
             }
             Choice::Structure(operation) => self.structure(operation),
+            Choice::Create(duplicate) => {
+                let title = if duplicate {
+                    format!("Duplicate {}", self.project.name)
+                } else {
+                    "New view of current model".into()
+                };
+                self.palette = Some(Palette {
+                    title,
+                    prompt: Some(Prompt::View(duplicate)),
+                    ..Palette::empty()
+                })
+            }
             Choice::CheckFlows => self.check_flows(),
             Choice::References => self.find_references(cx),
             Choice::CopyReference(i) => self.copy_reference(i, cx),
@@ -378,6 +401,17 @@ impl Editor {
                 let command = p.prompt.unwrap();
                 let text = p.query.clone();
                 let result = match command {
+                    Prompt::View(duplicate) => {
+                        let name = text.trim();
+                        self.project.create_view(name, duplicate).map(|()| {
+                            let camera = self.camera;
+                            self.open(name, w);
+                            if duplicate {
+                                self.camera = camera;
+                            }
+                            self.status = format!("New view   ·   Save to create view-{name}.kdl");
+                        })
+                    }
                     Prompt::Endpoint(i, out) => self.retarget(i, out, text.trim()),
                     Prompt::Edge => {
                         let (from, to) = p.endpoints.as_ref().unwrap().clone();
