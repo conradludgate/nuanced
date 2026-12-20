@@ -233,3 +233,22 @@ fn malformed_itineraries_are_isolated_from_the_live_project() {
         assert!(p.model.nodes.contains_key("x"));
     }
 }
+
+// r[verify layout.routing]
+#[test]
+fn separate_steep_reads_from_different_router_ports() {
+    let p = Project::open("../../example/operations").unwrap();
+    let m = p.migration("drain").unwrap();
+    let plan = m.plan(&Layered);
+    let i = m
+        .checkpoints
+        .iter()
+        .position(|c| c.key == "alternate")
+        .unwrap();
+    let edges = &plan.frames[i].routes.links;
+    let a = &edges[0].points;
+    let b = &edges[1].points;
+    assert!(a[0].y < b[0].y && a[3].y < b[3].y);
+    assert!(a[1].x - b[1].x >= 10.);
+    assert!(a[1].x < a[3].x - 10. && b[1].x > b[0].x + 10.);
+}

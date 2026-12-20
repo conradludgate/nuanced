@@ -227,7 +227,26 @@ impl Scene {
             }
         } else if e.scope.is_empty() && b.x - a.x > 40. {
             // Give steep runs room to bend without hugging the destination.
-            b.x - ((a.y - b.y).abs() * 0.35).clamp(18., (b.x - a.x) * 0.5)
+            let span = b.x - a.x;
+            let height = b.y - a.y;
+            let mut lane = (height.abs() * 0.35).clamp(18., span * 0.5);
+            // Parallel steep routes from distinct logical ports would
+            // otherwise share the centre line and look like a junction.
+            let outputs = &m.nodes[&e.from.node].outputs;
+            // Base the offset on the source port alone. Small horizontal
+            // changes at the destination must not switch the lane abruptly.
+            if outputs.len() > 1
+                && height.abs() > span
+                && !self.anchors.contains_key(&e.from)
+                && let Some(i) = outputs.iter().position(|name| *name == e.from.name)
+            {
+                let centre = (outputs.len() - 1) as f32 * 0.5;
+                let pitch = 12f32.min((span * 0.5 - 12.) / centre);
+                let taper = ((height.abs() / span - 1.) * 2.).min(1.);
+                lane = (lane + height.signum() * (i as f32 - centre) * pitch * taper)
+                    .clamp(12., span - 12.);
+            }
+            b.x - lane
         } else {
             (a.x + b.x) * 0.5
         };
