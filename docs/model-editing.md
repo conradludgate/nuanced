@@ -29,6 +29,8 @@ Select the command, type its arguments and press Enter. Escape cancels the promp
 | Add component | `audit` | Add an inline component at the root of the current document. |
 | Add template instance | `proxy-c gateway` | Instantiate an existing template. |
 | Change display label | `Audit log` | Rename the selected component's label while keeping its key. |
+| Set attribute | `shard=green` | Add or replace a KDL scalar on the selected declaration. Use `enabled=#true` for a Boolean or `slack="#team proxy"` for a quoted string. |
+| Remove attribute | `shard` | Remove one field while retaining the instance ID and its other metadata. |
 | Add input port / Add output port | `write` | Add a port to the selected inline component. |
 | Connect ports | `events client.a audit.write` | Add a named edge from an output to a sibling input. |
 | Add template input / Add template output | `probe` | Declare a boundary port in a template tab. |
@@ -61,7 +63,7 @@ Older projects with loose top-level components and edges still work. A layout wi
 
 **Save** writes the active tab's structural edits and layout changes. A different view can display those structural edits and remain clean. **Save all** also includes pending changes from other tabs. If a connection uses an unsaved port from another tab or a tab edits a new fork, save the prerequisite first or use Save all. The editor reparses the candidate and checks disk contents before publishing. Failed edits and saves preserve the previous draft.
 
-Undo and redo follow the originating tab across saves. Saving an undo writes the reversal and keeps redo available until a new edit in that tab. Reopening the project starts a fresh history. Delete, stable-key renaming, extraction, direct port-to-port dragging and arbitrary attribute editing are future work. Use KDL for those edits and reopen the project.
+Undo and redo follow the originating tab across saves. Saving an undo writes the reversal and keeps redo available until a new edit in that tab. Reopening the project starts a fresh history. Delete, stable-key renaming, extraction, and direct port-to-port dragging are future work. Use KDL for those edits and reopen the project.
 
 Tracey tracks this work under `model.views`, `model.edit`, `model.template.edit` and `model.fork`.
 

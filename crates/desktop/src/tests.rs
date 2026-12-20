@@ -1417,3 +1417,36 @@ fn explicit_promotion_and_reopening_the_canonical_review(cx: &mut TestAppContext
     click(cx, "Update reference");
     assert!(Project::open(dir.path()).unwrap().canonical().is_none());
 }
+
+#[gpui::test]
+fn change_and_remove_an_instance_attribute_from_commands(cx: &mut TestAppContext) {
+    let p = Project::open(STUDY).unwrap();
+    let (v, cx) = cx.add_window_view(|w, cx| Editor::new(p, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    v.update(cx, |v, _| v.selected = Some("proxy-b".into()));
+    keys(
+        cx,
+        "ctrl-shift-p s e t space a t t r enter s h a r d = g r e e n enter",
+    );
+    v.read_with(cx, |v, _| {
+        assert_eq!(
+            v.project.model.nodes["proxy-b"].attributes["shard"],
+            "green"
+        )
+    });
+    keys(
+        cx,
+        "ctrl-shift-p r e m o v e space a t t r enter s h a r d enter",
+    );
+    v.read_with(cx, |v, _| {
+        assert!(
+            !v.project.model.nodes["proxy-b"]
+                .attributes
+                .contains_key("shard")
+        )
+    });
+    keys(cx, "ctrl-z ctrl-z");
+    v.read_with(cx, |v, _| {
+        assert_eq!(v.project.model.nodes["proxy-b"].attributes["shard"], "b")
+    });
+}

@@ -114,6 +114,16 @@ impl Editor {
                     Action::Model(Command::Label),
                     format!("Change display label of {id}"),
                 ));
+                commands.push((
+                    Action::Model(Command::Attribute),
+                    format!("Set attribute on {id}"),
+                ));
+                if !self.project.model.nodes[id].attributes.is_empty() {
+                    commands.push((
+                        Action::Model(Command::RemoveAttribute),
+                        format!("Remove attribute from {id}"),
+                    ));
+                }
                 if template.is_some() {
                     commands.push((
                         Action::Model(Command::Fork),

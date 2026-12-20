@@ -267,6 +267,11 @@ impl Definition {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ModelEdit {
+    Attribute {
+        component: String,
+        key: String,
+        value: Option<String>,
+    },
     AssignId {
         component: String,
         id: String,
@@ -380,6 +385,21 @@ impl Catalog {
                     template: template.clone(),
                     ..Component::default()
                 });
+            }
+            ModelEdit::Attribute {
+                component,
+                key,
+                value,
+            } => {
+                let attributes = &mut def.component_mut(component)?.attributes;
+                if key.trim().is_empty() {
+                    return Err("Expected an attribute name".into());
+                }
+                if let Some(value) = value {
+                    attributes.insert(key.clone(), value.clone());
+                } else if attributes.remove(key).is_none() {
+                    return Err(format!("Unknown attribute {key} on {component}"));
+                }
             }
             ModelEdit::AssignId { component, id } => {
                 let c = def.component_mut(component)?;

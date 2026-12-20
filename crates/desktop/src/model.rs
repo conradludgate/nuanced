@@ -5,6 +5,8 @@ pub enum Command {
     Add,
     Instance,
     Label,
+    Attribute,
+    RemoveAttribute,
     Input,
     Output,
     Connect,
@@ -19,6 +21,8 @@ impl Command {
         match self {
             Self::Add => "Component key, e.g. cache",
             Self::Instance => "Instance key and template, e.g. proxy-c gateway",
+            Self::Attribute => "KDL key=value, e.g. enabled=#true or shard=blue",
+            Self::RemoveAttribute => "Name of the attribute to remove",
             Self::Label => "New display label",
             Self::Wire => "Endpoints, e.g. self.request auth.request or pool.session self.session",
             Self::Input | Self::Output | Self::TemplateIn | Self::TemplateOut => {
@@ -40,6 +44,21 @@ impl Command {
             (Self::Instance, [key, t]) => ModelEdit::Add {
                 key: key.to_string(),
                 template: Some(t.to_string()),
+            },
+            (Self::Attribute, _) => {
+                let Some((key, value)) = text.split_once('=') else {
+                    anyhow::bail!("{}", self.hint())
+                };
+                ModelEdit::Attribute {
+                    component,
+                    key: key.trim().into(),
+                    value: Some(value.trim().into()),
+                }
+            }
+            (Self::RemoveAttribute, [_, ..]) => ModelEdit::Attribute {
+                component,
+                key: text.trim().into(),
+                value: None,
             },
             (Self::Label, [_, ..]) => ModelEdit::Label {
                 component,

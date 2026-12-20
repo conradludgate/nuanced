@@ -558,3 +558,86 @@ fn template_references_allow_local_attributes_but_never_silently_drop_structure(
         assert!(Project::open(d.path()).is_err());
     }
 }
+
+// r[verify component.metadata]
+// r[verify flow.conditions]
+#[test]
+fn attribute_edits_preserve_owners_types_comments_and_identity() {
+    use nuanced_core::Direction::*;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("system.kdl");
+    let source = r#"nuanced draft-1
+template proxy {
+    in request
+    example rejected { when enabled; enter request; stop rejected }
+}
+component caller { out send }
+component a template=proxy id=inst_test {
+    attributes shard=red enabled=#false // retain
+}
+edge call caller.send a.request
+layout one
+layout two
+"#;
+    fs::write(&path, source).unwrap();
+    let mut p = Project::open(dir.path()).unwrap();
+    let edit = |key: &str, value: Option<&str>| Attribute {
+        component: "a".into(),
+        key: key.into(),
+        value: value.map(str::to_owned),
+    };
+    assert!(p.flow("a.rejected").is_err());
+    for value in ["#true extra", "1 { child }", "", "foo=bar"] {
+        assert!(p.edit_model(edit("enabled", Some(value))).is_err());
+    }
+    assert!(!p.dirty());
+    p.edit_model(edit("enabled", Some("#true"))).unwrap();
+    assert!(p.flow("a.rejected").is_ok());
+    p.switch("two").unwrap();
+    assert_eq!(p.model.nodes["a"].attributes["enabled"], "#true");
+    p.switch("one").unwrap();
+    p.save().unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        source.replace("#false", "#true")
+    );
+    p.edit_model(edit("slack", Some("\"#team proxy\"")))
+        .unwrap();
+    p.edit_model(edit("shard", None)).unwrap();
+    p.save().unwrap();
+    let after = Project::open(dir.path()).unwrap();
+    assert_eq!(
+        after.model.nodes["a"].persistent_id.as_deref(),
+        Some("inst_test")
+    );
+    assert_eq!(
+        after.model.nodes["a"].attributes["slack"],
+        "\"#team proxy\""
+    );
+    assert!(!after.model.nodes["a"].attributes.contains_key("shard"));
+    for _ in 0..3 {
+        assert!(p.step_history(Undo).unwrap());
+    }
+    p.save().unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), source);
+}
+
+#[test]
+fn add_and_clear_the_only_attribute() {
+    let d = fixture();
+    let mut p = Project::open(d.path()).unwrap();
+    for value in [Some("42".into()), None] {
+        p.edit_model(Attribute {
+            component: "proxy-a".into(),
+            key: "weight".into(),
+            value,
+        })
+        .unwrap();
+        p.save().unwrap();
+        let after = Project::open(d.path()).unwrap();
+        assert_eq!(
+            after.model.nodes["proxy-a"].attributes,
+            p.model.nodes["proxy-a"].attributes
+        );
+    }
+}

@@ -111,6 +111,40 @@ fn drop_copied_ids(n: &KdlNode, offset: usize, text: &mut String) {
     }
 }
 
+fn attribute(text: &mut String, component: &KdlNode, key: &str, value: Option<&str>) -> Result<()> {
+    let mut last = None;
+    for attrs in body(component)
+        .iter()
+        .filter(|n| n.name().value() == "attributes")
+    {
+        last = Some(attrs);
+        if let Some(entry) = attrs.entry(key) {
+            if let Some(value) = value {
+                text.replace_range(value_range(text, entry)?, value);
+            } else if attrs.entries().len() == 1 {
+                let mut changes = vec![];
+                save::remove(text, attrs, &mut changes);
+                for (range, replacement) in changes {
+                    text.replace_range(range, &replacement)
+                }
+            } else {
+                let span = entry.span();
+                let start = span.offset() - usize::from(text[..span.offset()].ends_with(' '));
+                text.replace_range(start..span.offset() + span.len(), "");
+            }
+            return Ok(());
+        }
+    }
+    let field = format!("{}={}", token(key), value.context("Missing attribute")?);
+    if let Some(n) = last {
+        let end = n.span().offset() + n.span().len();
+        text.insert_str(end, &format!(" {field}"));
+    } else {
+        append(text, Some(component), vec![format!("attributes {field}")])?;
+    }
+    Ok(())
+}
+
 impl Change {
     fn declaration(&self) -> Option<&str> {
         match &self.edit {
@@ -119,7 +153,8 @@ impl Change {
             {
                 None
             }
-            ModelEdit::AssignId { component, .. }
+            ModelEdit::Attribute { component, .. }
+            | ModelEdit::AssignId { component, .. }
             | ModelEdit::Label { component, .. }
             | ModelEdit::Port { component, .. }
             | ModelEdit::Fork { component, .. } => Some(component),
@@ -165,6 +200,9 @@ impl Change {
         let mut updated = files.text[&path].clone();
         let text = &mut updated;
         match &self.edit {
+            ModelEdit::Attribute { key, value, .. } => {
+                attribute(text, n.as_ref().unwrap(), key, value.as_deref())?
+            }
             ModelEdit::AssignId { id, .. } => {
                 let n = n.as_ref().unwrap();
                 ensure!(n.get("id").is_none(), "identity already exists");
@@ -341,7 +379,24 @@ impl Project {
     // r[impl authoring.graphical]
     // r[impl model.edit]
     // r[impl model.template.edit]
-    pub fn edit_model(&mut self, edit: ModelEdit) -> Result<()> {
+    pub fn edit_model(&mut self, mut edit: ModelEdit) -> Result<()> {
+        // Accept one KDL scalar. Only its canonical spelling reaches the
+        // replay log so input cannot introduce additional declarations.
+        if let ModelEdit::Attribute {
+            value: Some(value), ..
+        } = &mut edit
+        {
+            let field = format!("attribute {value}")
+                .parse::<KdlNode>()
+                .context("Expected a KDL value")?;
+            ensure!(
+                field.entries().len() == 1
+                    && field.children().is_none()
+                    && field.entry(0).is_some_and(|e| e.ty().is_none()),
+                "Expected a single KDL value"
+            );
+            *value = field.get(0).unwrap().to_string();
+        }
         let scope = self.model_name().to_string();
         let next = self
             .catalog

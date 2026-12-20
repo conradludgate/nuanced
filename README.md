@@ -76,7 +76,8 @@ unsaved work.
 Open **Find components by name, attribute or ID**. Try `application=proxy
 shard=b` in the connection study. Matching terms can include a component
 path, label, ID or metadata. The editor centers the match or its nearest
-visible parent and respects hidden components. Metadata is descriptive.
+visible parent and respects hidden components. Use **Set attribute** and **Remove attribute** on the selected declaration.
+Template examples can test Boolean attributes.
 File ownership stays with your repository's `CODEOWNERS`.
 
 On a top-level model component, **Generate and copy instance ID** assigns
