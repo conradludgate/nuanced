@@ -214,6 +214,7 @@ impl Editor {
                     Ok(flow) => {
                         self.reader = Some(Reader::new(self.project.model.clone(), flow));
                         self.inspect = false;
+                        self.sketching = false;
                     }
                     Err(e) => {
                         self.status = format!("{name} · {e}");
@@ -244,7 +245,34 @@ impl Editor {
     }
 }
 
+pub(super) fn side_panel() -> Div {
+    div()
+        .absolute()
+        .top(px(64.))
+        .bottom(px(36.))
+        .right_0()
+        .w(px(inspector::WIDTH))
+        .bg(white())
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
+        .p_4()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .text_size(px(13.))
+        .text_color(rgb(0x15273b))
+}
+
 fn control(label: &str, cmd: Command, cx: &mut Context<Editor>) -> Div {
+    panel_button("flow", label, Action::Flow(cmd), cx)
+}
+
+pub(super) fn panel_button(
+    prefix: &str,
+    label: &str,
+    action: Action,
+    cx: &mut Context<Editor>,
+) -> Div {
     div()
         .rounded_md()
         .px_2()
@@ -252,13 +280,13 @@ fn control(label: &str, cmd: Command, cx: &mut Context<Editor>) -> Div {
         .cursor_pointer()
         .bg(rgb(0xe8eef5))
         .hover(|d| d.bg(rgb(0xd7e4f2)))
-        .test_target(|| format!("flow-{label}"))
+        .test_target(|| format!("{prefix}-{label}"))
         .child(label.to_owned())
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |v, _, w, cx| {
                 cx.stop_propagation();
-                v.action(Action::Flow(cmd), w);
+                v.action(action, w);
                 cx.notify();
             }),
         )
@@ -301,21 +329,7 @@ impl Reader {
         } else {
             format!("{} visible   ·   {hidden} abstracted", self.visible.len())
         };
-        div()
-            .absolute()
-            .top(px(64.))
-            .bottom(px(36.))
-            .right_0()
-            .w(px(inspector::WIDTH))
-            .bg(white())
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_scroll(|_, _, cx| cx.stop_propagation())
-            .p_4()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .text_size(px(13.))
-            .text_color(rgb(0x15273b))
+        side_panel()
             .child(
                 div()
                     .flex()

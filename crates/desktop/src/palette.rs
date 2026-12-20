@@ -18,9 +18,23 @@ enum Choice {
     Target(usize),
 }
 
+#[derive(Clone, Copy)]
+enum Prompt {
+    Model(Command),
+    Publish,
+}
+impl Prompt {
+    fn hint(self) -> &'static str {
+        match self {
+            Self::Model(command) => command.hint(),
+            Self::Publish => "Enter a new name to create flow-<name>.kdl on disk",
+        }
+    }
+}
+
 pub struct Palette {
     query: String,
-    prompt: Option<Command>,
+    prompt: Option<Prompt>,
     title: String,
     scroll: ScrollHandle,
     error: String,
@@ -163,6 +177,7 @@ impl Editor {
             commands.push((Action::Redo, "Redo last edit".into()));
         }
         self.flow_commands(&mut commands);
+        self.sketch_commands(&mut commands);
         self.visibility_commands(&mut commands);
         if let Some(id) = &self.selected {
             let label = if self.project.layout.focus.contains(id) {
@@ -238,7 +253,11 @@ impl Editor {
             "enter" if p.prompt.is_some() => {
                 let command = p.prompt.unwrap();
                 let text = p.query.clone();
-                match self.submit_model(command, &text, w) {
+                let result = match command {
+                    Prompt::Model(command) => self.submit_model(command, &text, w),
+                    Prompt::Publish => self.publish_sketch(text.trim(), w),
+                };
+                match result {
                     Ok(()) => self.palette = None,
                     Err(e) => self.palette.as_mut().unwrap().error = format!("{e:#}"),
                 }
@@ -286,9 +305,16 @@ impl Palette {
             .clone()
     }
 
+    pub fn publish() -> Self {
+        Self {
+            prompt: Some(Prompt::Publish),
+            title: "Publish flow to a new file".into(),
+            ..Self::empty()
+        }
+    }
     pub fn prompt(command: Command, title: String) -> Self {
         Self {
-            prompt: Some(command),
+            prompt: Some(Prompt::Model(command)),
             title,
             ..Self::empty()
         }

@@ -50,6 +50,21 @@ surrounding context. Both respect the view's hidden components and connections.
 Opening the layout inspector or another tab closes the reader. The [draft
 flow syntax](example/neon/format/README.md) is experimental.
 
+### Sketch a flow
+
+Choose **Commands → Sketch flow** and click named connections in order.
+If connections overlap, search for **Append step** by name. Boundary wires
+are included automatically. A disconnected click leaves the draft unchanged.
+Use **Remove last** to revise, **Discard** to delete, or **Put aside** and
+**Resume flow sketch** to come back to it in this view.
+
+**Publish** prompts for a name and creates `flow-<name>.kdl` in the project
+root. It writes a flat list of steps, available across views of the same
+model. Save any new connections first. Publication checks for external
+changes and leaves unrelated edits alone. This file creation is outside
+the layout undo history. Unpublished sketches live in memory until you quit,
+including after Save all.
+
 **Save writes to the project you opened.** Use a copy of the example if you want to experiment without changing tracked files. Run `git diff -- example/neon/format` to inspect your edit. The editor reads the [draft-1 connection study](example/neon/format/), including definitions in subdirectories. Reopen to reload external text edits. Flow and migration declarations are left untouched.
 
 ## Find templates and their consumers

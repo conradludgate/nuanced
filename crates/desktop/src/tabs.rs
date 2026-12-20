@@ -44,6 +44,7 @@ impl Editor {
             return;
         }
         self.reader = None;
+        self.sketching = false;
         self.status.clear();
         self.picking = None;
         self.inactive.insert(

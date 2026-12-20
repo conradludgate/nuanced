@@ -61,71 +61,8 @@ impl Brush<'_> {
         branch: bool,
         progress: Option<f32>,
     ) {
-        let mut path = PathBuilder::stroke(px(2.));
-        path.move_to(pixel(route[0]));
-        let start = route[0];
-        let mut trail = progress.map(|_| vec![start]);
+        let (mut path, trail) = connection_path(route, smooth, branch, progress.is_some());
         let end = *route.last().unwrap();
-        let span = end.x - start.x;
-        // Ease small changes of height over the open gap between columns.
-        // Keep a short horizontal lead at each port for the marker and arrow.
-        if smooth {
-            let lead = (span * 0.18).min(12.);
-            let mid = (start.x + end.x) * 0.5;
-            if let Some(trail) = &mut trail {
-                let a = start + pt(lead, 0.);
-                let b = end - pt(lead, 0.);
-                trail.push(a);
-                for i in 1..=32 {
-                    let t = i as f32 / 32.;
-                    let u = 1. - t;
-                    trail.push(
-                        a * (u * u * u)
-                            + pt(mid, start.y) * (3. * u * u * t)
-                            + pt(mid, end.y) * (3. * u * t * t)
-                            + b * (t * t * t),
-                    );
-                }
-            }
-            path.line_to(pixel(start + pt(lead, 0.)));
-            path.cubic_bezier_to(
-                pixel(end - pt(lead, 0.)),
-                pixel(pt(mid, start.y)),
-                pixel(pt(mid, end.y)),
-            );
-        } else {
-            for triple in route.windows(3) {
-                let turn = triple[1];
-                let incoming = triple[0] - turn;
-                let outgoing = triple[2] - turn;
-                let a = incoming.x.abs() + incoming.y.abs();
-                let b = outgoing.x.abs() + outgoing.y.abs();
-                let radius = if branch && turn == route[1] {
-                    0.
-                } else {
-                    10f32.min(a * 0.5).min(b * 0.5)
-                };
-                if radius > 0. {
-                    if let Some(trail) = &mut trail {
-                        let from = turn + incoming * (radius / a);
-                        let to = turn + outgoing * (radius / b);
-                        for i in 0..=8 {
-                            let t = i as f32 / 8.;
-                            let u = 1. - t;
-                            trail.push(from * (u * u) + turn * (2. * u * t) + to * (t * t));
-                        }
-                    }
-                    path.line_to(pixel(turn + incoming * (radius / a)));
-                    path.curve_to(pixel(turn + outgoing * (radius / b)), pixel(turn));
-                } else {
-                    if let Some(trail) = &mut trail {
-                        trail.push(turn)
-                    }
-                    path.line_to(pixel(turn))
-                }
-            }
-        }
-        path.line_to(pixel(end));
         if arrow {
             path.move_to(pixel(end - pt(10., 4.)));
             path.line_to(pixel(end - pt(6., 0.)));
@@ -134,8 +71,7 @@ impl Brush<'_> {
         if let Ok(path) = path.build() {
             self.w.paint_path(path, rgb(color));
         }
-        if let (Some(mut trail), Some(f)) = (trail, progress) {
-            trail.push(end);
+        if let (Some(trail), Some(f)) = (trail, progress) {
             let p = marker_position(&trail, f);
             self.rect(p - pt(5., 5.), pt(10., 10.), 5., color, WHITE);
         }
@@ -210,6 +146,103 @@ fn marker_position(trail: &[XY], progress: f32) -> XY {
         remaining -= distance;
     }
     trail[trail.len() - 1]
+}
+
+fn connection_path(
+    route: &[XY],
+    smooth: bool,
+    branch: bool,
+    sample: bool,
+) -> (PathBuilder, Option<Vec<XY>>) {
+    let mut path = PathBuilder::stroke(px(2.));
+    path.move_to(pixel(route[0]));
+    let start = route[0];
+    let mut trail = sample.then(|| vec![start]);
+    let end = *route.last().unwrap();
+    let span = end.x - start.x;
+    // Ease small changes of height over the open gap between columns.
+    // Keep a short horizontal lead at each port for the marker and arrow.
+    if smooth {
+        let lead = (span * 0.18).min(12.);
+        let mid = (start.x + end.x) * 0.5;
+        if let Some(trail) = &mut trail {
+            let a = start + pt(lead, 0.);
+            let b = end - pt(lead, 0.);
+            trail.push(a);
+            for i in 1..=32 {
+                let t = i as f32 / 32.;
+                let u = 1. - t;
+                trail.push(
+                    a * (u * u * u)
+                        + pt(mid, start.y) * (3. * u * u * t)
+                        + pt(mid, end.y) * (3. * u * t * t)
+                        + b * (t * t * t),
+                );
+            }
+        }
+        path.line_to(pixel(start + pt(lead, 0.)));
+        path.cubic_bezier_to(
+            pixel(end - pt(lead, 0.)),
+            pixel(pt(mid, start.y)),
+            pixel(pt(mid, end.y)),
+        );
+    } else {
+        for triple in route.windows(3) {
+            let turn = triple[1];
+            let incoming = triple[0] - turn;
+            let outgoing = triple[2] - turn;
+            let a = incoming.x.abs() + incoming.y.abs();
+            let b = outgoing.x.abs() + outgoing.y.abs();
+            let radius = if branch && turn == route[1] {
+                0.
+            } else {
+                10f32.min(a * 0.5).min(b * 0.5)
+            };
+            if radius > 0. {
+                if let Some(trail) = &mut trail {
+                    let from = turn + incoming * (radius / a);
+                    let to = turn + outgoing * (radius / b);
+                    for i in 0..=8 {
+                        let t = i as f32 / 8.;
+                        let u = 1. - t;
+                        trail.push(from * (u * u) + turn * (2. * u * t) + to * (t * t));
+                    }
+                }
+                path.line_to(pixel(turn + incoming * (radius / a)));
+                path.curve_to(pixel(turn + outgoing * (radius / b)), pixel(turn));
+            } else {
+                if let Some(trail) = &mut trail {
+                    trail.push(turn)
+                }
+                path.line_to(pixel(turn))
+            }
+        }
+    }
+    path.line_to(pixel(end));
+
+    if let Some(trail) = &mut trail {
+        trail.push(end);
+    }
+    (path, trail)
+}
+
+pub fn distance(route: &[XY], smooth: bool, branch: bool, p: XY) -> f32 {
+    if route.len() < 2 {
+        return f32::INFINITY;
+    }
+    let (_, trail) = connection_path(route, smooth, branch, true);
+    trail
+        .unwrap()
+        .windows(2)
+        .map(|pair| {
+            let d = pair[1] - pair[0];
+            let v = p - pair[0];
+            let t =
+                ((d.x * v.x + d.y * v.y) / (d.x * d.x + d.y * d.y).max(f32::EPSILON)).clamp(0., 1.);
+            let gap = v - d * t;
+            gap.x.hypot(gap.y)
+        })
+        .fold(f32::INFINITY, f32::min)
 }
 
 fn tint(name: &str) -> u32 {
@@ -347,7 +380,9 @@ impl Editor {
             }
             let e = &m.links[link.index];
             let (smooth, branch) = (link.smooth, link.branch);
-            let color = if let Some(reader) = &self.reader {
+            let color = if let Some(color) = self.sketch_color(link.index) {
+                color
+            } else if let Some(reader) = &self.reader {
                 reader.color(link.index)
             } else if e.from.name == "direct" || e.from.name == "pooled" {
                 tint(&e.from.name)

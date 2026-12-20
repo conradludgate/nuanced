@@ -60,18 +60,7 @@ impl Editor {
             .scene
             .focus_bounds(&self.project.layout)
             .unwrap_or_else(|| self.routes().bounds);
-        self.camera = Camera::fit(
-            bounds,
-            viewport(w)
-                - pt(
-                    if self.inspect || self.reader.is_some() {
-                        inspector::WIDTH
-                    } else {
-                        0.
-                    },
-                    0.,
-                ),
-        );
+        self.camera = Camera::fit(bounds, self.canvas_size(w));
     }
 
     pub fn copy_link(&mut self, cx: &mut Context<Self>) {

@@ -74,4 +74,6 @@ routes through a boundary needs a future syntax for choosing one.
 
 Each occurrence keeps its own number. Gaps in numbering show where the
 current layout abstracts interactions. Closing the reader drops its filter.
-Editing flows currently requires changing the KDL and reopening the project.
+Sketch flow publishes new sequences of named edges. Editing existing flows,
+factoring out template paths and adding stop reasons require changing the
+KDL and reopening the project.

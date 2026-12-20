@@ -3,6 +3,7 @@ use nuanced_core::{Camera, Layered, Layout, LayoutEngine, Point as XY, Scene, pa
 use nuanced_kdl::{ModelEdit, Project};
 mod flows;
 mod model;
+mod sketch;
 use nuanced_core::Direction as HistoryDirection;
 mod inspector;
 mod paint;
@@ -66,8 +67,8 @@ fn main() -> anyhow::Result<()> {
                 w.on_window_should_close(cx, move |_, cx| {
                     view.update(cx, |v, cx| {
                         const WARN: &str =
-                            "Unsaved documents   ·   Save all or close again to discard";
-                        if !v.project.dirty() || v.status == WARN {
+                            "Unsaved changes   ·   Save documents and publish sketches or close again to discard";
+                        if (!v.project.dirty() && !v.sketches.values().any(|s|!s.steps.is_empty())) || v.status == WARN {
                             return true;
                         }
                         v.status = WARN.into();
@@ -158,6 +159,8 @@ struct Editor {
     physics: bool,
     inspect: bool,
     reader: Option<flows::Reader>,
+    sketches: BTreeMap<String, sketch::Draft>,
+    sketching: bool,
     picking: Option<inspector::Pick>,
     before_drag: Option<Scene>,
     transition: Option<(Scene, std::time::Instant)>,
@@ -168,6 +171,7 @@ struct Editor {
 #[derive(Clone, Copy)]
 enum Action {
     Flow(flows::Command),
+    Sketch(sketch::Command),
     Visibility(visibility::Visibility),
     Inspect,
     Model(model::Command),
@@ -235,6 +239,8 @@ impl Editor {
             physics: false,
             inspect: false,
             reader: None,
+            sketches: BTreeMap::new(),
+            sketching: false,
             picking: None,
             before_drag: None,
             transition: None,
@@ -242,6 +248,15 @@ impl Editor {
             status,
             focus,
         }
+    }
+    fn canvas_size(&self, w: &Window) -> XY {
+        let width = if self.inspect || self.reader.is_some() || self.sketching {
+            inspector::WIDTH
+        } else {
+            0.
+        };
+        let size = viewport(w);
+        pt((size.x - width).max(1.), size.y)
     }
     fn routes(&self) -> &nuanced_core::Routes {
         self.routes
@@ -252,6 +267,7 @@ impl Editor {
         self.transition = None;
         self.resolved = self.project.resolved();
         self.filter_flow();
+        self.refresh_sketch();
         self.dirty_instances = self.project.dirty_instances();
         self.scene = self
             .engine
@@ -305,8 +321,10 @@ impl Editor {
                 }
             }
             Action::Open(i) => self.open(&self.project.names()[i], w),
+            Action::Sketch(cmd) => self.sketch_action(cmd, w),
             Action::Flow(cmd) => self.flow_action(cmd, w),
             Action::Inspect => {
+                self.sketching = false;
                 if self.reader.take().is_some() {
                     self.rebuild();
                 }
@@ -365,18 +383,7 @@ impl Editor {
             Action::Model(command) => self.show_model_prompt(command),
             Action::Visibility(action) => self.visibility(action),
             Action::Fit => {
-                self.camera = Camera::fit(
-                    self.routes().bounds,
-                    viewport(w)
-                        - pt(
-                            if self.inspect || self.reader.is_some() {
-                                inspector::WIDTH
-                            } else {
-                                0.
-                            },
-                            0.,
-                        ),
-                )
+                self.camera = Camera::fit(self.routes().bounds, self.canvas_size(w));
             }
             Action::Save | Action::SaveAll => {
                 let all = matches!(a, Action::SaveAll);
@@ -433,6 +440,9 @@ impl Editor {
             && let Some(name) = self.template_at(p)
         {
             self.open(&name, w);
+            return;
+        }
+        if self.sketching && self.sketch_click(at) {
             return;
         }
         if self.inspect && self.inspect_click(p, e.click_count == 2) {
@@ -655,6 +665,7 @@ impl Render for Editor {
             )
             .child(self.tab_bar(w, cx))
             .when(self.inspect, |root| root.child(self.inspector(cx)))
+            .when(self.sketching, |root| root.child(self.sketch_panel(cx)))
             .when_some(self.reader.as_ref(), |root, r| root.child(r.panel(cx)))
             .when_some(self.palette.as_ref(), |root, p| root.child(p.render(cx)))
     }

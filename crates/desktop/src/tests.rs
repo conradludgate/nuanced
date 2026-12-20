@@ -1060,3 +1060,76 @@ fn nested_anchor_preview_follows_drag(cx: &mut TestAppContext) {
     keys(cx, "ctrl-z");
     view.read_with(cx, |v, _| assert_eq!(v.scene, original));
 }
+
+// r[verify flow.sketch]
+// r[verify flow.publish]
+#[gpui::test]
+fn sketch_on_canvas_revise_discard_and_publish(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    for entry in fs::read_dir(STUDY).unwrap() {
+        let entry = entry.unwrap();
+        if entry.path().extension().is_some_and(|ext| ext == "kdl") {
+            fs::copy(entry.path(), dir.path().join(entry.file_name())).unwrap();
+        }
+    }
+    let project = Project::open(dir.path()).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    let edge = |cx: &mut VisualTestContext, name: &str| {
+        let at = view.read_with(cx, |v, _| {
+            let link = v
+                .routes()
+                .links
+                .iter()
+                .find(|l| v.project.model.links[l.index].name == name)
+                .unwrap();
+            v.camera
+                .screen((link.points[0] + *link.points.last().unwrap()) * 0.5)
+        });
+        cx.simulate_click(pixel(at), Modifiers::default());
+        cx.run_until_parked();
+    };
+    let click = |cx: &mut VisualTestContext, name: &str| {
+        let at = click_target(cx, &format!("draft-{name}"));
+        cx.simulate_click(at, Modifiers::default());
+        cx.run_until_parked();
+    };
+    keys(cx, "ctrl-shift-p s k e t c h enter");
+    edge(cx, "socket-a");
+    edge(cx, "socket-b");
+    view.read_with(cx, |v, _| {
+        assert!(v.sketching);
+        assert_eq!(v.sketches["connections"].steps, ["socket-a"]);
+        assert!(v.status.contains("cannot reach"), "{}", v.status);
+    });
+    edge(cx, "proxy-a.tunnel");
+    click(cx, "Remove last");
+    click(cx, "Put aside");
+    keys(cx, "ctrl-shift-p r e s u m e enter");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.sketches["connections"].steps, ["socket-a"])
+    });
+    click(cx, "Discard");
+    view.read_with(cx, |v, _| {
+        assert!(v.sketches.is_empty() && !v.project.dirty())
+    });
+    keys(cx, "ctrl-shift-p s k e t c h enter");
+    edge(cx, "socket-a");
+    edge(cx, "proxy-a.tunnel");
+    keys(cx, "ctrl-shift-p a p p e n d space l o g i n enter");
+    click(cx, "Publish…");
+    keys(cx, "p o o l e d enter");
+    view.read_with(cx, |v, _| assert!(v.palette.is_some() && v.sketching));
+    keys(cx, "escape");
+    click(cx, "Publish…");
+    keys(cx, "s a m p l e enter");
+    view.read_with(cx, |v, _| {
+        assert!(v.reader.is_some() && !v.sketching);
+        assert!(!v.project.dirty());
+        assert!(v.sketches.is_empty());
+    });
+    let p = Project::open(dir.path()).unwrap();
+    let path = p.flow("sample").unwrap();
+    assert_eq!(path.steps.len(), 3);
+    assert_eq!(p.model.links[path.steps[2].edge].name, "proxy-a.login");
+}
