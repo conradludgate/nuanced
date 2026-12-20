@@ -13,6 +13,7 @@ pub use constraints::*;
 mod history;
 pub use history::*;
 mod layout;
+pub mod migration;
 pub use engines::*;
 pub use layout::*;
 

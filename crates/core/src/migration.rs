@@ -1,0 +1,143 @@
+//! Plan positions from the union, then route each checkpoint independently.
+use super::*;
+use std::sync::Arc;
+
+pub struct Checkpoint {
+    pub key: String,
+    pub title: String,
+    pub model: Arc<Model>,
+}
+
+pub struct Migration {
+    pub title: String,
+    pub checkpoints: Vec<Checkpoint>,
+}
+
+pub struct Frame {
+    pub scene: Scene,
+    pub routes: Routes,
+}
+
+pub struct Plan {
+    pub frames: Vec<Frame>,
+    pub bounds: Rect,
+}
+
+fn extend(dest: &mut Vec<String>, names: &[String]) {
+    let mut seen: BTreeSet<_> = dest.iter().cloned().collect();
+    dest.extend(names.iter().filter(|s| seen.insert((*s).clone())).cloned());
+}
+
+impl Migration {
+    // r[impl migration.layout]
+    pub fn plan(&self, engine: &dyn LayoutEngine) -> Plan {
+        let mut union = Model::default();
+        union.nodes.insert(String::new(), Node::default());
+        let mut connections = BTreeSet::new();
+        let mut layout = Layout::default();
+        for stage in &self.checkpoints {
+            for (id, node) in &stage.model.nodes {
+                let dest = union.nodes.entry(id.clone()).or_default();
+                extend(&mut dest.inputs, &node.inputs);
+                extend(&mut dest.outputs, &node.outputs);
+                extend(&mut dest.children, &node.children);
+                if !id.is_empty() && !node.children.is_empty() {
+                    layout.expanded.insert(id.clone());
+                }
+            }
+            for e in &stage.model.links {
+                if connections.insert((&e.from, &e.to)) {
+                    union.links.push(e.clone());
+                }
+            }
+        }
+        let slots = engine.arrange(&union, &layout);
+        let bounds = slots.bounds();
+        let mut lo = bounds.pos;
+        let mut hi = bounds.end();
+        // r[impl migration.stability]
+        layout.places = slots
+            .order
+            .iter()
+            .map(|id| (id.clone(), slots.local(id)))
+            .collect();
+        // r[impl migration.visibility]
+        let frames = self
+            .checkpoints
+            .iter()
+            .map(|stage| {
+                let model = &stage.model;
+                let mut scene = engine.arrange(model, &layout);
+                for (key, r) in &mut scene.boxes {
+                    *r = slots.boxes[key];
+                }
+                scene.align_boundaries(model);
+                let routes = scene.routes(model);
+                let a = routes.bounds.pos;
+                let b = routes.bounds.end();
+                lo = pt(lo.x.min(a.x), lo.y.min(a.y));
+                hi = pt(hi.x.max(b.x), hi.y.max(b.y));
+                Frame { scene, routes }
+            })
+            .collect();
+        Plan {
+            frames,
+            bounds: Rect {
+                pos: lo,
+                size: hi - lo,
+            },
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    Added,
+    Removed,
+    Modified,
+}
+
+#[derive(Debug)]
+pub struct Diff {
+    pub from: String,
+    pub to: String,
+    pub nodes: BTreeMap<String, Change>,
+    pub links: BTreeMap<LinkId, Change>,
+}
+
+fn changes<K: Ord + Clone, T: PartialEq>(
+    a: &BTreeMap<K, T>,
+    b: &BTreeMap<K, T>,
+) -> BTreeMap<K, Change> {
+    let mut out = BTreeMap::new();
+    for (k, v) in a {
+        let kind = match b.get(k) {
+            Some(w) if w == v => continue,
+            Some(_) => Change::Modified,
+            None => Change::Removed,
+        };
+        out.insert(k.clone(), kind);
+    }
+    for k in b.keys().filter(|k| !a.contains_key(*k)) {
+        out.insert(k.clone(), Change::Added);
+    }
+    out
+}
+
+impl Checkpoint {
+    // r[impl migration.diff]
+    // r[impl migration.state]
+    pub fn compare(&self, target: &Self) -> Diff {
+        fn links(model: &Model) -> BTreeMap<LinkId, &Link> {
+            model.links.iter().map(|e| (e.id(), e)).collect()
+        }
+        let mut nodes = changes(&self.model.nodes, &target.model.nodes);
+        nodes.remove("");
+        Diff {
+            from: self.key.clone(),
+            to: target.key.clone(),
+            nodes,
+            links: changes(&links(&self.model), &links(&target.model)),
+        }
+    }
+}

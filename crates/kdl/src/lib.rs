@@ -14,6 +14,7 @@ mod editing;
 mod flows;
 pub use nuanced_core::ModelEdit;
 mod layouts;
+mod migrations;
 mod save;
 mod storage;
 mod workspace;
