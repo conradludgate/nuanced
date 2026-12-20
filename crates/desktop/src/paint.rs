@@ -747,7 +747,10 @@ pub fn review(r: &review::Review, w: &mut Window, cx: &mut App) {
         } else {
             diff.and_then(|d| d.links.get(&e.id()).copied())
         };
-        let (symbol, color, _) = review::style(kind);
+        let (symbol, mut color, _) = review::style(kind);
+        if let Some(included) = r.request_link(link.index) {
+            color = if included { TEAL } else { 0xbfcbd8 };
+        }
         let route: Vec<_> = link.points.iter().map(|&p| cam.screen(p)).collect();
         b.connection(
             &route,

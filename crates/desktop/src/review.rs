@@ -11,6 +11,12 @@ pub struct Review {
     pub migration: Migration,
     plan: Plan,
     pub current: usize,
+    pub path: usize,
+    pub position: usize,
+    scroll: ScrollHandle,
+    origin: Option<(usize, usize)>,
+    flow: Option<usize>,
+    pub request: Option<Result<Vec<nuanced_core::Step>, String>>,
     source: Option<usize>,
     pub comparison: Option<Comparison>,
     pub camera: Camera,
@@ -25,6 +31,8 @@ pub enum Command {
     Previous,
     Next,
     Select(usize),
+    Path(usize),
+    Flow(usize),
     Compare,
 }
 
@@ -69,13 +77,60 @@ impl Review {
         let size = viewport(w);
         self.camera = Camera::fit(self.plan.bounds, pt((size.x - WIDTH).max(1.), size.y));
     }
-    fn select(&mut self, index: usize) {
-        self.current = index;
+    fn select(&mut self, position: usize) {
+        self.position = position;
+        self.scroll.scroll_to_item(position);
+        self.current = self.migration.paths[self.path].visits[position].checkpoint;
         self.comparison = self
             .source
-            .filter(|&i| i != index)
-            .map(|i| self.plan.comparison(&self.migration, i, index));
+            .filter(|_| self.origin != Some((self.path, position)))
+            .map(|i| self.plan.comparison(&self.migration, i, self.current));
+        self.resolve_request();
     }
+
+    // r[impl runbook.explore]
+    fn choose_path(&mut self, path: usize) {
+        // Prefer the same occurrence, including a second failed attempt.
+        // If a branch diverged earlier, land on the last shared visit.
+        let old = &self.migration.paths[self.path].visits[..=self.position];
+        let new = &self.migration.paths[path].visits;
+        let mut position = 0;
+        for (old_index, visit) in old.iter().enumerate().rev() {
+            if let Some(i) = new
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| v.checkpoint == visit.checkpoint)
+                .min_by_key(|(i, v)| (v.outcome != visit.outcome, i.abs_diff(old_index)))
+                .map(|(i, _)| i)
+            {
+                position = i;
+                break;
+            }
+        }
+        self.path = path;
+        self.select(position);
+    }
+
+    fn resolve_request(&mut self) {
+        self.request = self
+            .flow
+            .and_then(|i| self.migration.flows.values().nth(i))
+            .filter(|_| self.comparison.is_none())
+            .map(|steps| {
+                self.migration.checkpoints[self.current]
+                    .model
+                    .resolve_steps(steps)
+            });
+    }
+
+    pub fn request_link(&self, i: usize) -> Option<bool> {
+        self.request
+            .as_ref()?
+            .as_ref()
+            .ok()
+            .map(|steps| steps.iter().any(|s| s.edge == i || s.wires.contains(&i)))
+    }
+
     pub fn frame(&self) -> (&Model, &Frame) {
         if let Some(c) = &self.comparison {
             (&c.model, &c.frame)
@@ -104,6 +159,29 @@ impl Review {
             .gap_2();
         let Some(c) = &self.comparison else {
             let m = &self.migration.checkpoints[self.current].model;
+            if let Some(request) = &self.request {
+                match request {
+                    Ok(steps) => {
+                        for (i, step) in steps.iter().enumerate() {
+                            let e = &m.links[step.edge];
+                            rows = rows.child(
+                                div()
+                                    .rounded_md()
+                                    .bg(rgb(0xe8f7f3))
+                                    .p_2()
+                                    .text_color(rgb(0x00675d))
+                                    .child(format!("{}    {}", i + 1, e.name))
+                                    .child(div().mt_1().child(format!(
+                                        "{}.{} → {}.{}",
+                                        e.from.node, e.from.name, e.to.node, e.to.name
+                                    ))),
+                            );
+                        }
+                    }
+                    Err(e) => rows = rows.child(format!("Flow unavailable   ·   {e}")),
+                }
+                return rows;
+            }
             return rows.child(format!(
                 "{} components   ·   {} connections",
                 m.nodes.len() - 1,
@@ -178,11 +256,18 @@ impl Editor {
                             migration,
                             plan,
                             current: 0,
+                            path: 0,
+                            position: 0,
+                            origin: None,
+                            request: None,
+                            flow: None,
+                            scroll: ScrollHandle::new(),
                             source: None,
                             comparison: None,
                             camera: self.camera,
                             pan: None,
                         };
+                        r.select(0);
                         r.fit(w);
                         self.review = Some(r);
                     }
@@ -192,19 +277,27 @@ impl Editor {
             Command::Close => self.review = None,
             _ => {
                 let Some(r) = &mut self.review else { return };
-                let count = r.migration.checkpoints.len();
+                let count = r.migration.paths[r.path].visits.len();
                 match cmd {
                     Command::Fit => r.fit(w),
-                    Command::Previous => r.select(r.current.saturating_sub(1)),
-                    Command::Next => r.select((r.current + 1).min(count - 1)),
+                    Command::Path(i) => r.choose_path(i),
+                    Command::Flow(i) => {
+                        r.flow = (r.flow != Some(i)).then_some(i);
+                        r.resolve_request();
+                    }
+                    Command::Previous => r.select(r.position.saturating_sub(1)),
+                    Command::Next => r.select((r.position + 1).min(count - 1)),
                     Command::Select(i) => r.select(i),
                     Command::Compare => {
                         if r.source.take().is_some() {
                             r.comparison = None;
+                            r.origin = None;
+                            r.resolve_request();
                         } else {
                             r.source = Some(r.current);
-                            r.select(if r.current + 1 < count {
-                                r.current + 1
+                            r.origin = Some((r.path, r.position));
+                            r.select(if r.position + 1 < count {
+                                r.position + 1
                             } else {
                                 0
                             });
@@ -219,21 +312,52 @@ impl Editor {
     pub fn review_panel(&self, cx: &mut Context<Editor>) -> impl IntoElement + use<> {
         let r = self.review.as_ref().unwrap();
         let view = cx.entity();
-        let mut list = div().id("checkpoints").max_h(px(180.)).overflow_y_scroll();
-        for (i, stage) in r.migration.checkpoints.iter().enumerate() {
-            let name = format!("{}    {}", i + 1, stage.key);
+        let mut list = div()
+            .id("checkpoints")
+            .max_h(px(254.))
+            .overflow_y_scroll()
+            .track_scroll(&r.scroll);
+        let path = &r.migration.paths[r.path];
+        for (i, visit) in path.visits.iter().enumerate() {
+            let stage = &r.migration.checkpoints[visit.checkpoint];
+            let name = if visit.outcome.is_empty() {
+                format!("{}    {}", i + 1, stage.key)
+            } else {
+                format!("{}    {}  ·  {}", i + 1, stage.key, visit.outcome)
+            };
             list = list.child(
                 button(&name, Command::Select(i), cx)
                     .mb_1()
-                    .py_2()
-                    .when(i == r.current, |d| {
+                    .when(path.visits.len() <= 4, |d| d.py_2())
+                    .when(i == r.position, |d| {
                         d.bg(rgb(0xc5efe7)).text_color(rgb(0x005e54))
                     })
-                    .when(Some(i) == r.source, |d| {
+                    .when(r.origin == Some((r.path, i)), |d| {
                         d.child(div().text_color(rgb(0x586b83)).child("Compare from"))
                     }),
             );
         }
+        let mut paths = div().flex().flex_wrap().gap_1();
+        for (i, p) in r.migration.paths.iter().enumerate() {
+            let name = if p.recorded {
+                format!("Run · {}", p.key)
+            } else {
+                p.key.clone()
+            };
+            paths = paths.child(button(&name, Command::Path(i), cx).when(i == r.path, |d| {
+                d.bg(rgb(0xc5efe7)).text_color(rgb(0x005e54))
+            }));
+        }
+        let mut requests = div().flex().flex_wrap().gap_1();
+        for (i, key) in r.migration.flows.keys().enumerate() {
+            requests = requests.child(
+                button(&format!("Flow · {key}"), Command::Flow(i), cx)
+                    .when(Some(i) == r.flow, |d| {
+                        d.bg(rgb(0xc5efe7)).text_color(rgb(0x005e54))
+                    }),
+            );
+        }
+        let outcome = &path.visits[r.position].outcome;
         let panel = flows::side_panel()
             .w(px(WIDTH))
             .child(
@@ -242,6 +366,9 @@ impl Editor {
                     .text_size(px(17.))
                     .child(r.migration.title.clone()),
             )
+            .when(r.migration.paths.len() > 1 || path.recorded, |panel| {
+                panel.child(paths)
+            })
             .child(
                 div()
                     .flex()
@@ -262,6 +389,13 @@ impl Editor {
             )
             .child(list)
             .child(div().font_weight(FontWeight::SEMIBOLD).child(r.heading()))
+            .when(!outcome.is_empty(), |d| {
+                d.child(div().text_color(rgb(0x586b83)).child(outcome.clone()))
+            })
+            .when(
+                r.comparison.is_none() && !r.migration.flows.is_empty(),
+                |d| d.child(requests),
+            )
             .child(r.details());
 
         div()

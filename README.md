@@ -103,7 +103,10 @@ The live model and layout keep their own save and undo histories.
 
 Snapshots store inline copies of the components, attributes, ports and
 connections, independent of future template changes. Layouts and request
-flows are separate. The current draft supports linear checkpoint sequences.
+flows are separate. The editor captures a linear sequence. You can add branches and recorded
+attempts in KDL. Try the [storage drain runbook](example/operations/) to
+explore failure, retry, an alternate destination, rollback and a stopped
+run. Follow a read at each visit to see which node serves it.
 
 **Save writes to the project you opened.** Use a copy of the example if you want to experiment without changing tracked files. Run `git diff -- example/neon/format` to inspect your edit. The editor reads the [draft-1 connection study](example/neon/format/), including definitions in subdirectories. Reopen to reload external text edits. Ordinary model and layout saves preserve flow and migration declarations.
 

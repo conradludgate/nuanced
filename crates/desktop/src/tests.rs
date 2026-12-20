@@ -143,6 +143,7 @@ fn snapshots() -> anyhow::Result<()> {
         "expanded",
         "flow",
         "migration",
+        "runbook",
         "catalogue",
         "collapsed",
         "moved",
@@ -152,13 +153,13 @@ fn snapshots() -> anyhow::Result<()> {
         "workspace",
         "model",
     ] {
-        let mut project = Project::open(
-            if matches!(name, "constraints" | "reflow" | "workspace" | "model") {
-                "../../example/reactive"
-            } else {
-                STUDY
-            },
-        )?;
+        let mut project = Project::open(if name == "runbook" {
+            "../../example/operations"
+        } else if matches!(name, "constraints" | "reflow" | "workspace" | "model") {
+            "../../example/reactive"
+        } else {
+            STUDY
+        })?;
         match name {
             "collapsed" => project.layout = Layout::default(),
             "moved" => project.layout.places.get_mut(ID).unwrap().x = 410.,
@@ -221,6 +222,12 @@ fn snapshots() -> anyhow::Result<()> {
                     editor.action(Action::Fit, w);
                     editor.ctrl = true;
                 }
+                if name == "runbook" {
+                    use review::Command::*;
+                    for cmd in [Open(0), Path(2), Select(4), Flow(1)] {
+                        editor.review_action(cmd, w);
+                    }
+                }
                 if name == "migration" {
                     editor.review_action(review::Command::Open(0), w);
                     editor.review_action(review::Command::Compare, w);
@@ -248,7 +255,7 @@ fn snapshots() -> anyhow::Result<()> {
         let reference = match name {
             "expanded" => "connection-study",
             "constraints" | "reflow" | "workspace" | "model" | "catalogue" | "flow"
-            | "migration" => name,
+            | "migration" | "runbook" => name,
             _ => continue,
         };
         let expected = image::open(format!("../../docs/{reference}.png"))?.into_rgba8();
@@ -1302,4 +1309,48 @@ model region {
             .unwrap()
             .contains("place two")
     );
+}
+
+// r[verify runbook.explore]
+// r[verify runbook.history]
+#[gpui::test]
+fn explore_an_alternate_destination_without_altering_recorded_visits(cx: &mut TestAppContext) {
+    let project = Project::open("../../example/operations").unwrap();
+    let recorded = project.migration("drain").unwrap().paths.pop().unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    let click = |cx: &mut VisualTestContext, label: &str| {
+        let pos = click_target(cx, &format!("review-{label}"));
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    keys(cx, "ctrl-shift-p d r a i n enter");
+    click(cx, "Run · rehearsal");
+    for _ in 0..3 {
+        click(cx, "Next");
+    }
+    click(cx, "Flow · read-two");
+    let verify = |cx: &mut VisualTestContext, position: usize, node: &str| {
+        view.read_with(cx, |v, _| {
+            let r = v.review.as_ref().unwrap();
+            assert_eq!(r.position, position);
+            let step = &r.request.as_ref().unwrap().as_ref().unwrap()[0];
+            assert_eq!(r.frame().0.links[step.edge].to.node, node);
+            assert_eq!(r.migration.paths.last().unwrap(), &recorded);
+            assert!(!v.project.dirty());
+        });
+    };
+    verify(cx, 3, "a");
+    click(cx, "use-d");
+    verify(cx, 3, "a");
+    click(cx, "Next");
+    verify(cx, 4, "d");
+    click(cx, "Run · rehearsal");
+    verify(cx, 3, "a");
+    click(cx, "Next");
+    verify(cx, 4, "a");
+    click(cx, "Next");
+    verify(cx, 5, "a");
+    click(cx, "Next");
+    verify(cx, 5, "a");
 }
