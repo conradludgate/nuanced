@@ -232,6 +232,7 @@ impl Editor {
     }
     fn start_flow(&mut self, flow: Flow) {
         self.reader = Some(Reader::new(self.project.model.clone(), flow));
+        self.layers = None;
         self.inspect = false;
         self.sketching = false;
     }

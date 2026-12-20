@@ -141,6 +141,7 @@ fn snapshots() -> anyhow::Result<()> {
     let mut differences = vec![];
     for name in [
         "expanded",
+        "layers",
         "flow",
         "migration",
         "transition",
@@ -244,6 +245,10 @@ fn snapshots() -> anyhow::Result<()> {
                     editor.action(Action::Flow(flows::Command::Open(0)), w);
                     editor.action(Action::Flow(flows::Command::Select(4)), w);
                 }
+                if name == "layers" {
+                    editor.selected = Some("proxy-a.connector".into());
+                    editor.action(Action::Layers, w);
+                }
                 if name == "catalogue" {
                     editor.catalogue(false);
                 }
@@ -262,6 +267,7 @@ fn snapshots() -> anyhow::Result<()> {
         frame.save(out.join(format!("{name}.png")))?;
         let reference = match name {
             "expanded" => "connection-study",
+            "layers" => "layers",
             "constraints" | "reflow" | "workspace" | "model" | "catalogue" | "flow"
             | "migration" | "runbook" => name,
             _ => continue,
@@ -1598,5 +1604,47 @@ fn extract_a_leaf_then_open_its_template_tab(cx: &mut TestAppContext) {
     v.read_with(cx, |v, _| {
         assert!(!v.project.dirty());
         assert!(!v.tabs.iter().any(|name| name == "@store"));
+    });
+}
+
+// r[verify layout.visibility]
+// r[verify view.expand.multiple]
+#[gpui::test]
+fn layers_reveal_and_hide_nested_items_during_flow_review(cx: &mut TestAppContext) {
+    let p = Project::open(STUDY).unwrap();
+    let (v, cx) = cx.add_window_view(|w, cx| Editor::new(p, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(
+        cx,
+        "ctrl-shift-p f o l l o w space f l o w space p o o l enter ctrl-shift-p l a y e r s enter",
+    );
+    let click = |cx: &mut VisualTestContext, label: &str| {
+        let pos = click_target(cx, label);
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    click(cx, "locate-proxy-a.connector");
+    v.read_with(cx, |v, _| {
+        assert_eq!(v.selected.as_deref(), Some("proxy-a.connector"))
+    });
+    click(cx, "visible-proxy-a.connector");
+    v.read_with(cx, |v, _| assert!(!v.scene.boxes.contains_key(ID)));
+    click(cx, "visible-proxy-a.connector");
+    click(cx, "expand-proxy-a");
+    v.read_with(cx, |v, _| {
+        assert!(v.project.layout.expanded.contains("db"));
+        assert!(!v.project.layout.expanded.contains("proxy-a"));
+    });
+    keys(cx, "ctrl-z ctrl-z ctrl-z");
+    click(cx, "layers-Connections");
+    click(cx, "link-proxy-a.tunnel");
+    v.read_with(cx, |v, _| {
+        assert_eq!(v.project.layout.hidden_links.len(), 1)
+    });
+    keys(cx, "ctrl-z");
+    click(cx, "layers-Back to flow");
+    v.read_with(cx, |v, _| {
+        assert!(v.layers.is_none() && v.reader.is_some());
+        assert!(!v.project.dirty());
     });
 }

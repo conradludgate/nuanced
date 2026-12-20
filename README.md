@@ -89,6 +89,19 @@ selection and editor controls are omitted. The stream accepts no write
 operations or paths. Only enable it for a parent process you trust with
 unsaved work.
 
+### Browse layers
+
+Choose **Open layers panel**. Expand several groups with the plus and
+minus controls. Click a component name to centre it, or open **Connections**
+to find an edge or boundary wire. **Hide** and **Show** are undoable
+layout edits. The panel keeps hidden items available for restoration.
+
+![Layers panel with Proxy and Compute expanded](docs/layers.png)
+
+You can use Layers while following a request. **Back to flow** returns
+to the reader. Its temporary filter still applies, so a component can
+be out of view even with its saved visibility enabled.
+
 ### Make a second view
 
 Choose **New view of current model** for a fresh layout or **Duplicate

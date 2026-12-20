@@ -149,6 +149,7 @@ impl Editor {
     pub fn sketch_action(&mut self, c: Command, w: &Window) {
         match c {
             Command::Start => {
+                self.layers = None;
                 self.sketching = true;
                 self.sketches.entry(self.project.name.clone()).or_default();
                 self.reader = None;

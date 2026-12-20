@@ -9,6 +9,7 @@ mod review;
 mod sketch;
 use nuanced_core::Direction as HistoryDirection;
 mod inspector;
+mod layers;
 mod paint;
 mod palette;
 mod sharing;
@@ -174,6 +175,7 @@ struct Editor {
     resolved: Layout,
     physics: bool,
     inspect: bool,
+    layers: Option<layers::Panel>,
     reader: Option<flows::Reader>,
     review: Option<review::Review>,
     sketches: BTreeMap<String, sketch::Draft>,
@@ -192,6 +194,7 @@ enum Action {
     Sketch(sketch::Command),
     Visibility(visibility::Visibility),
     Inspect,
+    Layers,
     Model(model::Command),
     Physics,
     Open(usize),
@@ -256,6 +259,7 @@ impl Editor {
             ctrl: false,
             physics: false,
             inspect: false,
+            layers: None,
             reader: None,
             review: None,
             sketches: BTreeMap::new(),
@@ -269,11 +273,12 @@ impl Editor {
         }
     }
     fn canvas_size(&self, w: &Window) -> XY {
-        let width = if self.inspect || self.reader.is_some() || self.sketching {
-            inspector::WIDTH
-        } else {
-            0.
-        };
+        let width =
+            if self.layers.is_some() || self.inspect || self.reader.is_some() || self.sketching {
+                inspector::WIDTH
+            } else {
+                0.
+            };
         let size = viewport(w);
         pt((size.x - width).max(1.), size.y)
     }
@@ -288,6 +293,9 @@ impl Editor {
         self.filter_flow();
         self.refresh_sketch();
         self.dirty_instances = self.project.dirty_instances();
+        if let Some(panel) = &mut self.layers {
+            panel.refresh(&self.project);
+        }
         self.scene = self
             .engine
             .arrange_with(&self.project.model, &self.resolved, self.physics);
@@ -343,7 +351,9 @@ impl Editor {
             Action::Sketch(cmd) => self.sketch_action(cmd, w),
             Action::Review(cmd) => self.review_action(cmd, w),
             Action::Flow(cmd) => self.flow_action(cmd, w),
+            Action::Layers => self.toggle_layers(w),
             Action::Inspect => {
+                self.layers = None;
                 self.sketching = false;
                 if self.reader.take().is_some() {
                     self.rebuild();
@@ -413,6 +423,9 @@ impl Editor {
                     self.project.save()
                 };
                 self.dirty_instances = self.project.dirty_instances();
+                if let Some(panel) = &mut self.layers {
+                    panel.refresh(&self.project);
+                }
                 self.status = match result {
                     Ok(()) if all => "Saved all documents".into(),
                     Ok(()) => format!("Saved {}", self.project.name),
@@ -700,7 +713,13 @@ impl Render for Editor {
             .child(self.tab_bar(w, cx))
             .when(self.inspect, |root| root.child(self.inspector(cx)))
             .when(self.sketching, |root| root.child(self.sketch_panel(cx)))
-            .when_some(self.reader.as_ref(), |root, r| root.child(r.panel(cx)))
+            .when_some(self.layers.as_ref(), |root, l| {
+                root.child(l.render(self.reader.is_some(), cx))
+            })
+            .when_some(
+                self.reader.as_ref().filter(|_| self.layers.is_none()),
+                |root, r| root.child(r.panel(cx)),
+            )
             .when_some(self.palette.as_ref(), |root, p| root.child(p.render(cx)))
             .into_any_element()
     }

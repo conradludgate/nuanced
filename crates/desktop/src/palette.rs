@@ -309,6 +309,15 @@ impl Editor {
                 .commands
                 .push((Choice::Create(true), "Duplicate current view".into()));
         }
+        palette.commands.push((
+            Choice::Editor(Action::Layers),
+            if self.layers.is_some() {
+                "Close layers panel"
+            } else {
+                "Open layers panel"
+            }
+            .into(),
+        ));
         self.structure_choices(&mut palette);
         palette
     }
