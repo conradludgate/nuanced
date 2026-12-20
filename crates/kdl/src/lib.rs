@@ -12,6 +12,7 @@ mod backlinks;
 pub use backlinks::{Backlink, BacklinkQuery};
 mod canonical;
 mod catalogue;
+mod check;
 pub use catalogue::{Consumer, Location, Template};
 mod editing;
 mod flows;

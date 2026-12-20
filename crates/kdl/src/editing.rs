@@ -428,6 +428,14 @@ impl Project {
             .edited(&scope, &edit)
             .map_err(anyhow::Error::msg)?;
         let models = next.views(&self.bindings).map_err(anyhow::Error::msg)?;
+        // With loose declarations the final component owns the model.
+        // Removing it would leave the checkout impossible to reopen.
+        if matches!(edit, ModelEdit::Remove { .. }) && scope.is_empty() {
+            ensure!(
+                next.graph("").is_some_and(|m| m.nodes.len() > 1),
+                "Keep at least one component in an anonymous model"
+            );
+        }
         // r[impl model.remove]
         if matches!(
             edit,

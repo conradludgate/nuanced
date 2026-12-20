@@ -36,6 +36,23 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 | Commands → Save all documents | Save every edited layout and template |
 | Commands → Go back or Go forward | Return to a document with its previous camera and selection |
 
+### Check a project in CI
+
+The standalone checker requires no GPUI or display. Pass one or more
+project directories. It reports problems on stderr and returns a nonzero
+exit code if any project fails.
+
+```sh
+cargo run --locked -p nuanced-kdl --bin nuanced-check -- example/neon/format example/reactive example/operations
+```
+
+It loads the models and layouts, then checks request flows across all
+models, local path and example references, migrations, canonical targets
+and pending save recovery. An example can legitimately be unavailable
+on a particular instance. A migration flow can disappear at some stages
+as long as at least one checkpoint supports it. The checker writes no
+project files.
+
 ### Export a diagram
 
 Use `--export` to render a layout from disk without a desktop session.

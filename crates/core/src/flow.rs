@@ -33,6 +33,26 @@ pub enum ExampleStep {
     Path(String),
 }
 
+impl FlowExample {
+    pub fn local_steps(&self, def: &Definition) -> Result<Vec<String>, String> {
+        let mut steps = vec![];
+        for step in &self.steps {
+            match step {
+                ExampleStep::Edge(key) => steps.push(key.clone()),
+                ExampleStep::Path(path) => {
+                    let local = def
+                        .paths
+                        .get(path)
+                        .filter(|v| !v.is_empty())
+                        .ok_or_else(|| format!("unknown or empty path {path}"))?;
+                    steps.extend(local.iter().cloned());
+                }
+            }
+        }
+        Ok(steps)
+    }
+}
+
 /// Build once per selected instance, then validate each candidate against
 /// the same projection. Neither edge indices nor eligibility survive edits.
 struct FlowIndex<'a> {
@@ -137,19 +157,7 @@ impl<'a> FlowIndex<'a> {
             }
         }
         let mut steps = vec![self.external(id, &example.enter, false)?];
-        for step in &example.steps {
-            match step {
-                ExampleStep::Edge(key) => steps.push(child(id, key)),
-                ExampleStep::Path(path) => {
-                    let local = def
-                        .paths
-                        .get(path)
-                        .filter(|v| !v.is_empty())
-                        .ok_or_else(|| format!("unknown or empty path {path}"))?;
-                    steps.extend(local.iter().map(|key| child(id, key)));
-                }
-            }
-        }
+        steps.extend(example.local_steps(def)?.iter().map(|key| child(id, key)));
         if let Some(out) = &example.leave {
             steps.push(self.external(id, out, true)?)
         }
