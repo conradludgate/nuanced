@@ -538,3 +538,23 @@ fn batched_additions_keep_format_and_individual_undo() {
         assert_eq!(fs::read_to_string(&file).unwrap(), src);
     }
 }
+
+// r[verify component.definition]
+#[test]
+fn template_references_allow_local_attributes_but_never_silently_drop_structure() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("sample.kdl");
+    let text = "nuanced draft-1\ntemplate service { in query }\ncomponent a template=service { attributes shard=alpha accepting=#false }\n";
+    std::fs::write(&path, text).unwrap();
+    let p = Project::open(d.path()).unwrap();
+    assert_eq!(p.model.nodes["a"].attributes["shard"], "alpha");
+    assert_eq!(p.model.nodes["a"].attributes["accepting"], "#false");
+    for invalid in ["component hidden", "in event", "attributes shard=a shard=b"] {
+        std::fs::write(
+            &path,
+            text.replace("attributes shard=alpha accepting=#false", invalid),
+        )
+        .unwrap();
+        assert!(Project::open(d.path()).is_err());
+    }
+}

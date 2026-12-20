@@ -18,6 +18,7 @@ pub struct Component {
     pub key: String,
     pub label: Option<String>,
     pub persistent_id: Option<String>,
+    pub attributes: BTreeMap<String, String>,
     pub template: Option<String>,
     pub inline: Definition,
     pub origin: Option<String>,
@@ -161,6 +162,7 @@ impl Catalog {
                         .clone(),
                     template: c.template.clone(),
                     persistent_id: c.persistent_id.clone(),
+                    attributes: c.attributes.clone(),
                     ..Node::default()
                 },
             );

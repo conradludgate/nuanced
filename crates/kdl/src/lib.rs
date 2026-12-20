@@ -264,6 +264,31 @@ fn definition<'a>(defs: Vec<Def<'a>>) -> Result<Definition> {
                     })
                     .transpose()
                     .with_context(site)?;
+                let mut attributes = BTreeMap::new();
+                for entry in body(n) {
+                    if entry.name().value() == "attributes" {
+                        for field in entry.entries() {
+                            let name = field
+                                .name()
+                                .with_context(|| format!("{}: expected a named attribute", site()))?
+                                .value();
+                            ensure!(
+                                attributes
+                                    .insert(name.to_owned(), field.value().to_string())
+                                    .is_none(),
+                                "{}: duplicate attribute {name}",
+                                site()
+                            );
+                        }
+                    } else {
+                        ensure!(
+                            template.is_none(),
+                            "{}: cannot mix a template reference and inline {}",
+                            site(),
+                            entry.name()
+                        );
+                    }
+                }
                 let inline = if template.is_none() {
                     definition(body(n).iter().map(|child| (path, child)).collect())?
                 } else {
@@ -277,6 +302,7 @@ fn definition<'a>(defs: Vec<Def<'a>>) -> Result<Definition> {
                         .and_then(|v| v.as_string())
                         .map(str::to_owned),
                     template,
+                    attributes,
                     inline,
                     persistent_id: n.get("id").and_then(|v| v.as_string()).map(str::to_owned),
                     origin: Some(site()),

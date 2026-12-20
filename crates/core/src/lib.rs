@@ -25,6 +25,7 @@ pub struct Node {
     pub outputs: Vec<String>,
     pub children: Vec<String>,
     pub persistent_id: Option<String>,
+    pub attributes: BTreeMap<String, String>,
     pub template: Option<String>,
 }
 
