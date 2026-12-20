@@ -19,6 +19,8 @@ enum Choice {
     FollowLink,
     Catalogue,
     Consumers,
+    Export,
+    CopySvg,
     References,
     CopyReference(usize),
     Target(usize),
@@ -26,6 +28,7 @@ enum Choice {
 
 #[derive(Clone, Copy)]
 enum Prompt {
+    Export,
     Model(Command),
     Publish,
     Checkpoint,
@@ -33,6 +36,7 @@ enum Prompt {
 impl Prompt {
     fn hint(self) -> &'static str {
         match self {
+            Self::Export => "New .svg or .png path, relative to the launch directory or absolute",
             Self::Model(command) => command.hint(),
             Self::Checkpoint => {
                 "Migration and checkpoint keys, e.g. rollout before. Enter writes to disk."
@@ -223,6 +227,8 @@ impl Editor {
                 .into_iter()
                 .map(|(a, s)| (Choice::Editor(a), s))
                 .chain([
+                    (Choice::Export, "Export diagram as SVG or PNG".into()),
+                    (Choice::CopySvg, "Copy diagram as SVG".into()),
                     (Choice::CopyLink, "Copy layout link".into()),
                     (Choice::FollowLink, "Open layout link from clipboard".into()),
                 ])
@@ -310,6 +316,17 @@ impl Editor {
                     }
                 }
             }
+            Choice::CopySvg => {
+                cx.write_to_clipboard(ClipboardItem::new_string(self.render_svg()));
+                self.status = "Copied diagram as SVG".into();
+            }
+            Choice::Export => {
+                self.palette = Some(Palette {
+                    prompt: Some(Prompt::Export),
+                    title: "Export current diagram".into(),
+                    ..Palette::empty()
+                })
+            }
             Choice::CopyLink => self.copy_link(cx),
             Choice::FollowLink => self.follow_link(w, cx),
             Choice::Catalogue | Choice::Consumers => {
@@ -339,6 +356,7 @@ impl Editor {
                 let command = p.prompt.unwrap();
                 let text = p.query.clone();
                 let result = match command {
+                    Prompt::Export => self.export_image(text.trim(), cx),
                     Prompt::Model(command) => self.submit_model(command, &text, w),
                     Prompt::Checkpoint => {
                         let words = text.split_whitespace().collect::<Vec<_>>();

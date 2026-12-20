@@ -39,6 +39,7 @@ fn main() -> anyhow::Result<()> {
     let sharing::Startup {
         project,
         frame_focus,
+        render_stdio,
         export,
         flow,
     } = sharing::startup()?;
@@ -70,6 +71,7 @@ fn main() -> anyhow::Result<()> {
                     } else if editor.project.recovery_paths().is_empty(){
                         editor.open_reference(w);
                     }
+                    if render_stdio {export::serve(cx);}
                     editor
                 });
                 if std::env::var_os("NUANCED_MEASURE_PAN").is_some() {

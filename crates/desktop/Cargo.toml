@@ -8,6 +8,7 @@ license.workspace = true
 resvg = "0.49"
 tempfile = "3"
 fastrand = "2"
+async-channel = "2"
 nuanced-core = { path = "../core" }
 nuanced-kdl = { path = "../kdl" }
 gpui = "=0.3.0"

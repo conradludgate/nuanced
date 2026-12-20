@@ -44,12 +44,23 @@ fn text(svg: &mut String, at: XY, label: &str, width: f32, size: f32, ink: u32) 
     writeln!(svg,r##"<text x="{}" y="{}" fill="#{ink:06x}" font-weight="{weight}" font-size="{size}">{}</text>"##,at.x,at.y,escape(&label)).unwrap();
 }
 
-pub fn svg(
-    model: &Model,
-    scene: &Scene,
-    routes: &Routes,
-    reader: Option<&flows::Reader>,
-) -> String {
+mod live;
+pub use live::serve;
+
+#[derive(Default)]
+struct Highlights<'a> {
+    reader: Option<&'a flows::Reader>,
+    editor: Option<&'a Editor>,
+    review: Option<&'a review::Review>,
+}
+
+fn svg(model: &Model, scene: &Scene, routes: &Routes, highlights: Highlights<'_>) -> String {
+    let Highlights {
+        reader,
+        editor,
+        review,
+    } = highlights;
+    let comparison = review.and_then(|r| r.comparison.as_ref());
     let bounds = routes.bounds;
     let origin = bounds.pos - pt(28., 28.);
     let w = (bounds.size.x + 56.).ceil();
@@ -72,12 +83,20 @@ pub fn svg(
         } else {
             "ffffff"
         };
+        let key = id.rsplit('.').next().unwrap();
+        let mut key_label = key.to_owned();
+        let mut fill = bg.to_owned();
+        if let Some(kind) = comparison.and_then(|c| c.diff.nodes.get(id)) {
+            let (mark, _, color) = review::style(Some(*kind));
+            key_label = format!("{mark} {key}");
+            fill = format!("{color:06x}");
+        }
         let ink = if dim { 0x8a9bae } else { 0x15273b };
-        writeln!(doc,r##"<g data-component="{}"><title>{}</title><rect x="{}" y="{}" width="{}" height="{}" rx="10" fill="#{bg}" stroke="#a4b6ca"/>"##,escape(id),escape(&node.label),r.pos.x,r.pos.y,r.size.x,r.size.y).unwrap();
+        writeln!(doc,r##"<g data-component="{}"><title>{}</title><rect x="{}" y="{}" width="{}" height="{}" rx="10" fill="#{fill}" stroke="#a4b6ca"/>"##,escape(id),escape(&node.label),r.pos.x,r.pos.y,r.size.x,r.size.y).unwrap();
         text(
             &mut doc,
             r.pos + pt(12., 19.),
-            id.rsplit('.').next().unwrap(),
+            &key_label,
             r.size.x - 24.,
             11.,
             0x586b83,
@@ -120,7 +139,20 @@ pub fn svg(
         } else {
             &edge.to.name
         };
-        let color = reader.map_or_else(|| paint::tint(name), |r| r.color(link.index));
+        let color = if let Some(c) = comparison {
+            let change = if c.previous.contains(&link.index) {
+                Some(nuanced_core::migration::Change::Removed)
+            } else {
+                c.diff.links.get(&edge.id()).copied()
+            };
+            review::style(change).1
+        } else if let Some(included) = review.and_then(|r| r.request_link(link.index)) {
+            if included { 0x007d72 } else { 0xbfcbd8 }
+        } else if let Some(color) = editor.and_then(|e| e.sketch_color(link.index)) {
+            color
+        } else {
+            reader.map_or_else(|| paint::tint(name), |r| r.color(link.index))
+        };
         let points = &link.points;
         if points.len() < 2 {
             continue;
@@ -242,7 +274,18 @@ pub fn headless(project: &Project, path: &Path, flow: Option<&str>) -> Result<()
     if let Some(r) = &mut reader {
         r.project(&scene)
     }
-    write(path, &svg(&project.model, &scene, &routes, reader.as_ref()))
+    write(
+        path,
+        &svg(
+            &project.model,
+            &scene,
+            &routes,
+            Highlights {
+                reader: reader.as_ref(),
+                ..Default::default()
+            },
+        ),
+    )
 }
 
 #[cfg(test)]

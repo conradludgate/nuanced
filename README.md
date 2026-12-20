@@ -51,6 +51,26 @@ PNG uses system fonts and scales the longest side down to 4096 pixels
 when needed. SVG preserves diagram coordinates and includes labels and
 endpoints in titles.
 
+From the desktop, **Copy diagram as SVG** puts the current document
+on the clipboard. **Export diagram as SVG or PNG** takes a new path,
+relative to the launch directory or absolute. Both use current in-memory
+edits, layout, visibility and flow highlighting. Neither saves the model.
+
+#### Read-only render stream
+
+Launch the desktop with `--render-stdio` to let a parent process request
+renders over pipes. Write `svg` or `png` followed by LF to stdin. Read
+one ASCII header line from stdout (`svg N`, `png N` or `error N`), then
+exactly N bytes of SVG, PNG or UTF-8 error text. Flush after each request.
+Close stdin to end the stream. The editor stays open.
+
+Each request snapshots the current tab, including drafts. Review mode
+returns the checkpoint or coloured comparison closest to the transition
+position. This is diagram export, so the camera, animation markers,
+selection and editor controls are omitted. The stream accepts no write
+operations or paths. Only enable it for a parent process you trust with
+unsaved work.
+
 ### Find an instance
 
 Open **Find components by name, attribute or ID**. Try `application=proxy

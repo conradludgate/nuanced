@@ -3354,6 +3354,7 @@ name = "nuanced-desktop"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-channel",
  "fastrand",
  "gpui",
  "gpui_platform",

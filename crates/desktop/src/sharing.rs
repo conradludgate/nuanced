@@ -27,6 +27,7 @@ fn decode(input: &str) -> Result<String> {
 pub struct Startup {
     pub project: Project,
     pub frame_focus: bool,
+    pub render_stdio: bool,
     pub export: Option<std::path::PathBuf>,
     pub flow: Option<String>,
 }
@@ -45,7 +46,12 @@ pub fn startup() -> Result<Startup> {
     let mut view = None;
     let mut export = None;
     let mut flow = None;
+    let mut render_stdio = false;
     while let Some(option) = args.next() {
+        if option == "--render-stdio" && !render_stdio {
+            render_stdio = true;
+            continue;
+        }
         let value = args.next().context("Expected a value after option")?;
         let string = || value.to_str().context("Expected UTF-8 option value");
         match option.to_str() {
@@ -60,6 +66,10 @@ pub fn startup() -> Result<Startup> {
         flow.is_none() || export.is_some(),
         "--flow requires --export"
     );
+    ensure!(
+        !render_stdio || export.is_none(),
+        "--render-stdio needs a desktop window"
+    );
     let mut project = Project::open(path)?;
     if let Some(name) = &view {
         project
@@ -69,6 +79,7 @@ pub fn startup() -> Result<Startup> {
     Ok(Startup {
         project,
         frame_focus: view.is_some(),
+        render_stdio,
         export,
         flow,
     })
