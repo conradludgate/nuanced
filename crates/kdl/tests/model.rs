@@ -716,3 +716,72 @@ fn reject_deletion_with_a_reference_in_an_unopened_view() {
     }
     assert!(!p.dirty());
 }
+
+// r[verify workspace.documents]
+#[test]
+fn duplicate_draft_into_an_independently_saveable_file() {
+    use nuanced_core::Direction::*;
+    let d = fixture();
+    let mut p = Project::open(d.path()).unwrap();
+    p.edit_layout(|l| {
+        l.focus.push("proxy-a".into());
+    })
+    .unwrap();
+    let layout = p.layout.clone();
+    p.create_view("copy", true).unwrap();
+    p.create_view("empty", false).unwrap();
+    assert!(p.create_view("copy", true).is_err());
+    assert!(p.create_view("../escape", false).is_err());
+    assert!(p.is_dirty("empty"));
+    p.switch("copy").unwrap();
+    assert_eq!(p.history_len(Undo), 0);
+    assert!(p.layout.same_authored(&layout));
+    assert_eq!(p.model_name(), "region");
+    p.save().unwrap();
+    assert!(p.is_dirty("review"));
+    assert!(p.is_dirty("empty"));
+    assert!(!p.is_dirty("copy"));
+    assert!(!d.path().join("view-empty.kdl").exists());
+    let mut saved = Project::open(d.path()).unwrap();
+    saved.switch("copy").unwrap();
+    assert!(saved.layout.same_authored(&layout));
+    saved.switch("review").unwrap();
+    assert_ne!(saved.layout.focus, layout.focus);
+    p.switch("empty").unwrap();
+    p.save().unwrap();
+    p.save_all().unwrap();
+    assert!(!p.dirty());
+    let mut saved = Project::open(d.path()).unwrap();
+    saved.switch("empty").unwrap();
+    assert!(saved.layout.places.is_empty());
+    saved.switch("copy").unwrap();
+    assert!(saved.layout.same_authored(&layout));
+}
+
+// r[verify workspace.save]
+#[test]
+fn first_explicit_view_keeps_an_implicit_tab_and_its_pending_work() {
+    let d = tempfile::tempdir().unwrap();
+    fs::write(
+        d.path().join("base.kdl"),
+        "nuanced draft-1\ncomponent solo\n",
+    )
+    .unwrap();
+    let mut p = Project::open(d.path()).unwrap();
+    p.edit_layout(|l| {
+        l.places.insert("solo".into(), pt(10., 20.));
+    })
+    .unwrap();
+    p.create_view("another", false).unwrap();
+    p.switch("another").unwrap();
+    p.save().unwrap();
+    let mut saved = Project::open(d.path()).unwrap();
+    saved.switch("connections").unwrap();
+    assert!(saved.layout.places.is_empty());
+    p.switch("connections").unwrap();
+    assert!(p.dirty());
+    p.save().unwrap();
+    let mut saved = Project::open(d.path()).unwrap();
+    saved.switch("connections").unwrap();
+    assert_eq!(saved.layout.places["solo"], pt(10., 20.));
+}

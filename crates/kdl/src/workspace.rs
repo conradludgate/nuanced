@@ -14,7 +14,7 @@ impl Project {
         let l = self.document(name);
         let saved = &self.originals[name];
         // Defaults are a cache, never part of the document's edit history.
-        self.history.model_dirty(name) || !l.same_authored(saved)
+        self.new_view(name) || self.history.model_dirty(name) || !l.same_authored(saved)
     }
 
     // r[impl workspace.dirty]
@@ -157,6 +157,96 @@ impl Project {
                     .map_err(anyhow::Error::msg)
                     .with_context(|| format!("Layout {key}"))?;
             }
+        }
+        Ok(())
+    }
+}
+
+impl Project {
+    fn view_path(&self, name: &str) -> PathBuf {
+        self.root.join(format!("view-{name}.kdl"))
+    }
+    fn new_view(&self, name: &str) -> bool {
+        self.created_views.contains(name) && !self.files.text.contains_key(&self.view_path(name))
+    }
+
+    // r[impl workspace.documents]
+    // The new tab has its own clean baseline and history. Existence itself
+    // stays dirty until the first successful save, even for an empty view.
+    pub fn create_view(&mut self, name: &str, duplicate: bool) -> Result<()> {
+        save::artifact_name(name)?;
+        ensure!(
+            !self.name.starts_with('@'),
+            "Create a view from a model tab"
+        );
+        ensure!(
+            !self.originals.contains_key(name),
+            "View {name} already exists"
+        );
+        let path = self.view_path(name);
+        ensure!(
+            !self.files.text.contains_key(&path) && !path.try_exists()?,
+            "{} already exists",
+            path.display()
+        );
+        let layout = if duplicate {
+            self.layout.clone()
+        } else {
+            Layout::default()
+        };
+        self.bindings
+            .insert(name.into(), self.model_name().to_owned());
+        self.models.insert(name.into(), self.model.clone());
+        self.originals.insert(name.into(), Layout::default());
+        self.others.insert(name.into(), layout);
+        self.created_views.insert(name.into());
+        Ok(())
+    }
+
+    /// Replay starts at the session's original files. Reintroduce empty
+    /// declarations for previously published tabs as well as this save.
+    pub(crate) fn include_views(&self, source: &mut Sources, all: bool) -> Result<()> {
+        let mut adding = false;
+        for name in &self.created_views {
+            if !all && self.name != *name && self.new_view(name) {
+                continue;
+            }
+            let model = &self.bindings[name];
+            let binding = if model.is_empty() {
+                String::new()
+            } else {
+                format!(" model={}", save::token(model))
+            };
+            let path = self.view_path(name);
+            ensure!(
+                !source.text.contains_key(&path),
+                "Duplicate view file {}",
+                path.display()
+            );
+            source.replace(
+                path,
+                format!(
+                    "nuanced draft-1\nlayout {}{binding} {{\n}}\n",
+                    save::token(name)
+                ),
+            )?;
+            adding = true;
+        }
+        // A checkout without a layout has an implicit connections tab. Do
+        // not strand its pending edits when its first sibling is published.
+        if adding
+            && !self
+                .initial_files
+                .syntax
+                .values()
+                .any(|d| d.nodes().iter().any(|n| n.name().value() == "layout"))
+        {
+            let mut path = self.root.join("layouts.kdl");
+            if source.text.contains_key(&path) {
+                path = self.root.join("connections.view.kdl");
+            }
+            ensure!(!source.text.contains_key(&path), "No free layout filename");
+            source.replace(path, "nuanced draft-1\nlayout connections {\n}\n".into())?;
         }
         Ok(())
     }

@@ -375,7 +375,8 @@ impl Project {
             Revision::SaveOnly(&self.name)
         };
         let prepare = || -> Result<_> {
-            let source = self.replay(revision)?;
+            let mut source = self.replay(revision)?;
+            self.include_views(&mut source, all)?;
             let base = Self::load(&self.root, source, Some(&self.initial_catalog))?;
             let mut views = base.originals.clone();
             ensure!(
