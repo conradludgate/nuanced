@@ -8,6 +8,8 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+mod backlinks;
+pub use backlinks::{Backlink, BacklinkQuery};
 mod canonical;
 mod catalogue;
 pub use catalogue::{Consumer, Location, Template};
