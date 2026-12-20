@@ -154,6 +154,8 @@ fn invalid_inputs_and_cycles() {
     let path = d.path().join("bad.kdl");
     for input in [
         "component a\ncomponent a",
+        "component a { in x; component b { in y }; wire self.x b.y; wire self.x b.y }",
+        "component a id=1234",
         "component a template=t\ntemplate t { component b template=t }",
         "component a { in x }\nedge e a.x a.x",
         "component a\nlayout l { place z 1 2 }",

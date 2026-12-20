@@ -25,7 +25,8 @@ fn identity(n: &KdlNode) -> Result<(String, String)> {
 fn wire_args(scope: &str, from: &str, to: &str) -> String {
     format!("{} {} {}", token(scope), token(from), token(to))
 }
-pub(crate) fn records(l: &Layout) -> Records {
+pub(crate) fn records(l: &Layout) -> Result<Records> {
+    layouts::validate_values(l)?;
     let mut rows = Records::new();
     let mut push = |kind: &str, id: &str, text: String| {
         rows.insert((kind.into(), id.into()), text);
@@ -75,7 +76,9 @@ pub(crate) fn records(l: &Layout) -> Records {
         push("rule", id, line);
     }
     for (id, p) in &l.overrides {
-        let (scope, name) = id.rsplit_once('.').unwrap();
+        let (scope, name) = id
+            .rsplit_once('.')
+            .with_context(|| format!("expected instance.constraint for override {id}"))?;
         let mut line = format!("override {} {}", token(scope), token(name));
         if let Some(g) = p.gap {
             line.push_str(&format!(" gap={g}"))
@@ -105,7 +108,7 @@ pub(crate) fn records(l: &Layout) -> Records {
             ),
         );
     }
-    rows
+    Ok(rows)
 }
 
 // r[impl authoring.diff]
@@ -273,8 +276,8 @@ impl Project {
             if l == &self.originals[name] {
                 continue;
             }
-            let old = records(&self.originals[name]);
-            let new = records(l);
+            let old = records(&self.originals[name])?;
+            let new = records(l)?;
             let mut added: Vec<_> = new
                 .iter()
                 .filter(|(k, _)| !old.contains_key(*k))

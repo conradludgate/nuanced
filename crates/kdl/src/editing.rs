@@ -306,7 +306,7 @@ impl Project {
             format!("nuanced \"draft-1\"\n{definition}\n"),
         )]);
         let layout = self.document(&source);
-        let mut lines: Vec<_> = save::records(layout).into_values().collect();
+        let mut lines: Vec<_> = save::records(layout)?.into_values().collect();
         if !layout.focus.is_empty() {
             lines.push(format!(
                 "focus {}",

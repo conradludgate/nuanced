@@ -575,3 +575,21 @@ fn priority_properties_preserve_trailing_comments_and_crlf() {
     p.save().unwrap();
     assert_eq!(fs::read_to_string(path).unwrap(), input);
 }
+
+// r[verify workspace.save]
+#[test]
+fn malformed_direct_layout_mutation_returns_an_error_without_touching_disk() {
+    let dir = fixture();
+    let mut p = Project::open(dir.path()).unwrap();
+    let file = dir.path().join("diagram.kdl");
+    let original = fs::read(&file).unwrap();
+    p.layout
+        .overrides
+        .insert("unscoped".into(), Patch::default());
+    let err = p.save_all().unwrap_err();
+    assert!(err.to_string().contains("instance.constraint"));
+    p.layout.overrides.remove("unscoped");
+    p.layout.places.insert("db".into(), pt(f32::INFINITY, 0.));
+    assert!(p.save().is_err());
+    assert_eq!(fs::read(file).unwrap(), original);
+}

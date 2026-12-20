@@ -519,7 +519,7 @@ impl Editor {
                 };
                 g.gap = self.resolved.routes[name].gap;
                 if change.abs() * self.camera.scale >= 4. {
-                    g.gap = (g.gap + change.round() as i32).max(4);
+                    g.gap = g.gap.saturating_add(change.round() as i32).max(4);
                 }
             }
             None => {}

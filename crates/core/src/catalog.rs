@@ -171,6 +171,7 @@ impl Catalog {
                 stack.pop();
             }
         }
+        let mut wires = BTreeSet::new();
         for link in &def.links {
             let wire = link.key.is_none();
             let context = |message| diagnostic(&link.origin, message);
@@ -186,6 +187,12 @@ impl Catalog {
                 }
                 child(scope, key)
             } else {
+                if !wires.insert((&link.from, &link.to)) {
+                    return Err(context(format!(
+                        "duplicate wire {} → {}",
+                        link.from, link.to
+                    )));
+                }
                 if (from.node == scope) == (to.node == scope) {
                     return Err(context("wire needs one boundary".into()));
                 }
