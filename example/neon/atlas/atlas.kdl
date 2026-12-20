@@ -1,0 +1,53 @@
+nuanced "draft-1"
+layout atlas "Neon · System overview" {
+    expand proxy
+    expand compute
+    expand pages
+    place client 24 455
+    place driver 24 600
+    place redis 24 284
+    place proxy 270 300
+    place control 1020 128
+    place control-db 1270 128
+    place usage 1020 918
+    place compute 1270 300
+    place keepers 2040 575
+    place replica 2040 385
+    place broker 2040 745
+    place pages 2300 300
+    place bucket 3020 545
+    place scrubber 2750 905
+    place admin 2040 40
+    place controller 2300 128
+    place controller-db 2580 128
+    place agent 1280 1040
+    place scheduler 1560 1090
+    place neonvm 1510 968
+    place collector 1810 938
+    place destination 2090 980
+    place proxy.upgrade 34 206
+    place proxy.session 207 161
+    place proxy.sql 52 374
+    place proxy.pool 243 422
+    place proxy.access 413 225
+    place proxy.hash 608 144
+    place proxy.project 385 75
+    place proxy.connector 568 348
+    place proxy.nodes 595 500
+    place proxy.meter 390 469
+    place compute.ctl 30 74
+    place compute.pgb 73 302
+    place compute.pg 242 245
+    place compute.smgr 396 173
+    place compute.lfc 558 217
+    place compute.proposer 449 318
+    place compute.vm 35 463
+    place compute.monitor 595 418
+    place compute.syslog 276 498
+    place pages.service 34 125
+    place pages.receiver 75 312
+    place pages.timeline 276 195
+    place pages.ancestor 467 94
+    place pages.redo 495 241
+    place pages.management 250 440
+}

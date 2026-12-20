@@ -323,7 +323,7 @@ impl Editor {
             let pos = cam.screen(r.pos);
             let extent = r.size * z;
             let expanded = self.project.layout.expanded.contains(id);
-            let selected = self.selected.as_ref() == Some(id);
+            let selected = self.selected.as_ref() == Some(id) || self.group.contains(id);
             let stroke = if self.ctrl && m.nodes[id].template.is_some() {
                 0x087eaf
             } else if self
@@ -341,7 +341,9 @@ impl Editor {
                 0xafbed0
             };
             let dim = self.reader.as_ref().is_some_and(|reader| reader.dim(id));
-            let bg = if dim {
+            let bg = if self.group.contains(id) {
+                0xd1f6ee
+            } else if dim {
                 0xeff3f7
             } else if expanded {
                 0xe7eef7
@@ -614,6 +616,13 @@ impl Editor {
                         WHITE,
                     );
                 }
+            }
+        }
+        if let Some(Gesture::Marquee(a, c)) = self.gesture {
+            let u = pt(a.x, c.y);
+            let v = pt(c.x, a.y);
+            for (start, end) in [(a, u), (u, c), (c, v), (v, a)] {
+                b.dash(start, end, TEAL);
             }
         }
         if let Some(Gesture::Connect(drag)) = &self.gesture {

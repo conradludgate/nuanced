@@ -2,6 +2,8 @@
 
 This example models how a Postgres connection reaches compute, how compute reads and commits data, and how the surrounding services manage capacity and storage. It combines [public engineering posts and pinned source revisions](SOURCES.md) available by 30 June 2025. It is a historical reconstruction for exploring Nuanced's design. No single deployment is claimed to contain all the options shown together.
 
+[Open the runnable atlas](atlas/) to explore all 47 components and [relax two groups independently](atlas/README.md#repeat-the-experiment).
+
 [Browse five rendered diagram studies](views/README.md) covering expansion, flow playback and checkpoint comparisons.
 
 ## Start with the data path

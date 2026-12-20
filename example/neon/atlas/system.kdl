@@ -1,0 +1,108 @@
+nuanced "draft-1"
+// Connections between collapsed components. See SOURCES.md for the evidence keys.
+component "client" "Postgres client" { // P1
+    out "tcp"
+}
+component "driver" "Serverless driver" { // D1
+    out "http" "ws"
+}
+component proxy template=proxy
+component compute template=compute
+component "control" "Control plane" { // P3 C1 S5
+    in "auth" "wake" "placement"
+    out "start" "state"
+}
+component "control-db" "Control DB" { // C1
+    in "state"
+}
+component "redis" "Redis notifications" { // P5
+    out "events"
+}
+component "usage" "Usage ingestion" { // P5
+    in "http"
+}
+component "replica" "Read-only compute" { // R1
+    in "wal"
+    out "page"
+}
+component "keepers" "Safekeeper group" { // S1 S2 R1
+    in "wal" "sync" "subscribe"
+    out "stream" "status" "archive"
+}
+component pages template=pages
+component "broker" "Storage broker" { // S2
+    in "publish"
+    out "status"
+}
+component "bucket" "Object storage (S3)" { // S2 S3
+    in "layers" "wal" "maintenance"
+}
+component "scrubber" "Storage scrubber" { // S6
+    out "maintenance"
+}
+component "admin" "Storage API client" { // S5
+    out "manage"
+}
+component "controller" "Storage controller" { // S5
+    in "manage" "upcall"
+    out "configure" "notify" "persist"
+}
+component "controller-db" "Controller DB" { // S5
+    in "persist"
+}
+component "agent" "Autoscaler agent" { // A1
+    in "pressure"
+    out "reserve" "resize"
+}
+component "scheduler" "K8s scheduler" { // A1
+    in "reserve"
+}
+component "neonvm" "NeonVM" { // A1
+    in "resize"
+    out "resources"
+}
+component "collector" "OTel Collector" { // O1
+    in "syslog"
+    out "export"
+}
+component "destination" "Customer logs" { // O1
+    in "logs"
+}
+
+edge "tcp" "client.tcp" "proxy.tcp" // P1. PostgreSQL over TCP
+edge "ws" "driver.ws" "proxy.ws" // D1 P1. PostgreSQL over WebSocket
+edge "http" "driver.http" "proxy.http" // D1 P1. SQL over HTTPS
+edge "auth" "proxy.auth" "control.auth" // P3. Request access information
+edge "wake" "proxy.wake" "control.wake" // P3 C1. Resolve or wake compute
+edge "state" "control.state" "control-db.state" // C1. Control plane state
+edge "start" "control.start" "compute.start" // C1 C2. Request compute startup
+edge "direct" "proxy.direct" "compute.direct" // P2 P4 C3. Direct Postgres session
+edge "pooled" "proxy.pooled" "compute.pooled" // C3. Pooled connection
+edge "invalidate" "redis.events" "proxy.invalidate" // P5. Cache invalidation notifications
+edge "report-usage" "proxy.usage" "usage.http" // P5. Report usage
+
+edge "sync" "compute.sync" "keepers.sync" // C2. Synchronise and obtain commit LSN
+edge "backup" "compute.backup" "pages.backup" // C2. Request base backup at LSN
+edge "page" "compute.page" "pages.page" // S3 S4. GetPage at LSN
+edge "wal" "compute.wal" "keepers.wal" // S1. Propose WAL
+edge "ingest" "keepers.stream" "pages.stream" // S1 S2. Stream committed WAL
+edge "replay" "keepers.stream" "replica.wal" // R1. Asynchronous WAL replay
+edge "replica-read" "replica.page" "pages.page" // R1 S3. Read from shared storage
+edge "publish" "keepers.status" "broker.publish" // S2. Publish timeline status
+edge "select-source" "broker.status" "pages.status" // S2. Discover WAL sources
+edge "peers" "broker.status" "keepers.subscribe" // S2. Share peer progress
+edge "archive" "keepers.archive" "bucket.wal" // S2. Back up WAL segments
+edge "layers" "pages.layers" "bucket.layers" // S3. Upload or fetch layer files
+edge "cleanup" "scrubber.maintenance" "bucket.maintenance" // S6. Housekeeping for retired data
+edge "manage" "admin.manage" "controller.manage" // S5. Manage tenants and timelines
+edge "persist" "controller.persist" "controller-db.persist" // S5. Persist controller objects and generations
+edge "configure" "controller.configure" "pages.manage" // S5. Reconcile shard placements
+edge "upcall" "pages.upcall" "controller.upcall" // S5. Reattach or validate generations
+edge "notify" "controller.notify" "control.placement" // S5. Report attachment changes
+
+edge "pressure" "compute.pressure" "agent.pressure" // A1. Signal memory pressure
+edge "reserve" "agent.reserve" "scheduler.reserve" // A1. Seek resource approval
+edge "resize" "agent.resize" "neonvm.resize" // A1. Request VM resize
+edge "resources" "neonvm.resources" "compute.resize" // A1. Change CPU and memory allocation
+edge "logs" "compute.logs" "collector.syslog" // O1. TCP syslog
+edge "export" "collector.export" "destination.logs" // O1. Export enriched Postgres logs

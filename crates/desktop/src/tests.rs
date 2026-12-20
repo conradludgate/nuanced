@@ -562,7 +562,7 @@ fn inspect_drag_switch_and_save(cx: &mut TestAppContext) {
     keys(cx, "ctrl-shift-p p h y s enter");
     keys(cx, "ctrl-shift-p o v e r enter");
     view.read_with(cx, |v, _| {
-        assert!(v.physics);
+        assert!(v.relaxation.is_none());
         assert_eq!(v.project.name, "overview");
         assert!(v.project.history_len(HistoryDirection::Undo) == 0)
     });

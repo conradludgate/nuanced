@@ -242,7 +242,7 @@ r[layout.motion]
 Expansion and collapse SHOULD animate changes to surrounding geometry. Interrupted transitions MUST leave the latest view usable and never persist intermediate frames.
 
 r[layout.physics]
-Experimental physics refinement MUST use bounded deterministic steps independent of display cadence, respect feasible required constraints and keep simulation state out of saved files.
+Experimental physics refinement MUST use bounded deterministic steps independent of display cadence, respect feasible required constraints and keep simulation state out of saved files. In the editor, relaxation MUST run only on request. A hold gesture targets the selection or, with no selection, all visible components. Releasing the key MUST stop motion and record changed positions as one undoable edit. Manual placements SHOULD act as soft preferences. Nearby edges, centres and ports SHOULD attract without creating persistent constraints.
 
 r[layout.routing]
 Authors MUST be able to set relative port anchors and request a route past a specified side of a component. Routing MUST recompute from current geometry and avoid unrelated siblings where a clear path exists.

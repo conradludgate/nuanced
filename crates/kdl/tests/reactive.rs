@@ -153,6 +153,41 @@ fn drag_follows_on_one_axis_and_respects_pins() {
 
 // r[verify layout.physics]
 #[test]
+fn relax_atlas_respects_pins_and_repeats() {
+    let mut project = Project::open("../../example/neon/atlas").unwrap();
+    let id = "proxy.session";
+    let start = project.layout.places[id];
+    project.layout.rules.insert(
+        "hold".into(),
+        Rule {
+            kind: Relation::Pin,
+            a: id.into(),
+            b: id.into(),
+            pin: start,
+            gap: 0,
+            disabled: false,
+            weight: Weight::Required,
+        },
+    );
+    let run = || {
+        let mut scene = Layered.arrange(&project.model, &project.layout);
+        assert_eq!((scene.boxes.len(), scene.links.len()), (47, 82));
+        let mut sim = Relaxation::new(&scene, &Default::default());
+        for _ in 0..120 {
+            sim.step(&mut scene, &project.model);
+            assert!((scene.local(id).x - start.x).abs() < 0.01);
+            assert!((scene.local(id).y - start.y).abs() < 0.01);
+        }
+        let changes = sim.changes(&scene);
+        assert!(changes.iter().any(|(key, _, _)| key == "proxy.access"));
+        assert!(changes.iter().all(|(key, _, _)| key != id));
+        changes
+    };
+    assert_eq!(run(), run());
+}
+
+// r[verify layout.physics]
+#[test]
 fn deterministic_collision_experiment() {
     let d = fixture();
     let mut p = Project::open(d.path()).unwrap();

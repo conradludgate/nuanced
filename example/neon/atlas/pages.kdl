@@ -1,0 +1,42 @@
+nuanced "draft-1"
+template pages label="Pageservers" { // S3 S4 S5
+    in "page" "backup" "stream" "status" "manage"
+    out "layers" "upcall"
+
+    // One logical expansion represents a pageserver handling a selected tenant shard.
+    component "service" "Page service" { // S3 S4
+        in "get" "backup"
+        out "lookup"
+    }
+    component "receiver" "WAL receiver" { // S2 S3
+        in "status" "wal"
+        out "ingest"
+    }
+    component "timeline" "Layer map" { // S3 B1
+        in "lookup" "ingest"
+        out "ancestor" "apply" "remote"
+    }
+    component "ancestor" "Ancestor" { // B1
+        in "lookup"
+    }
+    component "redo" "WAL redo" { // S3
+        in "apply"
+    }
+    component "management" "Management" { // S5
+        in "configure"
+        out "upcall"
+    }
+
+    wire "self.page" "service.get"
+    wire "self.backup" "service.backup"
+    wire "self.stream" "receiver.wal"
+    wire "self.status" "receiver.status"
+    wire "self.manage" "management.configure"
+    wire "management.upcall" "self.upcall"
+    wire "timeline.remote" "self.layers"
+
+    edge "find" "service.lookup" "timeline.lookup" // S3. Find page versions by key and LSN
+    edge "index" "receiver.ingest" "timeline.ingest" // S3. Ingest WAL into timeline layers
+    edge "parent" "timeline.ancestor" "ancestor.lookup" // B1. Consult history through the branch point
+    edge "apply-redo" "timeline.apply" "redo.apply" // S3. Replay required WAL on a page image
+}

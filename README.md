@@ -6,6 +6,10 @@ Imagine following a purchase from Checkout to Payments. Zoom into Payments to se
 
 The goal is to keep the architecture model in Git so teams can share component definitions and arrange their own views of the same system.
 
+## Relax a Neon layout
+
+Open the [Neon atlas](example/neon/atlas/) with `cargo run --locked -p nuanced-desktop -- example/neon/atlas`. Shift-drag around the boxes inside Proxy, hold **R** and release when the rows line up. **Undo** restores the group in one step.
+
 ## Try the connection study
 
 Run from the repository root with Rust 1.100 and the GPUI platform dependencies. On NixOS, enter `nix-shell` first with rustup available.
@@ -27,6 +31,7 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 | Commands or Ctrl/Cmd+Shift+P | Open the command palette. Type to filter, use the arrow keys and Enter to run a command, or Escape to dismiss. |
 | Double-click a group or click its plus or minus | Expand or collapse. The palette also offers this action for the selected group. |
 | Right-drag anywhere on the canvas or left-drag the background | Pan the diagram |
+| Shift-drag, then hold R | Relax enclosed components. Escape cancels. With no selection R targets the visible diagram. |
 | Scroll, click Fit | Zoom about the pointer, fit the diagram |
 | Drag between sibling port dots | Preview a connection and name it on release. In the layout inspector, adjust the anchor instead. |
 | Drag a component, press Escape during a drag | Move it or cancel the move |
@@ -47,7 +52,7 @@ project directories. It reports problems on stderr and returns a nonzero
 exit code if any project fails.
 
 ```sh
-cargo run --locked -p nuanced-kdl --bin nuanced-check -- example/neon/format example/reactive example/operations example/rollout
+cargo run --locked -p nuanced-kdl --bin nuanced-check -- example/neon/atlas example/neon/format example/reactive example/operations example/rollout
 ```
 
 It loads the models and layouts, then checks request flows across all

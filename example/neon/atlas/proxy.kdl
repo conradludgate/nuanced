@@ -1,0 +1,67 @@
+nuanced "draft-1"
+template proxy label="Proxy" { // P1 P2 P3 P4 P5
+    in "tcp" "http" "ws" "invalidate"
+    out "auth" "wake" "direct" "pooled" "usage"
+
+    // Logical responsibilities inside the public proxy. The optional HTTP connection
+    // pool and the pooled Postgres endpoint represent different kinds of reuse.
+    component "session" "PG handshake" { // P2
+        in "tcp" "ws"
+        out "login"
+    }
+    component "upgrade" "WS upgrade" { // P2
+        in "ws"
+        out "pg"
+    }
+    component "sql" "SQL over HTTP" { // P4
+        in "post"
+        out "login" "borrow" "query"
+    }
+    component "pool" "HTTP pool" { // P4
+        in "borrow"
+        out "open"
+    }
+    component "access" "Authentication" { // P2 P3 P4
+        in "login"
+        out "lookup" "connect" "hash"
+    }
+    component "hash" "Hash workers" { // P5
+        in "work"
+    }
+    component "project" "Project cache" { // P3 P5
+        in "lookup" "invalidate"
+        out "miss"
+    }
+    component "connector" "Connector" { // P2 P3
+        in "open"
+        out "lookup" "direct" "pooled"
+    }
+    component "nodes" "Address cache" { // P3
+        in "lookup"
+        out "miss"
+    }
+    component "meter" "Usage reporter" { // P5
+        out "report"
+    }
+
+    wire "self.tcp" "session.tcp"
+    wire "self.ws" "upgrade.ws"
+    wire "self.http" "sql.post"
+    wire "self.invalidate" "project.invalidate"
+    wire "project.miss" "self.auth"
+    wire "nodes.miss" "self.wake"
+    wire "connector.direct" "self.direct"
+    wire "sql.query" "self.direct"
+    wire "connector.pooled" "self.pooled"
+    wire "meter.report" "self.usage"
+
+    edge "tunnel" "upgrade.pg" "session.ws" // P2. Pass upgraded stream to Postgres handler
+    edge "login" "session.login" "access.login" // P2. Authenticate session
+    edge "http-login" "sql.login" "access.login" // P4. Authenticate HTTP request
+    edge "borrow" "sql.borrow" "pool.borrow" // P4. Look for reusable connection when enabled
+    edge "new-session" "pool.open" "connector.open" // P4. Establish a fresh connection if needed
+    edge "password" "access.hash" "hash.work" // P5. Password hashing work when required
+    edge "lookup" "access.lookup" "project.lookup" // P3. Look up role or endpoint information
+    edge "connect" "access.connect" "connector.open" // P2. Continue authenticated Postgres session
+    edge "address" "connector.lookup" "nodes.lookup" // P3. Resolve compute address
+}

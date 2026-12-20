@@ -1,0 +1,59 @@
+nuanced "draft-1"
+template compute label="Primary compute" { // C1 C2 C3
+    in "direct" "pooled" "start" "resize"
+    out "sync" "backup" "page" "wal" "pressure" "logs"
+
+    // The boundary groups compute responsibilities without specifying process placement.
+    component "ctl" "compute_ctl" { // C2
+        in "start"
+        out "sync" "backup" "launch"
+    }
+    component "pgb" "PgBouncer" { // C3
+        in "pooled"
+        out "backend"
+    }
+    component "pg" "PostgreSQL" { // C2 C3 S1 S4 O1
+        in "session" "start"
+        out "read" "wal" "logs"
+    }
+    component "smgr" "Storage manager" { // S4
+        in "read"
+        out "local" "remote"
+    }
+    component "lfc" "Local file cache" { // S4 A1
+        in "read" "size"
+    }
+    component "proposer" "WAL proposer" { // S1
+        in "wal"
+        out "propose"
+    }
+    component "vm" "VM resources" { // A1
+        in "allocation"
+    }
+    component "monitor" "VM monitor" { // A1 C2
+        out "pressure" "size"
+    }
+    component "syslog" "rsyslogd" { // O1
+        in "postgres"
+        out "tcp"
+    }
+
+    wire "self.start" "ctl.start"
+    wire "self.direct" "pg.session"
+    wire "self.pooled" "pgb.pooled"
+    wire "self.resize" "vm.allocation"
+    wire "ctl.sync" "self.sync"
+    wire "ctl.backup" "self.backup"
+    wire "smgr.remote" "self.page"
+    wire "proposer.propose" "self.wal"
+    wire "monitor.pressure" "self.pressure"
+    wire "syslog.tcp" "self.logs"
+
+    edge "launch" "ctl.launch" "pg.start" // C2. Start PostgreSQL after initialisation
+    edge "assign" "pgb.backend" "pg.session" // C3. Use a pooled backend
+    edge "read" "pg.read" "smgr.read" // S4. Read a relation block
+    edge "local" "smgr.local" "lfc.read" // S4. Check local file cache
+    edge "propose" "pg.wal" "proposer.wal" // S1. Supply WAL records
+    edge "size" "monitor.size" "lfc.size" // A1. Adjust cache size
+    edge "send-logs" "pg.logs" "syslog.postgres" // O1. Send Postgres logs when export is enabled
+}

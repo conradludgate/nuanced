@@ -5,7 +5,7 @@ Use the same architecture for several diagrams and keep the author's instruction
 | Step | Walkthrough | Tracey |
 | --- | --- | --- |
 | Composition | Open two named views of two template instances. Change one gap and inherit the rest. | `layout.template`, `layout.instance`, `layout.composition` |
-| Constraints and physics | Drag one aligned instance and follow its neighbour. Pin one, compare the same inputs with physics on and off, and try a conflicting rule. | `layout.constraints`, `layout.drag`, `layout.drag.reflow`, `layout.physics` |
+| Constraints and physics | Drag one aligned instance and follow its neighbour. Pin one, relax the selection and try a conflicting rule. | `layout.constraints`, `layout.drag`, `layout.drag.reflow`, `layout.physics` |
 | Reactive expansion | Expand and collapse in different orders. Interrupt the transition and check final positions. | `layout.motion`, `layout.collapse.reflow` |
 | Routing | Move an obstacle and check that a link follows its requested side and port. | `layout.routing` |
 | Visual editing and saving | Inspect tethers, adjust a constraint, undo and save. Check the diff and repeat after an external edit. | `layout.inspector`, `layout.multifile` |
@@ -32,7 +32,7 @@ Run `cargo run --locked -p nuanced-desktop -- example/reactive` from the workspa
 3. Select Proxy A and choose **Pin**. Try the same drag. Required alignment and the pin now restrict B's horizontal movement. Undo the pin. Collapse A and watch B maintain the specified gap below it.
 4. Select a child and choose **Align left**, **Align top**, **Right of** or **Below**, then click a sibling. The first selection is positioned relative to the second. Escape cancels picking. Change a gap in increments of eight units. Click the strength to cycle it. Amber marks unmet soft relationships and red marks conflicting required ones. Disable a rule to suspend it, remove a local rule or restore an inherited default.
 5. Drag a port vertically to set its anchor. Double-click the port to restore automatic alignment. Choose **Route … past** on a source, click another sibling as the obstacle, choose a side in the inspector and drag the square to adjust clearance. Double-click the square to remove the guide. Both resets support undo. Moving less than four screen pixels along the relevant axis leaves the setting unchanged.
-6. Search for **Open layout overview**, then return to **review**. Each layout retains its own pending edits and undo history. **Save** writes the active view. Check `git diff -- example/reactive` and reopen. The command palette also switches seed engines and toggles experimental physics. Those two preferences are local to the session.
+6. Search for **Open layout overview**, then return to **review**. Each layout retains its own pending edits and undo history. **Save** writes the active view. Check `git diff -- example/reactive` and reopen. The command palette also switches seed engines for the session.
 
 ### Dragging inside a container
 
@@ -40,7 +40,7 @@ Drag the **Authenticate** header down inside Proxy A. Proxy A grows and Proxy B 
 
 ![Dragging Authenticate down with the previous positions outlined](reflow.png)
 
-Each pointer move starts from the geometry at mouse down. The editor resolves sibling groups up the tree until a container stops changing size. It carries each moved group’s contents along, then refreshes port alignment. Release reruns the selected seed engine and optional physics, so generated positions can settle further.
+Each pointer move starts from the geometry at mouse down. The editor resolves sibling groups up the tree until a container stops changing size. It carries each moved group’s contents along, then refreshes port alignment. Release reruns the selected seed engine. Physics only runs on request.
 
 ## Layout files
 
@@ -82,9 +82,15 @@ The KDL snippets illustrate optional settings. Each declaration should occur onc
 
 The built-in layered engine or Graphlay seeds each open group. Nuanced resolves siblings bottom up. Kasuari handles linear equalities and containment bounds. Geometry selects separation directions for up to four collision passes. Incompatible required rules are flagged. Review those conflicts before saving. Overlap resolution is best effort for crowded or contradictory layouts.
 
-**Enable experimental physics** adds 48 fixed simulation steps before solving. Springs pull generated nodes toward the seed and their requested relationships. Damping and repulsion soften close placements. Authored positions stay fixed during this proposal phase. Kasuari then applies required relationships to the result. The simulation runs synchronously and does not run on pointer moves. A separate 180 ms interpolation displays expansion and collapse. Frame cadence does not choose the final positions.
+## Relax a selection
 
-In the [collision comparison](../crates/kdl/tests/reactive.rs) the generated client's right edge starts 16 units from Proxy A. The solver alone leaves the gap at 16. With physics the gap settles near 23. The required column alignment and vertical gap hold in both runs. This is a small deterministic example. Physics remains off by default until larger diagrams establish its cost and usefulness.
+Open the [Neon atlas](../example/neon/atlas/) to try the demo or [record it locally](../example/neon/atlas/README.md#record-the-demo). Shift-drag a rectangle around the boxes you want to move. Only fully enclosed components count. Enclosing a container moves its contents as a unit. To adjust the contents independently, start inside the container. A normal click selects one component. Clear the selection with Escape to target the entire visible diagram.
+
+Hold **R** to relax and release to stop. Press **Escape** during motion to cancel. **Relax layout** in the palette runs 120 steps. Either gesture produces at most one undo entry. Save writes only the changed placements and any normal layout priorities. The springs disappear when the gesture ends.
+
+The [interactive solver](../crates/core/src/relax.rs) takes fixed steps at 60 Hz with up to eight steps per frame. Nearby sibling edges, centres and port heights attract. Link tension, clearance and a weak pull towards the starting positions compete with that alignment. Each axis can move at most four diagram units per step. Required and strong constraints reserve the axes they control. Children stay within their starting container during the preview. On release, the normal layout pass fits the container to its children again and resolves constraints, so bounds and generated placements can adjust.
+
+The earlier [48-step collision experiment](../crates/kdl/tests/reactive.rs) remains available for core benchmarks.
 
 The [model editing example](model-editing.md) shows two routing cases. The return wire from the database to Client uses a clear lane with room for the arrowhead. Fit includes the lane. Pool sends the same output to Metrics and the parent boundary. The solver leaves extra space for the split when placing a generated sibling. A dot marks the shared junction. Authored positions and required constraints take precedence.
 

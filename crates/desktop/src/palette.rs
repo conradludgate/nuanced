@@ -194,13 +194,7 @@ impl Editor {
             }
             .into(),
         ));
-        commands.push((
-            Action::Physics,
-            format!(
-                "{} experimental physics",
-                if self.physics { "Disable" } else { "Enable" }
-            ),
-        ));
+        commands.push((Action::Physics, "Relax layout · Physics (hold R)".into()));
         for (i, name) in self.project.names().into_iter().enumerate() {
             if name != self.project.name {
                 commands.push((

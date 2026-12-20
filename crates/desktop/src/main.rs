@@ -1,4 +1,5 @@
 mod export;
+mod relax;
 use gpui::{prelude::*, *};
 use nuanced_core::{Camera, Layered, Layout, LayoutEngine, Point as XY, Scene, parent, pt};
 use nuanced_kdl::{ModelEdit, Project};
@@ -170,6 +171,7 @@ fn viewport(w: &Window) -> XY {
 }
 
 enum Gesture {
+    Marquee(XY, XY),
     Connect(connect::Drag),
     Pan {
         at: XY,
@@ -200,7 +202,8 @@ struct Editor {
     dirty_instances: BTreeMap<String, BTreeSet<String>>,
     ctrl: bool,
     resolved: Layout,
-    physics: bool,
+    relaxation: Option<relax::Session>,
+    group: BTreeSet<String>,
     feed: Option<Result<nuanced_kdl::Allocations, String>>,
     inspect: bool,
     layers: Option<layers::Panel>,
@@ -285,7 +288,8 @@ impl Editor {
             forward: vec![],
             tab_scroll: ScrollHandle::new(),
             ctrl: false,
-            physics: false,
+            relaxation: None,
+            group: Default::default(),
             feed: None,
             inspect: false,
             layers: None,
@@ -316,6 +320,8 @@ impl Editor {
             .get_or_init(|| self.scene.routes(&self.project.model))
     }
     fn rebuild(&mut self) {
+        self.relaxation = None;
+        self.group.clear();
         self.routes.take();
         self.transition = None;
         self.resolved = self.project.resolved();
@@ -325,9 +331,7 @@ impl Editor {
         if let Some(panel) = &mut self.layers {
             panel.refresh(&self.project);
         }
-        self.scene = self
-            .engine
-            .arrange_with(&self.project.model, &self.resolved, self.physics);
+        self.scene = self.engine.arrange(&self.project.model, &self.resolved);
         if let Some(r) = &mut self.reader {
             r.project(&self.scene);
         }
@@ -359,6 +363,7 @@ impl Editor {
         }
     }
     fn action(&mut self, a: Action, w: &Window) {
+        self.finish_relax();
         if self.gesture.is_some() {
             return;
         }
@@ -390,14 +395,7 @@ impl Editor {
                 self.inspect = !self.inspect;
                 self.action(Action::Fit, w);
             }
-            Action::Physics => {
-                self.physics = !self.physics;
-                self.rebuild();
-                self.status = format!(
-                    "Experimental physics {}",
-                    if self.physics { "on" } else { "off" }
-                );
-            }
+            Action::Physics => self.start_relax(true),
             Action::Commands => self.palette = Some(self.commands()),
             Action::SwitchEngine => {
                 self.engine = if self.engine.name() == "Layered" {
@@ -469,6 +467,7 @@ impl Editor {
             return;
         }
         cx.notify();
+        self.finish_relax();
         let at = xy(e.position);
         if at.y <= 64. {
             if e.button != MouseButton::Left {
@@ -497,6 +496,16 @@ impl Editor {
         }
         self.status.clear();
         self.transition = None;
+        self.group.clear();
+        if e.button == MouseButton::Left
+            && e.modifiers.shift
+            && !self.sketching
+            && self.picking.is_none()
+        {
+            self.selected = None;
+            self.gesture = Some(Gesture::Marquee(at, at));
+            return;
+        }
         let p = self.camera.world(at);
         if e.modifiers.control
             && let Some(name) = self.template_at(p)
@@ -539,11 +548,12 @@ impl Editor {
     fn motion(&mut self, p: XY) {
         if !matches!(
             self.gesture,
-            None | Some(Gesture::Pan { .. } | Gesture::Connect(_))
+            None | Some(Gesture::Pan { .. } | Gesture::Connect(_) | Gesture::Marquee(..))
         ) {
             self.routes.take();
         }
         match &self.gesture {
+            Some(Gesture::Marquee(at, _)) => self.gesture = Some(Gesture::Marquee(*at, p)),
             Some(Gesture::Connect(_)) => self.update_connection(p),
             Some(Gesture::Pan { at, origin, .. }) => self.camera.origin = *origin + (p - *at),
             Some(Gesture::Move { id, at, start }) => {
@@ -602,6 +612,7 @@ impl Editor {
         self.motion(xy(e.position));
         let before = self.before_drag.take();
         match self.gesture.take() {
+            Some(Gesture::Marquee(a, b)) => self.select_region(a, b),
             Some(Gesture::Connect(drag)) => self.finish_connection(drag),
             Some(Gesture::Anchor(port, ..)) => {
                 if self.scene.anchors.get(&port) != self.resolved.anchors.get(&port) {
@@ -648,6 +659,7 @@ impl Editor {
             m.control
         };
         match e.keystroke.key.as_str() {
+            "r" if m == Modifiers::default() && !e.is_held => self.start_relax(false),
             "escape" => {
                 self.picking = None;
                 self.before_drag = None;
@@ -670,6 +682,7 @@ impl Render for Editor {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         tests::begin_frame(w, cx);
+        self.tick_relax(w);
         if let Some(review) = &mut self.review {
             if review.tick() {
                 w.request_animation_frame();
@@ -732,6 +745,7 @@ impl Render for Editor {
                 }
             }))
             .on_key_down(cx.listener(Self::key))
+            .on_key_up(cx.listener(Self::release_relax))
             .child(
                 canvas(
                     |_, _, _| (),
