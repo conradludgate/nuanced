@@ -154,38 +154,63 @@ fn connection_path(
     branch: bool,
     sample: bool,
 ) -> (PathBuilder, Option<Vec<XY>>) {
+    use Segment::*;
     let mut path = PathBuilder::stroke(px(2.));
     path.move_to(pixel(route[0]));
-    let start = route[0];
-    let mut trail = sample.then(|| vec![start]);
-    let end = *route.last().unwrap();
-    let span = end.x - start.x;
-    // Ease small changes of height over the open gap between columns.
-    // Keep a short horizontal lead at each port for the marker and arrow.
-    if smooth {
-        let lead = (span * 0.18).min(12.);
-        let mid = (start.x + end.x) * 0.5;
-        if let Some(trail) = &mut trail {
-            let a = start + pt(lead, 0.);
-            let b = end - pt(lead, 0.);
-            trail.push(a);
-            for i in 1..=32 {
-                let t = i as f32 / 32.;
-                let u = 1. - t;
-                trail.push(
-                    a * (u * u * u)
-                        + pt(mid, start.y) * (3. * u * u * t)
-                        + pt(mid, end.y) * (3. * u * t * t)
-                        + b * (t * t * t),
-                );
-            }
+    let mut trail = sample.then(|| vec![route[0]]);
+    let mut from = route[0];
+    segments(route, smooth, branch, |segment| {
+        match segment {
+            Line(end) => path.line_to(pixel(end)),
+            Quad(a, end) => path.curve_to(pixel(end), pixel(a)),
+            Cubic(a, b, end) => path.cubic_bezier_to(pixel(end), pixel(a), pixel(b)),
         }
-        path.line_to(pixel(start + pt(lead, 0.)));
-        path.cubic_bezier_to(
-            pixel(end - pt(lead, 0.)),
-            pixel(pt(mid, start.y)),
-            pixel(pt(mid, end.y)),
-        );
+        if let Some(points) = &mut trail {
+            match segment {
+                Line(end) => points.push(end),
+                Quad(a, end) => {
+                    for i in 1..=8 {
+                        let t = i as f32 / 8.;
+                        let u = 1. - t;
+                        points.push(from * (u * u) + a * (2. * u * t) + end * (t * t));
+                    }
+                }
+                Cubic(a, b, end) => {
+                    for i in 1..=32 {
+                        let t = i as f32 / 32.;
+                        let u = 1. - t;
+                        points.push(
+                            from * (u * u * u)
+                                + a * (3. * u * u * t)
+                                + b * (3. * u * t * t)
+                                + end * (t * t * t),
+                        );
+                    }
+                }
+            }
+            from = *points.last().unwrap();
+        }
+    });
+    (path, trail)
+}
+
+#[derive(Clone, Copy)]
+pub enum Segment {
+    Line(XY),
+    Quad(XY, XY),
+    Cubic(XY, XY, XY),
+}
+
+/// Keep native painting, hit testing, playback and vector export on one curve.
+pub fn segments(route: &[XY], smooth: bool, branch: bool, mut emit: impl FnMut(Segment)) {
+    use Segment::*;
+    let start = route[0];
+    let end = *route.last().unwrap();
+    if smooth {
+        let lead = ((end.x - start.x) * 0.18).min(12.);
+        let mid = (start.x + end.x) * 0.5;
+        emit(Line(start + pt(lead, 0.)));
+        emit(Cubic(pt(mid, start.y), pt(mid, end.y), end - pt(lead, 0.)));
     } else {
         for triple in route.windows(3) {
             let turn = triple[1];
@@ -199,31 +224,14 @@ fn connection_path(
                 10f32.min(a * 0.5).min(b * 0.5)
             };
             if radius > 0. {
-                if let Some(trail) = &mut trail {
-                    let from = turn + incoming * (radius / a);
-                    let to = turn + outgoing * (radius / b);
-                    for i in 0..=8 {
-                        let t = i as f32 / 8.;
-                        let u = 1. - t;
-                        trail.push(from * (u * u) + turn * (2. * u * t) + to * (t * t));
-                    }
-                }
-                path.line_to(pixel(turn + incoming * (radius / a)));
-                path.curve_to(pixel(turn + outgoing * (radius / b)), pixel(turn));
+                emit(Line(turn + incoming * (radius / a)));
+                emit(Quad(turn, turn + outgoing * (radius / b)));
             } else {
-                if let Some(trail) = &mut trail {
-                    trail.push(turn)
-                }
-                path.line_to(pixel(turn))
+                emit(Line(turn));
             }
         }
     }
-    path.line_to(pixel(end));
-
-    if let Some(trail) = &mut trail {
-        trail.push(end);
-    }
-    (path, trail)
+    emit(Line(end));
 }
 
 pub fn distance(route: &[XY], smooth: bool, branch: bool, p: XY) -> f32 {
@@ -245,7 +253,7 @@ pub fn distance(route: &[XY], smooth: bool, branch: bool, p: XY) -> f32 {
         .fold(f32::INFINITY, f32::min)
 }
 
-fn tint(name: &str) -> u32 {
+pub fn tint(name: &str) -> u32 {
     match name {
         "direct" => PURPLE,
         "pooled" => TEAL,
