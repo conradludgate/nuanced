@@ -193,19 +193,7 @@ impl Editor {
                 at.y += 88.;
             }
         }
-        let mut key = item.key.clone();
-        let mut n = 1;
-        while self.project.model.nodes.contains_key(&key)
-            || self
-                .project
-                .model
-                .links
-                .iter()
-                .any(|l| l.scope.is_empty() && l.name == key)
-        {
-            n += 1;
-            key = format!("{}-{n}", item.key);
-        }
+        let key = self.free_key(&item.key);
         let (edit, lib) = match self.library.source {
             Source::Shapes => (
                 ModelEdit::Primitive {

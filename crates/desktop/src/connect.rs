@@ -203,12 +203,15 @@ impl Editor {
 
     // r[impl creation.ports]
     pub fn resolve_connection(&mut self, p: Pending) {
-        self.palette = Some(match (&p.output, &p.input) {
-            (Some(out), Some(input)) => palette::Palette::edge(
-                format!("{}.{out}", p.from.node),
-                format!("{}.{input}", p.to.node),
+        match (&p.output, &p.input) {
+            (Some(out), Some(input)) => self.open_prompt(
+                palette::Palette::edge(
+                    format!("{}.{out}", p.from.node),
+                    format!("{}.{input}", p.to.node),
+                ),
+                p.at,
             ),
-            _ => palette::Palette::ports(p, &self.project.model),
-        });
+            _ => self.palette = Some(palette::Palette::ports(p, &self.project.model)),
+        }
     }
 }

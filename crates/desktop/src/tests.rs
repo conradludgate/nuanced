@@ -140,6 +140,7 @@ fn snapshots() -> anyhow::Result<()> {
     fs::create_dir_all(out)?;
     let mut differences = vec![];
     for name in [
+        "naming",
         "creation",
         "expanded",
         "layers",
@@ -158,7 +159,7 @@ fn snapshots() -> anyhow::Result<()> {
         "model",
     ] {
         let dir = tempfile::tempdir()?;
-        let mut project = if name == "creation" {
+        let mut project = if matches!(name, "creation" | "naming") {
             created_project(dir.path())?
         } else {
             Project::open(if name == "allocation" {
@@ -265,6 +266,15 @@ fn snapshots() -> anyhow::Result<()> {
                 if name == "layers" {
                     editor.selected = Some("proxy-a.connector".into());
                     editor.action(Action::Layers, w);
+                }
+                if name == "naming" {
+                    let at = editor
+                        .camera
+                        .screen(editor.scene.boxes["orders"].pos + pt(0., 32.));
+                    editor.open_prompt(
+                        palette::Palette::edge("api.query".into(), "orders.sql".into()),
+                        at,
+                    );
                 }
                 if name == "creation" {
                     editor.action(Action::Library, w);
@@ -1957,9 +1967,10 @@ fn named_handles_and_context_actions(cx: &mut TestAppContext) {
     drag(cx, b, a);
     click(cx, "post");
     click(cx, "rpc");
-    keys(cx, "s e n d enter");
+    keys(cx, "enter");
     v.read_with(cx, |v, _| {
         let e = &v.project.model.links[0];
+        assert_eq!(e.name, "client-rpc-to-api-post");
         assert_eq!((&*e.from.name, &*e.to.name), ("rpc", "post"));
     });
     keys(cx, "ctrl-z");
@@ -1979,6 +1990,28 @@ fn named_handles_and_context_actions(cx: &mut TestAppContext) {
     v.read_with(cx, |v, _| assert!(v.palette.is_none()));
     right(cx, body);
     click(cx, "Rename");
+    keys(cx, "enter");
+    v.read_with(cx, |v, _| assert!(!v.project.dirty()));
+    right(cx, body);
+    click(cx, "Add input port");
+    keys(cx, "enter");
+    v.read_with(cx, |v, _| {
+        assert_eq!(v.project.model.nodes["client"].inputs, ["request"])
+    });
+    right(cx, body);
+    click(cx, "Add output port");
+    keys(cx, "enter");
+    right(cx, body);
+    click(cx, "Add output port");
+    keys(cx, "enter");
+    v.read_with(cx, |v, _| {
+        assert_eq!(
+            v.project.model.nodes["client"].outputs,
+            ["web", "rpc", "response", "response-2"]
+        )
+    });
+    right(cx, body);
+    click(cx, "Rename");
     keys(cx, "s h o p enter");
     v.read_with(cx, |v, _| {
         assert_eq!(v.project.model.nodes["client"].label, "shop")
@@ -1986,4 +2019,54 @@ fn named_handles_and_context_actions(cx: &mut TestAppContext) {
     right(cx, pt(1260., 720.));
     click(cx, "Open component library");
     v.read_with(cx, |v, _| assert!(v.library.open));
+}
+
+// r[verify creation.naming]
+#[gpui::test]
+fn cursor_naming(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("system.kdl"),"nuanced draft-1\ncomponent web { out http }\ncomponent api { in request }\ncomponent web-to-api\nlayout overview\n").unwrap();
+    let (v, cx) =
+        cx.add_window_view(|w, cx| Editor::new(Project::open(dir.path()).unwrap(), w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(cx, "ctrl-shift-p f i t enter");
+    let (a, b) = v.read_with(cx, |v, _| {
+        let l = v.scene.boxes["web"];
+        let r = v.scene.boxes["api"];
+        (
+            v.camera.screen(l.pos + pt(l.size.x, l.size.y * 0.5)),
+            v.camera.screen(r.pos + pt(0., r.size.y * 0.5)),
+        )
+    });
+    drag(cx, a, b);
+    let field = xy(click_target(cx, "naming-input"));
+    assert!(
+        (field.x - b.x).abs() < 300. && (field.y - b.y).abs() < 110.,
+        "{field:?} vs {b:?}"
+    );
+    keys(cx, "enter");
+    v.read_with(cx, |v, _| {
+        assert_eq!(v.project.model.links[0].name, "web-to-api-2")
+    });
+    keys(cx, "ctrl-z");
+    drag(cx, b, a);
+    keys(cx, "a backspace enter");
+    v.read_with(cx, |v, _| {
+        assert!(v.palette.is_some());
+        assert!(!v.project.dirty());
+    });
+    keys(cx, "g e t enter");
+    v.read_with(cx, |v, _| assert_eq!(v.project.model.links[0].name, "get"));
+    keys(cx, "ctrl-z");
+    let corner = pt(1277., 777.);
+    cx.simulate_mouse_move(pixel(corner), None, Modifiers::default());
+    keys(cx, "ctrl-shift-p d u p l i c a t e enter");
+    cx.run_until_parked();
+    let field = xy(click_target(cx, "naming-input"));
+    assert!(
+        field.x > 920. && field.x < 1280. && field.y > 590. && field.y < 780.,
+        "{field:?}"
+    );
+    keys(cx, "enter");
+    v.read_with(cx, |v, _| assert_eq!(v.project.name, "overview-copy"));
 }

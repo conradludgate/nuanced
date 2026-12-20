@@ -65,13 +65,19 @@ Undo restores the inline structure and its original layout together.
 
 Ctrl-click Proxy A or choose **Edit template gateway**. Add a component in that tab. Every instance still using gateway reflects the change before save. If you select a nested child in a consuming view, **Open owning template** takes you to the document where its structure is defined. Dragging the child in the consuming view only changes its placement there.
 
+## Naming things
+
+A single-name prompt opens by the pointer. Press Enter to accept the grey suggestion, type or paste a replacement, or press Escape to cancel. Backspace dismisses the suggestion. Clearing your text leaves the field empty. Renaming offers the current label, so accepting it leaves the document unchanged.
+
+Connection suggestions use the output and input components, such as `web-to-api`. If a side has several ports, its chosen port appears in the name, as in `web-to-api-search`. A numeric suffix such as `-2` avoids a key already in use. Commands that need several values, such as an instance key and a template, still show the full command form.
+
 ## Connect ports on the canvas
 
 Right-click a component to rename it, add ports to an inline component, expand a group or open its template. Right-click the canvas to open the library, create a view or switch layout engines. Right-drag pans. You can filter either menu by typing and use the arrow keys and Enter to choose an item.
 
 Hover over the left or right handle to see the names of its inputs or outputs. A plus marks a side with several logical ports. Drag between sibling handles in either direction. The preview turns teal when it snaps to a compatible handle. If there are multiple inputs or outputs, pick the input first and then the output at the pointer. A side with just one port skips its menu.
 
-Type the edge key and press Enter. A duplicate key leaves the prompt open. Escape or dropping on empty space cancels. Undo removes the connection in one step. Connected wires retain the anchors of the named ports.
+Press Enter to accept the suggested edge key or type a different key first. A duplicate key leaves the prompt open. Escape or dropping on empty space cancels. Undo removes the connection in one step. Connected wires retain the anchors of the named ports.
 
 This gesture works on direct children of the open document. Open the
 owning template to connect its children. Right-drag still pans over

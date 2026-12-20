@@ -101,6 +101,16 @@ impl Command {
 impl Editor {
     pub fn submit_model(&mut self, command: Command, text: &str, w: &Window) -> anyhow::Result<()> {
         let edit = command.parse(text, self.selected.as_deref())?;
+        if let ModelEdit::Label { component, label } = &edit
+            && self
+                .project
+                .model
+                .nodes
+                .get(component)
+                .is_some_and(|n| n.label == *label)
+        {
+            return Ok(());
+        }
         self.project.edit_model(edit.clone())?;
 
         self.rebuild();

@@ -489,7 +489,7 @@ impl Editor {
                 self.status = "Layout reset   ·   Undo to restore".into();
             }
             Action::Undo | Action::Redo => self.step_history(matches!(a, Action::Undo)),
-            Action::Model(command) => self.show_model_prompt(command),
+            Action::Model(command) => self.show_model_prompt(command, w),
             Action::Visibility(action) => self.visibility(action),
             Action::Fit => {
                 self.camera = Camera::fit(self.routes().bounds, self.canvas_size(w));
@@ -592,17 +592,10 @@ impl Editor {
                 && self.reader.is_none()
                 && !self.sketching
             {
-                let mut palette = palette::Palette::prompt(
-                    model::Command::Label,
-                    self.project.model.nodes[&id].label.clone(),
+                self.open_prompt(
+                    palette::Palette::prompt(model::Command::Label, format!("Rename {id}")),
+                    at,
                 );
-                let pos = self.camera.screen(r.pos) + pt(6., 20.) * self.camera.scale;
-                let size = self.canvas_size(w);
-                palette.inline = Some(pt(
-                    pos.x.min(size.x - 226.).max(4.),
-                    pos.y.min(size.y - 90.).max(64.),
-                ));
-                self.palette = Some(palette);
             } else {
                 self.before_drag = Some(self.scene.clone());
                 self.gesture = Some(Gesture::Move {

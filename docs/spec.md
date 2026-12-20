@@ -335,6 +335,9 @@ A right-click MUST offer actions appropriate to the component or canvas under th
 r[creation.ports]
 The editor MUST offer one connection handle per nonempty side of a local component, reveal logical names on hover and ask for each ambiguous endpoint at the pointer before naming the edge. Dragging in either direction MUST preserve the chosen output and input. Cancelling MUST leave the model unchanged. Routing and layout inspection MUST retain individual port anchors.
 
+r[creation.naming]
+Prompts for a single new name or display label MUST open next to the pointer and stay in the window. They MUST offer a grey suggestion that Enter accepts without typing. Typing, pasting or deleting MUST dismiss it for the rest of the prompt. Suggested keys MUST avoid existing names in the relevant scope.
+
 r[creation.presentation]
 SVG and PNG exports MUST preserve the component symbols and support transparent backgrounds and slide-sized output. Exporting MUST leave the model and its views unchanged.
 

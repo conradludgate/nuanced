@@ -171,7 +171,7 @@ impl Editor {
             }
             Command::Hide => self.sketching = false,
             Command::Publish => {
-                self.palette = Some(palette::Palette::publish());
+                self.open_prompt(palette::Palette::publish(), xy(w.mouse_position()));
                 return;
             }
         }

@@ -71,7 +71,7 @@ impl Editor {
         });
         self.palette = Some(menu);
     }
-    pub(super) fn choose_port(&mut self, i: usize) {
+    pub(super) fn choose_port(&mut self, i: usize, at: XY) {
         let mut menu = self.palette.take().unwrap();
         let mut p = menu.pending.take().unwrap();
         let name = menu.commands.swap_remove(i).1;
@@ -79,6 +79,9 @@ impl Editor {
             p.input = Some(name);
         } else {
             p.output = Some(name);
+        }
+        if p.input.is_some() && p.output.is_some() {
+            p.at = at;
         }
         self.resolve_connection(p);
     }

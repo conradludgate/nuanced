@@ -1,6 +1,7 @@
 use super::*;
 use model::Command;
 mod catalogue;
+mod naming;
 mod popup;
 mod references;
 mod structure;
@@ -81,7 +82,8 @@ impl Prompt {
 }
 
 pub struct Palette {
-    pub inline: Option<XY>,
+    cursor: Option<XY>,
+    suggestion: Option<String>,
     popup: Option<XY>,
     pub(super) pending: Option<connect::Pending>,
     query: String,
@@ -376,10 +378,10 @@ impl Editor {
             ..Palette::empty()
         });
     }
-    pub fn show_model_prompt(&mut self, command: Command) {
+    pub fn show_model_prompt(&mut self, command: Command, w: &Window) {
         if let Some(menu) = self.palette.take() {
             let title = menu.command_title(command);
-            self.palette = Some(Palette::prompt(command, title));
+            self.open_prompt(Palette::prompt(command, title), xy(w.mouse_position()));
         }
     }
     fn run_command(&mut self, choice: Choice, w: &Window, cx: &mut Context<Self>) {
@@ -393,7 +395,7 @@ impl Editor {
             self.palette = None;
         }
         match choice {
-            Choice::Port(i) => self.choose_port(i),
+            Choice::Port(i) => self.choose_port(i, xy(w.mouse_position())),
             Choice::Editor(a) => self.action(a, w),
             Choice::Checkpoint => {
                 self.palette = Some(Palette {
@@ -424,21 +426,23 @@ impl Editor {
                 cx.write_to_clipboard(ClipboardItem::new_string(self.render_svg()));
                 self.status = "Copied diagram as SVG".into();
             }
-            Choice::NewProject => {
-                self.palette = Some(Palette {
+            Choice::NewProject => self.open_prompt(
+                Palette {
                     prompt: Some(Prompt::NewProject),
                     title: "New project".into(),
                     ..Palette::empty()
-                })
-            }
+                },
+                xy(w.mouse_position()),
+            ),
             Choice::Folder => self.folder_prompt(),
-            Choice::Export(options) => {
-                self.palette = Some(Palette {
+            Choice::Export(options) => self.open_prompt(
+                Palette {
                     prompt: Some(Prompt::Export(options)),
                     title: "Export current diagram".into(),
                     ..Palette::empty()
-                })
-            }
+                },
+                xy(w.mouse_position()),
+            ),
             Choice::CopyLink => self.copy_link(cx),
             Choice::FollowLink => self.follow_link(w, cx),
             Choice::Catalogue | Choice::Consumers => {
@@ -451,11 +455,14 @@ impl Editor {
                 } else {
                     "New view of current model".into()
                 };
-                self.palette = Some(Palette {
-                    title,
-                    prompt: Some(Prompt::View(duplicate)),
-                    ..Palette::empty()
-                })
+                self.open_prompt(
+                    Palette {
+                        title,
+                        prompt: Some(Prompt::View(duplicate)),
+                        ..Palette::empty()
+                    },
+                    xy(w.mouse_position()),
+                )
             }
             Choice::Visit(i) => {
                 let name = &self.project.migration_names()[i];
@@ -500,17 +507,10 @@ impl Editor {
         match key.key.as_str() {
             "escape" => self.palette = None,
             "v" if (key.modifiers.control || key.modifiers.platform)
-                && matches!(
-                    p.prompt,
-                    Some(
-                        Prompt::NewProject
-                            | Prompt::Folder
-                            | Prompt::Export(_)
-                            | Prompt::Model(Command::Label)
-                    )
-                ) =>
+                && (p.cursor.is_some() || matches!(p.prompt, Some(Prompt::Folder))) =>
             {
                 if let Some(text) = cx.read_from_clipboard().and_then(|i| i.text()) {
+                    p.suggestion = None;
                     p.query.extend(
                         text.chars()
                             .take_while(|c| !c.is_control())
@@ -521,7 +521,7 @@ impl Editor {
             }
             "enter" if p.prompt.is_some() => {
                 let command = p.prompt.unwrap();
-                let text = p.query.clone();
+                let text = p.suggestion.as_ref().unwrap_or(&p.query).clone();
                 let result = match command {
                     Prompt::Visit(i) => {
                         let mut parts = text.split_whitespace();
@@ -642,6 +642,7 @@ impl Editor {
                         p.query.push_str(text);
                     }
                 }
+                p.suggestion = None;
                 p.error.clear();
                 p.selected = 0;
                 p.scroll.scroll_to_item(0);
@@ -684,7 +685,8 @@ impl Palette {
     }
     fn empty() -> Self {
         Self {
-            inline: None,
+            cursor: None,
+            suggestion: None,
             popup: None,
             pending: None,
             query: String::new(),
@@ -713,50 +715,13 @@ impl Palette {
         if let Some(at) = self.popup {
             return self.popup_view(at, size, cx);
         }
-        if let Some(at) = self.inline {
-            let label = if self.query.is_empty() {
-                self.title.clone()
-            } else {
-                format!("{}│", self.query)
-            };
-            return div()
-                .absolute()
-                .inset_0()
-                .occlude()
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(at.y))
-                        .left(px(at.x))
-                        .w(px(220.))
-                        .rounded_md()
-                        .shadow_lg()
-                        .bg(white())
-                        .border_1()
-                        .border_color(rgb(0x007d72))
-                        .p_2()
-                        .text_size(px(14.))
-                        .text_color(rgb(0x15273b))
-                        .child(
-                            div()
-                                .truncate()
-                                .when(self.query.is_empty(), |d| d.text_color(rgb(0x586b83)))
-                                .child(label),
-                        )
-                        .when(!self.error.is_empty(), |d| d.child(self.error.clone()))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
-                )
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|v, _, _, cx| {
-                        cx.stop_propagation();
-                        v.palette = None;
-                        cx.notify();
-                    }),
-                );
-        }
         let mut panel = div()
-            .w_full()
+            .when(self.cursor.is_none(), |d| d.w_full())
+            .when(self.cursor.is_some(), |d| {
+                d.w(px((size.x - 16.).clamp(1., 360.)))
+                    .border_1()
+                    .border_color(rgb(0x007d72))
+            })
             .max_w(px(if self.references.is_empty() {
                 500.
             } else {
@@ -769,7 +734,7 @@ impl Palette {
             .text_size(px(14.))
             .text_color(rgb(0x15273b))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .when(!self.title.is_empty(), |d| {
+            .when(self.cursor.is_none() && !self.title.is_empty(), |d| {
                 d.child(
                     div()
                         .px_3()
@@ -791,9 +756,22 @@ impl Palette {
                         div()
                             .flex_1()
                             .overflow_hidden()
-                            .whitespace_nowrap()
-                            .when(self.query.is_empty(), |d| d.text_color(rgb(0x586b83)))
-                            .child(if self.query.is_empty() {
+                            .when(self.cursor.is_none(), |d| d.whitespace_nowrap())
+                            .when(self.cursor.is_some(), |d| {
+                                d.test_target(|| "naming-input".into())
+                            })
+                            .when(self.query.is_empty(), |d| {
+                                d.text_color(rgb(if self.suggestion.is_some() {
+                                    0x788798
+                                } else {
+                                    0x586b83
+                                }))
+                            })
+                            .child(if let Some(s) = &self.suggestion {
+                                s.clone()
+                            } else if self.cursor.is_some() {
+                                format!("{}│", self.query)
+                            } else if self.query.is_empty() {
                                 if self.prompt.is_some() {
                                     "Type here…".to_string()
                                 } else {
@@ -807,12 +785,13 @@ impl Palette {
                                 self.query.clone()
                             }),
                     )
-                    .child(
-                        div()
-                            .text_color(rgb(0x586b83))
-                            .text_size(px(12.))
-                            .child("Esc"),
-                    ),
+                    .child(div().text_color(rgb(0x586b83)).text_size(px(12.)).child(
+                        if self.cursor.is_some() {
+                            "Enter"
+                        } else {
+                            "Esc"
+                        },
+                    )),
             );
         if let Some(Prompt::Export(options)) = self.prompt {
             let mut row = div().flex().gap_2().px_3().py_2().text_size(px(12.));
@@ -864,6 +843,50 @@ impl Palette {
                 );
             }
             panel = panel.child(row);
+        }
+        if let Some(at) = self.cursor {
+            let hint = match self.prompt {
+                Some(Prompt::NewProject) => "Enter creates the project in a new or empty directory",
+                Some(Prompt::Publish) => "Enter writes a new flow file",
+                Some(Prompt::Export(_)) => "Enter writes a new .svg or .png file",
+                _ => self.title.as_str(),
+            };
+            panel = panel
+                .child(
+                    div()
+                        .px_3()
+                        .py_1()
+                        .text_size(px(12.))
+                        .text_color(rgb(0x586b83))
+                        .child(hint.to_owned()),
+                )
+                .when(!self.error.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .px_3()
+                            .py_1()
+                            .text_color(rgb(0xb83d27))
+                            .child(self.error.clone()),
+                    )
+                });
+            return div()
+                .absolute()
+                .inset_0()
+                .occlude()
+                .child(
+                    anchored()
+                        .position(paint::pixel(at + pt(6., 6.)))
+                        .snap_to_window_with_margin(px(4.))
+                        .child(panel),
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|v, _, _, cx| {
+                        cx.stop_propagation();
+                        v.palette = None;
+                        cx.notify();
+                    }),
+                );
         }
         if let Some(command) = self.prompt {
             panel = panel
