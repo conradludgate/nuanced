@@ -4,7 +4,7 @@ The first question for the [desktop milestone](v1.md#first-working-milestone) is
 
 ## Run the milestone checks
 
-From the repository root, enter `nix-shell` on NixOS. The default suite exercises both layout engines, KDL persistence and GPUI input. Run the capture test separately on a machine with fonts and a supported headless GPU renderer.
+From the repository root, enter `nix-shell` on NixOS. The default suite exercises both layout engines, KDL persistence and GPUI input. The complete suite also needs Git on PATH, fonts and a supported headless GPU renderer. The Git test stages two team directories in a temporary checkout and checks which files change. It never contacts a remote.
 
 ```sh
 cargo test --locked --workspace
@@ -20,7 +20,7 @@ GPUI disables debug selectors in release builds. In both profiles the tests reco
 
 GPUI 0.3's headless wgpu renderer produced the collapsed, expanded, moved, command palette, catalogue, flow reader, migration comparison, runbook, constraint inspector, workspace, model editing and nested drag frames under `target/frames/` on Linux at 1280 × 780 and scale 1. The capture test compares nine frames with the reviewed PNGs in `docs/`. It ignores channel differences up to 32 and fails if more than 0.1% of pixels change or any 64 × 64 tile has over 96 changed pixels. Failures write a pink overlay to `target/frames/<name>.diff.png` alongside the actual frame. Different font stacks may produce differences. Inspect the actual frame and the overlay before updating a reference. The collapsed, moved and palette captures have dimension and pixel smoke checks only.
 
-For an initial native timing check, run `NUANCED_MEASURE_PAN=1 cargo run --locked -p nuanced-desktop` from the repository root. The window pans automatically and exits. The probe discards 20 warm-up intervals and records 120 GPUI frame callback intervals. A Linux debug run at 1280 × 780 with 11 visible nodes and 13 links gave p50 16.68 ms and p95 17.64 ms. 49 of 120 intervals exceeded 16.7 ms. These numbers include display pacing. Input latency and large-graph performance remain unmeasured.
+For an initial native timing check, run `NUANCED_MEASURE_PAN=1 cargo run --locked -p nuanced-desktop` from the repository root. The window pans automatically and exits. The probe discards 20 warm-up intervals and records 120 GPUI frame callback intervals. A Linux debug run at 1280 × 780 with 11 visible nodes and 13 links gave p50 16.68 ms and p95 17.64 ms. 49 of 120 intervals exceeded 16.7 ms. These numbers include display pacing. Input latency and display pacing with a large graph remain unmeasured.
 
 ## Large canvas
 
@@ -33,6 +33,21 @@ For an initial native timing check, run `NUANCED_MEASURE_PAN=1 cargo run --locke
 | Drag | 8.08 ms | 2.73 ms | 2.76 ms |
 
 These are CPU measurements. They exclude GPU readback, display pacing and input latency. The fixture has regular straight wires and a small source catalogue. Measuring real frame rates with crowded diagrams and a large catalogue is still open.
+
+## Request and migration checks
+
+The [flow tests](../crates/kdl/tests/flows.rs) exercise template paths,
+failure prefixes, ambiguous references, two logical inputs on one listener
+and publication without saving other documents. GPUI tests sketch a
+request by clicking real routed edges and reopen the published result.
+Playback tests advance a controlled clock, including while paused.
+
+The [migration tests](../crates/kdl/tests/migrations.rs) compare the
+historical WebSocket states and capture a draft change from a nested
+template. The [runbook](../example/operations/) tests repeated visits,
+rollback and a stopped path. Desktop input tests switch from the recorded
+run to the alternate destination and back, checking the resolved read target
+and that no historical outcome changes.
 
 ## Sharing checks
 

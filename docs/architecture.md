@@ -32,27 +32,28 @@ flowchart LR
     patch --> files
 ```
 
-The editor session owns the following state. The type names describe the proposed boundaries and can change during implementation.
+The desktop editor owns a project session. These types separate persistent declarations from the geometry used for a single frame.
 
 | State | Contents | Lifetime |
 | --- | --- | --- |
-| `SourceSet` | Original bytes, revision header, parsed documents, source spans and mapping from layout keys to file locations | Until reload or successful save |
-| `Model` | Resolved templates, instances, named ports, boundary wires and edges | Immutable for a loaded model revision |
-| `Layout` | Selected layout, parent-relative placements, expanded instance set and saved focus | Editable, compared with the last saved layout |
-| `Scene` | Visible node bounds, port anchors, routed segments, label bounds and paint order in diagram units | Derived from the model, layout and measured labels |
-| `Viewport` | Camera origin, zoom and canvas bounds | Per window |
+| `Sources` | KDL text and parsed trees with source spans | Shared session baseline and latest saved revision |
+| `Catalog` | Unexpanded definitions, reverse template consumers and shared model graphs | Updated by structural edits |
+| `Model` | Projected instances, attributes, logical ports, boundary wires and named edges | Immutable for one graph revision |
+| `Layout` | Parent-relative positions, visibility, expansion, constraints, guide preferences and saved focus | One editable document per view or template |
+| `Scene` and `Routes` | Resolved boxes, anchors, route geometry and bounds | Rebuilt on geometry changes, retained across camera changes |
+| `Camera` | Origin and zoom | Per tab, with a separate migration review camera |
 | `Gesture` | Current pointer target, grab offset and provisional displacement | Until release or cancellation |
 
 The editor saves placements, constraints, routing and expansion state. An explicit view name or layout link frames the saved focus in the available viewport. A collapsed ancestor represents a nested target. Hidden targets stay hidden. With no visible focus the camera fits the routed scene. Panning, zooming, hover, selection and temporary reflow have no effect on the saved bytes. The [command palette](model-editing.md) also edits the underlying architecture.
 
 ## Load and resolve
 
-Start with the [draft-1 study](../example/neon/format/). Open that directory directly. For the first pass, read its KDL files in stable path order and dispatch declarations by node kind. This is a limited starting point for the wider multi-directory requirement.
+Start with the [draft-1 study](../example/neon/format/). Open that directory directly. The adapter walks subdirectories in a checkout, skips hidden directories and symlinks, and reads KDL files in sorted path order.
 
-1. Capture the input bytes and source spans. Decode component, template, port, edge, wire and layout declarations. Preserve attributes and the deferred path, flow and migration declarations without evaluating them. Report unsupported revisions with the file path. Never rewrite a file just to load it.
+1. Capture the input bytes and source spans. Decode component, template, port, edge, wire and layout declarations. Project attributes into the model and retain paths with template definitions. Resolve named flows and migrations on demand. Report unsupported revisions with the file path. Never rewrite a file just to load it.
 2. Collect definitions before resolving references so file order cannot affect the graph. Report duplicate keys, unresolved endpoints, illegal directions and recursive template containment with locations. Connection cycles are valid.
-3. Distinguish a definition from an occurrence. Both proxies share the connector definition, but `proxy-a.connector` and `proxy-b.connector` require different placements. Internally use a parent instance and a local child key. Use small handles for lookups within the loaded revision. Never persist those handles.
-4. Preserve supplied TypeIDs. A named layout reference can already identify the connector in this fixture. Opening the project or moving that connector must leave all model files unchanged. Defer the policy for assigning a missing persistent ID across file ownership boundaries until model editing.
+3. Distinguish a definition from an occurrence. Both proxies share the connector definition, but `proxy-a.connector` and `proxy-b.connector` require different placements. Internally use a parent instance and a local child key. Link indices are local to a model revision. Persist named edges or scoped wire endpoints.
+4. Preserve supplied TypeIDs. A named layout reference can already identify the connector in this fixture. Opening the project or moving that connector must leave all model files unchanged. A request to copy a missing ID generates a UUIDv7 TypeID on the selected top-level model declaration. The operation participates in undo and requires Save. Nested declarations in a reused template still need their enclosing instance path.
 5. Resolve saved layout keys against the model. A missing target gets a diagnostic at its reference. Do not silently apply a placement to another instance with the same display label.
 
 ### Trace one connection
@@ -97,7 +98,46 @@ The [history](../crates/core/src/history.rs) records layout deltas and structura
 
 The KDL adapter keeps the session's initial source and catalog alongside the latest saved bytes. Save materialises the current tab's structural operations and the other tabs' saved operations in their original order. Save all uses every active operation. Undoing a saved addition can therefore restore the exact initial bytes, including comments and formatting. Forks capture both a typed definition and source-only details at edit time. Redo can restore the same fork after the original template changes. Replaying long histories on save and structural undo remains a scaling concern.
 
-## Save a placement## Save a placement
+## Following a request
+
+The [flow reader](../crates/kdl/src/flows.rs) scopes template steps to an
+instance and expands an optional prefix from another example. The
+[resolver](../crates/core/src/flow.rs) walks port wiring on both sides
+of each step. Two adjacent steps must meet at the same component. A
+boundary with multiple possible continuations currently returns a diagnostic.
+
+The desktop tracks the selected occurrence within the full path. It projects
+visible occurrences whenever the scene changes. A repeated edge can have
+several distinct step numbers. Hiding unrelated paths adds temporary filters
+to the resolved layout. The saved view stays untouched. The reader rebuilds
+indices when its model revision changes. Sketches store names so model edits
+cannot silently redirect an old index to an unrelated edge.
+
+## Historical review
+
+[Checkpoint capture](../crates/kdl/src/migrations.rs) expands the current
+model into a standalone inline definition and checks the parsed result
+against the source graph. Publishing a checkpoint or flow updates the disk
+revision and the source baseline for future history replay. Other pending
+edits keep their previous saved state. Publication is explicit and outside
+the tab's undo stack.
+
+The [planner](../crates/core/src/migration.rs) computes one set of slots
+for every component in the migration. It routes each state independently.
+A comparison creates a separate scene containing both endpoints of a
+retargeted connection and the components from the selected pair. Matching
+uses scoped keys. A key rename currently appears as removal and addition
+even when the instance ID is unchanged.
+
+A path or recorded run stores visits to checkpoint keys. The review cursor
+tracks the occurrence within the path, including retries at the same
+checkpoint. Selecting a request resolves it against each visited model.
+The [reviewer](../crates/desktop/src/review.rs) owns its own camera and
+selection and exposes no live model edits. Canonical promotion remains
+open. A replacement must account for template bindings, other views and
+the file ownership boundaries that an inline snapshot omits.
+
+## Save a placement
 
 Keep the last saved layout alongside the editable one. Derive the net change on explicit save, so a move followed by a move back produces an empty diff.
 
