@@ -12,6 +12,8 @@ pub const HINT: &str = if cfg!(target_os = "macos") {
 enum Choice {
     Editor(Action),
     Checkpoint,
+    Components,
+    InstanceId,
     CopyLink,
     FollowLink,
     Catalogue,
@@ -224,7 +226,23 @@ impl Editor {
                 .commands
                 .push((Choice::Consumers, format!("Find direct consumers of {t}")));
         }
+        palette.commands.push((
+            Choice::Components,
+            "Find components by name, attribute or ID".into(),
+        ));
         if !self.project.name.starts_with('@') {
+            if let Some(id) = &self.selected
+                && parent(id).is_empty()
+            {
+                let action = if self.project.model.nodes[id].persistent_id.is_some() {
+                    "Copy instance ID"
+                } else {
+                    "Generate and copy instance ID"
+                };
+                palette
+                    .commands
+                    .push((Choice::InstanceId, format!("{action} for {id}")));
+            }
             palette
                 .commands
                 .push((Choice::Checkpoint, "Record migration checkpoint".into()));
@@ -249,6 +267,23 @@ impl Editor {
                     title: "Capture the current model including unsaved edits".into(),
                     ..Palette::empty()
                 })
+            }
+            Choice::Components => self.find_components(),
+            Choice::InstanceId => {
+                if let Some(key) = &self.selected {
+                    match self.project.instance_id(key) {
+                        Ok(id) => {
+                            cx.write_to_clipboard(ClipboardItem::new_string(id.clone()));
+                            self.rebuild();
+                            self.status = if self.project.is_dirty(&self.project.name) {
+                                format!("Copied {id}   ·   Save to persist changes")
+                            } else {
+                                format!("Copied {id}")
+                            };
+                        }
+                        Err(e) => self.status = e.to_string(),
+                    }
+                }
             }
             Choice::CopyLink => self.copy_link(cx),
             Choice::FollowLink => self.follow_link(w, cx),

@@ -20,6 +20,7 @@ pub struct Step {
 impl Model {
     /// Check a linear request path, including the ports reached across
     /// nested boundaries. A split needs an explicit choice in a future draft.
+    // r[impl component.ports.routing]
     pub fn resolve_steps<'a>(&'a self, names: &[String]) -> Result<Vec<Step>, String> {
         if names.is_empty() {
             return Err("flow needs at least one step".into());

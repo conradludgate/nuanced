@@ -35,6 +35,19 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 | Commands → Save all documents | Save every edited layout and template |
 | Commands → Go back or Go forward | Return to a document with its previous camera and selection |
 
+### Find an instance
+
+Open **Find components by name, attribute or ID**. Try `application=proxy
+shard=b` in the connection study. Matching terms can include a component
+path, label, ID or metadata. The editor centers the match or its nearest
+visible parent and respects hidden components. Metadata is descriptive.
+File ownership stays with your repository's `CODEOWNERS`.
+
+On a top-level model component, **Generate and copy instance ID** assigns
+an `inst_` TypeID backed by a UUIDv7. Save writes it to the component's
+declaration. **Copy instance ID** reuses an existing ID. Nested template
+instances still use scoped paths. Opening a project assigns no IDs.
+
 ### Follow a request
 
 Choose **Commands → Follow flow pooled**. Select an interaction or use Previous

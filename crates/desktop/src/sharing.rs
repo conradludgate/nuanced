@@ -24,6 +24,7 @@ fn decode(input: &str) -> Result<String> {
     Ok(name)
 }
 
+// r[impl desktop.files]
 pub fn startup() -> Result<(Project, bool)> {
     let mut args = std::env::args_os().skip(1).peekable();
     let path = if args.peek().is_some_and(|s| s != "--view" && s != "--link") {

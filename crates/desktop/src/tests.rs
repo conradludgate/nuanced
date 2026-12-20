@@ -1241,3 +1241,65 @@ fn record_and_review_from_palette(cx: &mut TestAppContext) {
             .contains_key("b")
     );
 }
+
+// r[verify component.attributes]
+// r[verify component.metadata]
+// r[verify desktop.files]
+// r[verify component.uuid]
+#[gpui::test]
+fn find_identical_labels_copy_identity_and_save_owners(cx: &mut TestAppContext) {
+    let d = tempfile::tempdir().unwrap();
+    fs::write(
+        d.path().join("model.kdl"),
+        r#"nuanced draft-1
+model region {
+    component one "Proxy" { attributes app=proxy shard=a }
+    component two "Proxy" { attributes app=proxy shard=b channel=database }
+    component three "Proxy" { attributes app=other shard=b }
+}
+"#,
+    )
+    .unwrap();
+    fs::write(
+        d.path().join("view.kdl"),
+        "nuanced draft-1\nlayout review model=region\n",
+    )
+    .unwrap();
+    let project = Project::open(d.path()).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(
+        cx,
+        "ctrl-shift-p f i n d space c o m p enter a p p = p r o x y space s h a r d = b enter",
+    );
+    let at = view.read_with(cx, |v, _| {
+        assert_eq!(v.selected.as_deref(), Some("two"));
+        assert!(v.status.contains("channel=database"));
+        assert!(!v.project.dirty());
+        v.camera.screen(v.scene.boxes["two"].pos + pt(44., 26.))
+    });
+    keys(cx, "ctrl-shift-p g e n e r a t e space a n d enter");
+    let id = view.read_with(cx, |v, _| {
+        v.project.model.nodes["two"].persistent_id.clone().unwrap()
+    });
+    assert!(id.starts_with("inst_"));
+    drag(cx, at, at + pt(45., 60.));
+    keys(cx, "ctrl-s");
+    let p = Project::open(d.path()).unwrap();
+    assert_eq!(
+        p.model.nodes["two"].persistent_id.as_deref(),
+        Some(id.as_str())
+    );
+    assert!(p.model.nodes["one"].persistent_id.is_none());
+    assert!(p.layout.places.contains_key("two"));
+    assert!(
+        fs::read_to_string(d.path().join("model.kdl"))
+            .unwrap()
+            .contains("channel=database")
+    );
+    assert!(
+        fs::read_to_string(d.path().join("view.kdl"))
+            .unwrap()
+            .contains("place two")
+    );
+}

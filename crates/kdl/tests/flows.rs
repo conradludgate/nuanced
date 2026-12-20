@@ -152,3 +152,40 @@ fn publication_waits_for_dependencies_and_never_overwrites_a_concurrent_file() {
     assert_eq!(fs::read_to_string(path).unwrap(), "other editor");
     assert!(p.flow_names().is_empty());
 }
+
+// r[verify component.ports.routing]
+#[test]
+fn logical_ports_sharing_one_listener_enter_distinct_handlers() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("listeners.kdl"),
+        r#"nuanced draft-1
+component client { out sql ws }
+component proxy {
+    attributes listener=443
+    in http websocket
+    component json { in query; out session }
+    component upgrade { in request; out session }
+    component pool { in acquire }
+    wire self.http json.query
+    wire self.websocket upgrade.request
+    edge from-json json.session pool.acquire
+    edge from-ws upgrade.session pool.acquire
+}
+edge sql client.sql proxy.http
+edge ws client.ws proxy.websocket
+layout main
+flow http { step sql; step proxy.from-json }
+flow websocket { step ws; step proxy.from-ws }
+flow mismatch { step sql; step proxy.from-ws }
+"#,
+    )
+    .unwrap();
+    let p = Project::open(dir.path()).unwrap();
+    for (name, expected) in [("http", "proxy.json"), ("websocket", "proxy.upgrade")] {
+        let f = p.flow(name).unwrap();
+        assert_eq!(p.model.links[f.steps[0].wires[0]].to.node, expected);
+        assert_eq!(p.model.links[f.steps[1].edge].from.node, expected);
+    }
+    assert!(p.flow("mismatch").is_err());
+}
