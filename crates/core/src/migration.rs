@@ -25,7 +25,13 @@ pub struct Itinerary {
     pub visits: Vec<Visit>,
 }
 
+pub struct Rollout {
+    pub unit: String,
+    pub routes: BTreeMap<String, String>,
+}
+
 pub struct Migration {
+    pub rollouts: BTreeMap<String, Rollout>,
     pub title: String,
     pub checkpoints: Vec<Checkpoint>,
     pub paths: Vec<Itinerary>,

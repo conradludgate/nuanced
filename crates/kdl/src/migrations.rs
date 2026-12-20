@@ -28,7 +28,7 @@ impl Project {
         let mut checkpoints = vec![];
         let mut keys = BTreeSet::new();
         for stage in body(n) {
-            if matches!(stage.name().value(), "path" | "run" | "flow") {
+            if matches!(stage.name().value(), "path" | "run" | "flow" | "allocation") {
                 continue;
             }
             ensure!(
@@ -70,6 +70,8 @@ impl Project {
             .map(|(i, c)| (c.key.as_str(), i))
             .collect();
         let mut paths = vec![];
+        let mut rollouts = BTreeMap::new();
+        let mut allocated = BTreeSet::new();
         let mut flows = BTreeMap::new();
         let mut names = BTreeSet::new();
         // r[impl runbook.paths]
@@ -80,6 +82,42 @@ impl Project {
             }
             let id = key(item)?;
             ensure!(!body(item).is_empty(), "empty {kind} {id}");
+            // r[impl integrations.flags.mapping]
+            if kind == "allocation" {
+                let unit = arg(item, 1)?.to_owned();
+                ensure!(!unit.trim().is_empty(), "Expected allocation unit");
+                let mut routes = BTreeMap::new();
+                for route in body(item) {
+                    ensure!(
+                        route.name().value() == "outcome",
+                        "Expected outcome in {id}"
+                    );
+                    let outcome = key(route)?;
+                    let edge = arg(route, 1)?;
+                    ensure!(
+                        checkpoints.iter().any(|stage| stage
+                            .model
+                            .links
+                            .iter()
+                            .any(|e| e.name == edge
+                                && e.scope != e.from.node
+                                && e.scope != e.to.node)),
+                        "Unknown allocation edge {edge}"
+                    );
+                    ensure!(allocated.insert(edge), "Duplicate allocation for {edge}");
+                    ensure!(
+                        routes.insert(outcome.into(), edge.into()).is_none(),
+                        "Duplicate outcome {outcome}"
+                    );
+                }
+                ensure!(
+                    rollouts
+                        .insert(id.into(), nuanced_core::migration::Rollout { unit, routes })
+                        .is_none(),
+                    "Duplicate allocation {id}"
+                );
+                continue;
+            }
             if kind == "flow" {
                 let mut steps = vec![];
                 for step in body(item) {
@@ -150,6 +188,7 @@ impl Project {
             );
         }
         Ok(Migration {
+            rollouts,
             paths,
             flows,
             title: n.get(1).and_then(|v| v.as_string()).unwrap_or(name).into(),

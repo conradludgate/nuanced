@@ -2,6 +2,7 @@ mod export;
 use gpui::{prelude::*, *};
 use nuanced_core::{Camera, Layered, Layout, LayoutEngine, Point as XY, Scene, parent, pt};
 use nuanced_kdl::{ModelEdit, Project};
+mod allocations;
 mod connect;
 mod flows;
 mod model;
@@ -40,6 +41,7 @@ impl TestTarget for Div {
 fn main() -> anyhow::Result<()> {
     let sharing::Startup {
         project,
+        allocations,
         frame_focus,
         render_stdio,
         export,
@@ -73,6 +75,7 @@ fn main() -> anyhow::Result<()> {
                     } else if editor.project.recovery_paths().is_empty(){
                         editor.open_reference(w);
                     }
+                    if let Some(path)=allocations{allocations::watch(path,cx);}
                     if render_stdio {export::serve(cx);}
                     editor
                 });
@@ -174,6 +177,7 @@ struct Editor {
     ctrl: bool,
     resolved: Layout,
     physics: bool,
+    feed: Option<Result<nuanced_kdl::Allocations, String>>,
     inspect: bool,
     layers: Option<layers::Panel>,
     reader: Option<flows::Reader>,
@@ -258,6 +262,7 @@ impl Editor {
             tab_scroll: ScrollHandle::new(),
             ctrl: false,
             physics: false,
+            feed: None,
             inspect: false,
             layers: None,
             reader: None,

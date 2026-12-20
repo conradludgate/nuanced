@@ -750,7 +750,14 @@ pub enum Pass {
     Labels,
 }
 
-pub fn review(r: &review::Review, w: &mut Window, cx: &mut App, endpoint: bool, pass: Pass) {
+pub fn review(
+    r: &review::Review,
+    w: &mut Window,
+    cx: &mut App,
+    endpoint: bool,
+    pass: Pass,
+    allocations: Option<&BTreeMap<String, String>>,
+) {
     let geometry = pass != Pass::Labels;
     let labels = pass != Pass::Geometry;
     let size = viewport(w);
@@ -820,7 +827,10 @@ pub fn review(r: &review::Review, w: &mut Window, cx: &mut App, endpoint: bool, 
             }
         }
         if labels && let nuanced_core::LinkId::Edge(name) = e.id() {
-            let label = if old {
+            let label = if let Some(share) = allocations.and_then(|m| m.get(&name)) {
+                let share = share.split_once(' ').unwrap().0;
+                format!("{share} {name}")
+            } else if old {
                 format!("old {name}")
             } else {
                 format!("{symbol} {name}")
@@ -832,6 +842,13 @@ pub fn review(r: &review::Review, w: &mut Window, cx: &mut App, endpoint: bool, 
             {
                 let width = (leg[1].x - leg[0].x).abs() - 12.;
                 if width > 24. {
+                    let label = if allocations.is_some_and(|m| m.contains_key(&name))
+                        && width < label.chars().count() as f32 * 6.
+                    {
+                        label.split_once(' ').map_or(label.as_str(), |(pct, _)| pct)
+                    } else {
+                        label.as_str()
+                    };
                     let offset = (width - label.chars().count() as f32 * 7.).max(0.) * 0.5;
                     let end = route.last().unwrap();
                     let y = if link.smooth {
@@ -843,7 +860,7 @@ pub fn review(r: &review::Review, w: &mut Window, cx: &mut App, endpoint: bool, 
                     };
                     b.text(
                         pt(leg[0].x.min(leg[1].x) + 6. + offset, y),
-                        &label,
+                        label,
                         12.,
                         color,
                         width,

@@ -8,6 +8,8 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+mod allocations;
+pub use allocations::Allocations;
 mod backlinks;
 pub use backlinks::{Backlink, BacklinkQuery};
 mod canonical;

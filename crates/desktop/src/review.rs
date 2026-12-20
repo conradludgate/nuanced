@@ -409,7 +409,14 @@ impl Editor {
                 move |_, _, w, cx| {
                     view.update(cx, |v, cx| {
                         if let Some(r) = &v.review {
-                            paint::review(r, w, cx, endpoint, pass)
+                            paint::review(
+                                r,
+                                w,
+                                cx,
+                                endpoint,
+                                pass,
+                                v.allocation_labels().ok().as_ref(),
+                            )
                         }
                     })
                 },
@@ -532,6 +539,15 @@ impl Editor {
                 panel.child(section)
             })
             .when_some(r.message.clone(),|d,m|d.child(div().text_color(rgb(0x586b83)).child(m)))
+            .when(self.feed.is_some()&&!r.migration.rollouts.is_empty(),|panel|{
+                let mut card=div().rounded_md().bg(rgb(0xe8f7f3)).p_2().text_color(rgb(0x006357))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Configured allocation"));
+                match self.allocation_labels(){
+                    Ok(labels)=>for (edge,share) in labels{card=card.child(format!("{edge}   ·   {share}"));},
+                    Err(e)=>card=card.child(e),
+                }
+                panel.child(card)
+            })
             .child(r.details());
 
         div()

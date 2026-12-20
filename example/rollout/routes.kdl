@@ -1,0 +1,29 @@
+nuanced draft-1
+component gateway "Request gateway" { out send }
+component primary "Current handler" { in receive }
+edge existing gateway.send primary.receive
+layout traffic
+
+migration cutover "Switch request handlers" {
+    checkpoint before "Original handler" {
+        component gateway "Request gateway" { out send }
+        component primary "Current handler" { in receive }
+        edge existing gateway.send primary.receive
+    }
+    checkpoint split "Gradual rollout" {
+        component gateway "Request gateway" { out send }
+        component primary "Current handler" { in receive }
+        component replacement "New handler" { in receive }
+        edge existing gateway.send primary.receive
+        edge canary gateway.send replacement.receive
+    }
+    checkpoint after "Replacement handler" {
+        component gateway "Request gateway" { out send }
+        component replacement "New handler" { in receive }
+        edge canary gateway.send replacement.receive
+    }
+    allocation handler "eligible requests" {
+        outcome old existing
+        outcome new canary
+    }
+}

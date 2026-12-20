@@ -102,6 +102,13 @@ You can use Layers while following a request. **Back to flow** returns
 to the reader. Its temporary filter still applies, so a component can
 be out of view even with its saved visibility enabled.
 
+### Edit the model
+
+The [model editing guide](docs/model-editing.md) covers drawing and
+redirecting connections, setting attributes, extracting reusable
+templates, and creating an independent fork. Use **Check all request
+flows** after changing topology.
+
 ### Make a second view
 
 Choose **New view of current model** for a fresh layout or **Duplicate
@@ -208,6 +215,31 @@ Drag the bottom timeline to pause at any point, then **Resume** or
 timeline does not measure rollout progress. Escape returns
 to the editor with its existing selection and undo history. Stepping through review never promotes a checkpoint.
 
+### Watch a configured rollout
+
+```sh
+cargo run --locked -p nuanced-desktop -- example/rollout --allocations example/rollout/live.flags
+```
+
+Choose **Review migration cutover**, then **split**. The diagram shows
+the percentage assigned to each route. The panel identifies the eligible
+population. Try changing the external snapshot to
+`flag handler old=65 new=35`. The desktop polls once a second and
+repaints the labels without moving components.
+
+![Configured allocation of eligible requests between two routes](docs/allocation.png)
+
+[The migration](example/rollout/routes.kdl) maps logical outcomes to edge
+keys. A local adapter for any provider can publish the corresponding
+[flag snapshot](example/rollout/live.flags) using an atomic replacement.
+Use a separate file outside the project's KDL documents. Each flag must
+supply all outcomes with numeric percentages totalling 100. Missing or
+invalid data clears the labels. The file limit is 64 KiB.
+
+The adapter displays configured shares only at checkpoints containing
+all mapped routes. It does not measure traffic, perform a rollout or
+promote checkpoints. The example file is static until edited.
+
 ### Promote a checkpoint
 
 On the final checkpoint, choose **Make canonical…** and **Update reference**.
@@ -233,8 +265,9 @@ The live model and layout keep their own save and undo histories.
 
 Snapshots store inline copies of the components, attributes, ports and
 connections, independent of future template changes. Layouts and request
-flows are separate. The editor captures a linear sequence. You can add branches and recorded
-attempts in KDL. Try the [storage drain runbook](example/operations/) to
+flows are separate. The editor captures a linear sequence. Add branches in KDL. **Start run of handoff** creates a migration
+from a reusable procedure. **Record visit** appends an attempt or
+rollback and opens it for review. Try the [storage drain runbook](example/operations/) to
 explore failure, retry, an alternate destination, rollback and a stopped
 run. Follow a read at each visit to see which node serves it.
 

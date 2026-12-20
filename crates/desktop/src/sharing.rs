@@ -26,6 +26,7 @@ fn decode(input: &str) -> Result<String> {
 
 pub struct Startup {
     pub project: Project,
+    pub allocations: Option<std::path::PathBuf>,
     pub frame_focus: bool,
     pub render_stdio: bool,
     pub export: Option<std::path::PathBuf>,
@@ -43,6 +44,7 @@ pub fn startup() -> Result<Startup> {
     } else {
         "example/neon/format".into()
     };
+    let mut allocations = None;
     let mut view = None;
     let mut export = None;
     let mut flow = None;
@@ -57,6 +59,9 @@ pub fn startup() -> Result<Startup> {
         match option.to_str() {
             Some("--view") if view.is_none() => view = Some(string()?.to_owned()),
             Some("--link") if view.is_none() => view = Some(decode(string()?)?),
+            Some("--allocations") if allocations.is_none() => {
+                allocations = Some(std::path::PathBuf::from(value))
+            }
             Some("--export") if export.is_none() => export = Some(std::path::PathBuf::from(value)),
             Some("--flow") if flow.is_none() => flow = Some(string()?.to_owned()),
             _ => anyhow::bail!("Unknown or repeated argument {}", option.to_string_lossy()),
@@ -67,8 +72,8 @@ pub fn startup() -> Result<Startup> {
         "--flow requires --export"
     );
     ensure!(
-        !render_stdio || export.is_none(),
-        "--render-stdio needs a desktop window"
+        (!render_stdio && allocations.is_none()) || export.is_none(),
+        "Live options need a desktop window"
     );
     let mut project = Project::open(path)?;
     if let Some(name) = &view {
@@ -77,6 +82,7 @@ pub fn startup() -> Result<Startup> {
             .with_context(|| format!("Unknown layout {name}"))?;
     }
     Ok(Startup {
+        allocations,
         project,
         frame_focus: view.is_some(),
         render_stdio,

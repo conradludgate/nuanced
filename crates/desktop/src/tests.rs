@@ -142,6 +142,7 @@ fn snapshots() -> anyhow::Result<()> {
     for name in [
         "expanded",
         "layers",
+        "allocation",
         "flow",
         "migration",
         "transition",
@@ -155,7 +156,9 @@ fn snapshots() -> anyhow::Result<()> {
         "workspace",
         "model",
     ] {
-        let mut project = Project::open(if name == "runbook" {
+        let mut project = Project::open(if name == "allocation" {
+            "../../example/rollout"
+        } else if name == "runbook" {
             "../../example/operations"
         } else if matches!(name, "constraints" | "reflow" | "workspace" | "model") {
             "../../example/reactive"
@@ -245,6 +248,14 @@ fn snapshots() -> anyhow::Result<()> {
                     editor.action(Action::Flow(flows::Command::Open(0)), w);
                     editor.action(Action::Flow(flows::Command::Select(4)), w);
                 }
+                if name == "allocation" {
+                    editor.feed = Some(Ok(nuanced_kdl::Allocations::read(std::path::Path::new(
+                        "../../example/rollout/live.flags",
+                    ))
+                    .unwrap()));
+                    editor.review_action(review::Command::Open(0), w);
+                    editor.review_action(review::Command::Next, w);
+                }
                 if name == "layers" {
                     editor.selected = Some("proxy-a.connector".into());
                     editor.action(Action::Layers, w);
@@ -267,8 +278,8 @@ fn snapshots() -> anyhow::Result<()> {
         frame.save(out.join(format!("{name}.png")))?;
         let reference = match name {
             "expanded" => "connection-study",
-            "layers" => "layers",
-            "constraints" | "reflow" | "workspace" | "model" | "catalogue" | "flow"
+
+            "layers" | "constraints" | "reflow" | "workspace" | "model" | "catalogue" | "flow"
             | "migration" | "runbook" => name,
             _ => continue,
         };
@@ -1688,4 +1699,56 @@ fn start_a_run_and_inspect_the_bound_destinations(cx: &mut TestAppContext) {
         assert_eq!(r.migration.paths[r.path].visits[0].outcome, "retry");
         assert_eq!(r.frame().0.links[0].to.node, "d");
     });
+}
+
+// r[verify integrations.flags.live]
+// r[verify integrations.flags.mapping]
+// r[verify integrations.flags.allocation]
+#[gpui::test]
+fn changing_allocation_snapshot_repaints_without_moving_routes(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("live.flags");
+    fs::write(&file, "flag handler new=1 old=99\n").unwrap();
+    let project = Project::open("../../example/rollout").unwrap();
+    let (v, cx) = cx.add_window_view(|w, cx| {
+        let mut v = Editor::new(project, w, cx);
+        v.review_action(review::Command::Open(0), w);
+        v.review_action(review::Command::Next, w);
+        allocations::watch(file.clone(), cx);
+        v
+    });
+    cx.run_until_parked();
+    let scene = v.read_with(cx, |v, _| {
+        assert_eq!(
+            v.allocation_labels().unwrap()["canary"],
+            "1% of eligible requests"
+        );
+        v.review.as_ref().unwrap().frame().1.scene.clone()
+    });
+    for (value, expected) in [
+        (
+            "flag handler new=35 old=65",
+            Some("35% of eligible requests"),
+        ),
+        ("flag handler old=10", None),
+        (
+            "flag handler old=0 new=100",
+            Some("100% of eligible requests"),
+        ),
+    ] {
+        fs::write(&file, value).unwrap();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1100));
+        cx.run_until_parked();
+        v.read_with(cx, |v, _| {
+            let labels = v.allocation_labels();
+            if let Some(share) = expected {
+                assert_eq!(labels.unwrap()["canary"], share)
+            } else {
+                assert!(labels.is_err());
+            }
+            assert_eq!(v.review.as_ref().unwrap().frame().1.scene, scene);
+            assert!(!v.project.dirty());
+        });
+    }
 }
