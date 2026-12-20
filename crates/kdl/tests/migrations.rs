@@ -160,3 +160,76 @@ fn capture_in_a_shared_file_preserves_crlf_and_layout_history() {
     assert_eq!(fs::read_to_string(&path).unwrap(), expected);
     assert_eq!(p.migration("update").unwrap().checkpoints.len(), 2);
 }
+
+// r[verify runbook.paths]
+// r[verify runbook.history]
+#[test]
+fn visits_capture_failures_retries_and_rollback_without_cloning_topology() {
+    let p = Project::open("../../example/operations").unwrap();
+    let m = p.migration("drain").unwrap();
+    assert_eq!(m.paths.len(), 6);
+    let run = m.paths.iter().find(|r| r.recorded).unwrap();
+    let keys = run
+        .visits
+        .iter()
+        .map(|v| m.checkpoints[v.checkpoint].key.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        keys,
+        [
+            "active", "draining", "partial", "partial", "partial", "active"
+        ]
+    );
+    assert_eq!(run.visits[3].outcome, "C unavailable");
+    assert_eq!(run.visits[4].outcome, "Retry failed");
+    assert_eq!(run.visits[5].outcome, "Rolled back");
+    let endpoints = m
+        .paths
+        .iter()
+        .map(|p| {
+            m.checkpoints[p.visits.last().unwrap().checkpoint]
+                .key
+                .as_str()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        endpoints,
+        [
+            "retired",
+            "retired",
+            "retired-d",
+            "active",
+            "partial",
+            "active"
+        ]
+    );
+    for route in &m.paths {
+        for visit in &route.visits {
+            let model = &m.checkpoints[visit.checkpoint].model;
+            let steps = model.resolve_steps(&m.flows["read-two"]).unwrap();
+            let node = &model.links[steps[0].edge].to.node;
+            let expected = match m.checkpoints[visit.checkpoint].key.as_str() {
+                "alternate" | "retired-d" => "d",
+                "empty" | "retired" => "c",
+                _ => "a",
+            };
+            assert_eq!(node, expected);
+        }
+    }
+}
+
+#[test]
+fn malformed_itineraries_are_isolated_from_the_live_project() {
+    let d = tempfile::tempdir().unwrap();
+    for invalid in [
+        "path go { visit missing }",
+        "run demo",
+        "run demo { step here }",
+        "path go { visit here }; run go { visit here }",
+    ] {
+        fs::write(d.path().join("study.kdl"),format!("nuanced draft-1\ncomponent x\nlayout main\nmigration test {{ checkpoint here {{ component y }}; {invalid} }}\n")).unwrap();
+        let p = Project::open(d.path()).unwrap();
+        assert!(p.migration("test").is_err(), "{invalid}");
+        assert!(p.model.nodes.contains_key("x"));
+    }
+}

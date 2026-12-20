@@ -8,9 +8,27 @@ pub struct Checkpoint {
     pub model: Arc<Model>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Visit {
+    pub checkpoint: usize,
+    pub outcome: String,
+}
+
+/// Preserve visits by occurrence. Two failed attempts can leave the
+/// architecture identical and still represent different events.
+// r[impl runbook.history]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Itinerary {
+    pub key: String,
+    pub recorded: bool,
+    pub visits: Vec<Visit>,
+}
+
 pub struct Migration {
     pub title: String,
     pub checkpoints: Vec<Checkpoint>,
+    pub paths: Vec<Itinerary>,
+    pub flows: BTreeMap<String, Vec<String>>,
 }
 
 pub struct Frame {

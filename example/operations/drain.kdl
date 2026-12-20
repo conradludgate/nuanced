@@ -1,0 +1,114 @@
+nuanced draft-1
+migration drain "Retire storage A" {
+    checkpoint active "Accepting placements" {
+        component router "Read router" { out one two }
+        component a "Storage A" { in read; attributes accepting=#true }
+        component b "Storage B" { in read }
+        component c "Storage C" { in read }
+        component d "Storage D" { in read }
+        edge shard-one router.one a.read
+        edge shard-two router.two a.read
+    }
+    checkpoint draining "No new placements" {
+        component router "Read router" { out one two }
+        component a "Storage A" { in read; attributes accepting=#false }
+        component b "Storage B" { in read }
+        component c "Storage C" { in read }
+        component d "Storage D" { in read }
+        edge shard-one router.one a.read
+        edge shard-two router.two a.read
+    }
+    checkpoint partial "First shard transferred" {
+        component router "Read router" { out one two }
+        component a "Storage A" { in read; attributes accepting=#false }
+        component b "Storage B" { in read }
+        component c "Storage C" { in read }
+        component d "Storage D" { in read }
+        edge shard-one router.one b.read
+        edge shard-two router.two a.read
+    }
+    checkpoint empty "Both shards transferred" {
+        component router "Read router" { out one two }
+        component a "Storage A" { in read; attributes accepting=#false }
+        component b "Storage B" { in read }
+        component c "Storage C" { in read }
+        component d "Storage D" { in read }
+        edge shard-one router.one b.read
+        edge shard-two router.two c.read
+    }
+    checkpoint alternate "Using destination D" {
+        component router "Read router" { out one two }
+        component a "Storage A" { in read; attributes accepting=#false }
+        component b "Storage B" { in read }
+        component c "Storage C" { in read }
+        component d "Storage D" { in read }
+        edge shard-one router.one b.read
+        edge shard-two router.two d.read
+    }
+    checkpoint retired "Storage A retired" {
+        component router "Read router" { out one two }
+        component b "Storage B" { in read }
+        component c "Storage C" { in read }
+        component d "Storage D" { in read }
+        edge shard-one router.one b.read
+        edge shard-two router.two c.read
+    }
+    checkpoint retired-d "Storage A retired via D" {
+        component router "Read router" { out one two }
+        component b "Storage B" { in read }
+        component c "Storage C" { in read }
+        component d "Storage D" { in read }
+        edge shard-one router.one b.read
+        edge shard-two router.two d.read
+    }
+
+    // Resolve the same request against the selected historical state.
+    flow read-one { step shard-one }
+    flow read-two { step shard-two }
+
+    path success {
+        visit active
+        visit draining
+        visit partial
+        visit empty "Transfer to C succeeded"
+        visit retired
+    }
+    path retry {
+        visit active
+        visit draining
+        visit partial
+        visit partial "C unavailable"
+        visit empty "C recovered. Retry succeeded"
+        visit retired
+    }
+    path use-d {
+        visit active
+        visit draining
+        visit partial
+        visit partial "C unavailable"
+        visit alternate "Transfer to D succeeded"
+        visit retired-d
+    }
+    path rollback {
+        visit active
+        visit draining
+        visit partial
+        visit partial "C unavailable"
+        visit active "Rolled back the first transfer"
+    }
+    path stop {
+        visit active
+        visit draining
+        visit partial
+        visit partial "C unavailable. Stop and escalate"
+    }
+
+    run rehearsal {
+        visit active
+        visit draining
+        visit partial
+        visit partial "C unavailable"
+        visit partial "Retry failed"
+        visit active "Rolled back"
+    }
+}

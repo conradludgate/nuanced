@@ -1,0 +1,10 @@
+nuanced draft-1
+// Fictional placement exercise. No external systems.
+component router "Read router" { out one two }
+component a "Storage A" { in read; attributes accepting=#true }
+component b "Storage B" { in read }
+component c "Storage C" { in read }
+component d "Storage D" { in read }
+edge shard-one router.one a.read
+edge shard-two router.two a.read
+layout cluster

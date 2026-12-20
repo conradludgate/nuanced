@@ -1,5 +1,5 @@
 use super::*;
-use nuanced_core::migration::{Checkpoint, Migration};
+use nuanced_core::migration::{Checkpoint, Itinerary, Migration, Visit};
 
 impl Project {
     fn migrations(&self) -> impl Iterator<Item = Def<'_>> {
@@ -28,6 +28,9 @@ impl Project {
         let mut checkpoints = vec![];
         let mut keys = BTreeSet::new();
         for stage in body(n) {
+            if matches!(stage.name().value(), "path" | "run" | "flow") {
+                continue;
+            }
             ensure!(
                 stage.name().value() == "checkpoint",
                 "expected checkpoint in {name}"
@@ -55,7 +58,81 @@ impl Project {
             });
         }
         ensure!(!checkpoints.is_empty(), "empty migration {name}");
+        let indices: BTreeMap<_, _> = checkpoints
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.key.as_str(), i))
+            .collect();
+        let mut paths = vec![];
+        let mut flows = BTreeMap::new();
+        let mut names = BTreeSet::new();
+        // r[impl runbook.paths]
+        for item in body(n) {
+            let kind = item.name().value();
+            if kind == "checkpoint" {
+                continue;
+            }
+            let id = key(item)?;
+            ensure!(!body(item).is_empty(), "empty {kind} {id}");
+            if kind == "flow" {
+                let mut steps = vec![];
+                for step in body(item) {
+                    ensure!(step.name().value() == "step", "expected step in {id}");
+                    steps.push(arg(step, 0)?.to_owned());
+                }
+                ensure!(
+                    flows.insert(id.to_owned(), steps).is_none(),
+                    "duplicate flow {id}"
+                );
+                continue;
+            }
+            ensure!(names.insert(id), "duplicate path or run {id}");
+            let mut visits = vec![];
+            for visit in body(item) {
+                ensure!(visit.name().value() == "visit", "expected visit in {id}");
+                let stage = arg(visit, 0)?;
+                let checkpoint = *indices
+                    .get(stage)
+                    .with_context(|| format!("{id} refers to missing checkpoint {stage}"))?;
+                let outcome = visit
+                    .get(1)
+                    .map(|v| v.as_string().context("expected visit outcome"))
+                    .transpose()?
+                    .unwrap_or_default()
+                    .to_owned();
+                visits.push(Visit {
+                    checkpoint,
+                    outcome,
+                });
+            }
+            paths.push(Itinerary {
+                key: id.into(),
+                recorded: kind == "run",
+                visits,
+            });
+        }
+        // Keep snapshots outside a named path accessible for direct review.
+        if paths.is_empty()
+            || (0..checkpoints.len()).any(|i| {
+                !paths
+                    .iter()
+                    .any(|p| p.visits.iter().any(|v| v.checkpoint == i))
+            })
+        {
+            paths.push(Itinerary {
+                key: "All checkpoints".into(),
+                recorded: false,
+                visits: (0..checkpoints.len())
+                    .map(|checkpoint| Visit {
+                        checkpoint,
+                        outcome: String::new(),
+                    })
+                    .collect(),
+            });
+        }
         Ok(Migration {
+            paths,
+            flows,
             title: n.get(1).and_then(|v| v.as_string()).unwrap_or(name).into(),
             checkpoints,
         })
@@ -198,7 +275,9 @@ impl Project {
                     );
                 }
                 ensure!(
-                    !body(n).iter().any(|s| key(s).ok() == Some(key_name)),
+                    !body(n)
+                        .iter()
+                        .any(|s| s.name().value() == "checkpoint" && key(s).ok() == Some(key_name)),
                     "checkpoint {key_name} already exists"
                 );
                 let mut text = files.text[&path].clone();
