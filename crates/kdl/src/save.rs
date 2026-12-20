@@ -479,6 +479,7 @@ impl Project {
         storage::publish(&self.root, &self.files.text, &files.text)?;
         self.files = Arc::new(files);
         self.initial_files = Arc::new(baseline);
+        self.reference = saved.reference;
         Ok(())
     }
 }

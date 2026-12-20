@@ -37,6 +37,7 @@ pub struct Project {
     files: Arc<Sources>,
     root: PathBuf,
     recovery: Vec<PathBuf>,
+    reference: Option<(String, String)>,
 }
 
 /// Keep the token spans and the bytes they index in the same revision.
@@ -142,7 +143,9 @@ impl Project {
 
     // r[impl model.views]
     fn load(root: &Path, documents: Sources, previous: Option<&Catalog>) -> Result<Self> {
-        canonical::declaration(&documents)?;
+        let reference = canonical::declaration(&documents)?
+            .map(|(_, n)| -> Result<_> { Ok((arg(n, 0)?.to_owned(), arg(n, 1)?.to_owned())) })
+            .transpose()?;
         let mut templates = BTreeMap::new();
         let mut roots = BTreeMap::<String, Vec<Def>>::new();
         let mut bindings = BTreeMap::new();
@@ -230,6 +233,7 @@ impl Project {
             files: documents,
             root: root.to_owned(),
             recovery: vec![],
+            reference,
         };
         project.refresh();
         Ok(project)

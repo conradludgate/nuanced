@@ -1354,3 +1354,48 @@ fn explore_an_alternate_destination_without_altering_recorded_visits(cx: &mut Te
     click(cx, "Next");
     verify(cx, 5, "a");
 }
+
+// r[verify migration.promotion]
+#[gpui::test]
+fn explicit_promotion_and_reopening_the_canonical_review(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    for file in ["cluster.kdl", "drain.kdl"] {
+        fs::copy(
+            format!("../../example/operations/{file}"),
+            dir.path().join(file),
+        )
+        .unwrap();
+    }
+    let marker = dir.path().join("canonical.kdl");
+    let project = Project::open(dir.path()).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    let click = |cx: &mut VisualTestContext, label: &str| {
+        let pos = click_target(cx, &format!("review-{label}"));
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    keys(cx, "ctrl-shift-p d r a i n enter");
+    click(cx, "5    retired");
+    assert!(!marker.exists());
+    click(cx, "Make canonical…");
+    click(cx, "Cancel");
+    assert!(!marker.exists());
+    click(cx, "Make canonical…");
+    click(cx, "Update reference");
+    assert_eq!(
+        Project::open(dir.path()).unwrap().canonical(),
+        Some(("drain", "retired"))
+    );
+    click(cx, "Close");
+    keys(cx, "ctrl-shift-p c a n o n i c a l enter");
+    view.read_with(cx, |v, _| {
+        let r = v.review.as_ref().unwrap();
+        assert_eq!(r.migration.checkpoints[r.current].key, "retired");
+        assert!(!r.frame().0.nodes.contains_key("a"));
+        assert!(v.project.model.nodes.contains_key("a"));
+    });
+    click(cx, "Use working model instead");
+    click(cx, "Update reference");
+    assert!(Project::open(dir.path()).unwrap().canonical().is_none());
+}

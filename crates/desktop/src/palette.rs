@@ -185,6 +185,12 @@ impl Editor {
         }
         self.flow_commands(&mut commands);
         self.sketch_commands(&mut commands);
+        if self.project.canonical().is_some() {
+            commands.push((
+                Action::Review(review::Command::Canonical),
+                "Open canonical architecture".into(),
+            ));
+        }
         for (i, name) in self.project.migration_names().into_iter().enumerate() {
             commands.push((
                 Action::Review(review::Command::Open(i)),

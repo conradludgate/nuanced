@@ -35,9 +35,9 @@ pub(super) fn declaration(files: &Sources) -> Result<Option<Def<'_>>> {
 
 impl Project {
     pub fn canonical(&self) -> Option<(&str, &str)> {
-        // Syntax and uniqueness are checked on every source revision.
-        let (_, node) = declaration(&self.files).ok()??;
-        Some((arg(node, 0).ok()?, arg(node, 1).ok()?))
+        self.reference
+            .as_ref()
+            .map(|(m, k)| (m.as_str(), k.as_str()))
     }
 
     /// The editor keeps the working graph separately in Project::model.

@@ -9,6 +9,9 @@ use nuanced_core::{
 pub const WIDTH: f32 = 348.;
 pub struct Review {
     pub migration: Migration,
+    pub name: String,
+    confirming: bool,
+    message: Option<String>,
     plan: Plan,
     pub current: usize,
     pub path: usize,
@@ -26,6 +29,10 @@ pub struct Review {
 #[derive(Clone, Copy)]
 pub enum Command {
     Open(usize),
+    Canonical,
+    Confirm,
+    Cancel,
+    Publish,
     Close,
     Fit,
     Previous,
@@ -78,6 +85,8 @@ impl Review {
         self.camera = Camera::fit(self.plan.bounds, pt((size.x - WIDTH).max(1.), size.y));
     }
     fn select(&mut self, position: usize) {
+        self.confirming = false;
+        self.message = None;
         self.position = position;
         self.scroll.scroll_to_item(position);
         self.current = self.migration.paths[self.path].visits[position].checkpoint;
@@ -242,9 +251,42 @@ fn button(label: &str, cmd: Command, cx: &mut Context<Editor>) -> Div {
 }
 
 impl Editor {
+    pub fn open_reference(&mut self, w: &Window) {
+        let Some((name, key)) = self.project.canonical() else {
+            return;
+        };
+        let key = key.to_owned();
+        let Some(i) = self
+            .project
+            .migration_names()
+            .iter()
+            .position(|id| id == name)
+        else {
+            self.status = format!("Missing canonical migration {name}. Check canonical.kdl");
+            return;
+        };
+        self.review_action(Command::Open(i), w);
+        if let Some(r) = &mut self.review {
+            for (index, path) in r.migration.paths.iter().enumerate() {
+                if let Some(position) = path
+                    .visits
+                    .iter()
+                    .position(|v| r.migration.checkpoints[v.checkpoint].key == key)
+                {
+                    r.path = index;
+                    r.select(position);
+                    return;
+                }
+            }
+            self.review = None;
+            self.status = format!("Missing canonical checkpoint {key}. Check canonical.kdl");
+        }
+    }
+
     // r[impl migration.stages]
     pub fn review_action(&mut self, cmd: Command, w: &Window) {
         match cmd {
+            Command::Canonical => self.open_reference(w),
             Command::Open(i) => {
                 let Some(name) = self.project.migration_names().into_iter().nth(i) else {
                     return;
@@ -254,6 +296,9 @@ impl Editor {
                         let plan = migration.plan(self.engine.as_ref());
                         let mut r = Review {
                             migration,
+                            name,
+                            confirming: false,
+                            message: None,
                             plan,
                             current: 0,
                             path: 0,
@@ -280,6 +325,28 @@ impl Editor {
                 let count = r.migration.paths[r.path].visits.len();
                 match cmd {
                     Command::Fit => r.fit(w),
+                    Command::Confirm => {
+                        r.confirming = true;
+                        r.message = None;
+                    }
+                    Command::Cancel => r.confirming = false,
+                    // r[impl migration.promotion]
+                    Command::Publish if r.confirming && r.source.is_none() => {
+                        r.confirming = false;
+                        let key = &r.migration.checkpoints[r.current].key;
+                        let result =
+                            if self.project.canonical() == Some((r.name.as_str(), key.as_str())) {
+                                self.project.clear_canonical()
+                            } else {
+                                self.project.promote(&r.name, key)
+                            };
+                        r.message = Some(match result {
+                            Ok(()) => "Reference updated on disk".into(),
+                            Err(e) => format!("Could not update reference · {e:#}"),
+                        });
+                    }
+                    Command::Publish => {}
+
                     Command::Path(i) => r.choose_path(i),
                     Command::Flow(i) => {
                         r.flow = (r.flow != Some(i)).then_some(i);
@@ -289,6 +356,8 @@ impl Editor {
                     Command::Next => r.select((r.position + 1).min(count - 1)),
                     Command::Select(i) => r.select(i),
                     Command::Compare => {
+                        r.confirming = false;
+                        r.message = None;
                         if r.source.take().is_some() {
                             r.comparison = None;
                             r.origin = None;
@@ -358,6 +427,14 @@ impl Editor {
             );
         }
         let outcome = &path.visits[r.position].outcome;
+        let stage = &r.migration.checkpoints[r.current];
+        let canonical = self.project.canonical() == Some((r.name.as_str(), stage.key.as_str()));
+        let offer = r.source.is_none() && (canonical || stage.target);
+        let reference = if canonical {
+            "Use working model instead"
+        } else {
+            "Make canonical…"
+        };
         let panel = flows::side_panel()
             .w(px(WIDTH))
             .child(
@@ -396,6 +473,23 @@ impl Editor {
                 r.comparison.is_none() && !r.migration.flows.is_empty(),
                 |d| d.child(requests),
             )
+            .when(offer,|panel| {
+                let mut section=div().flex().flex_col().gap_1();
+                if canonical {section=section.child(div().font_weight(FontWeight::SEMIBOLD).text_color(rgb(0x007257)).child("Canonical architecture"));}
+                if r.confirming {
+                    let notice=if canonical{"Remove this checkout’s reference and open the working model by default.".to_owned()}else{
+                        let prior=self.project.canonical().map_or_else(||"working model".to_owned(),|(m,k)|format!("{m}/{k}"));
+                        format!("Change the checkout default from {prior} to {}/{}. Working files stay intact.",r.name,stage.key)
+                    };
+                    section=section.child(notice).child(div().flex().gap_1()
+                        .child(button("Update reference",Command::Publish,cx))
+                        .child(button("Cancel",Command::Cancel,cx)));
+                }else{
+                    section=section.child(button(reference,Command::Confirm,cx));
+                }
+                panel.child(section)
+            })
+            .when_some(r.message.clone(),|d,m|d.child(div().text_color(rgb(0x586b83)).child(m)))
             .child(r.details());
 
         div()

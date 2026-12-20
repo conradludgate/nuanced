@@ -91,8 +91,23 @@ new route bypasses the bridge.
 The viewer matches scoped keys and checks labels, ports, attributes and
 connections. It reserves space for all checkpoints. The comparison draws
 the previous destination of a modified connection in red. Escape returns
-to the editor with its existing selection and undo history. Review is
-read-only and never promotes the displayed state.
+to the editor with its existing selection and undo history. Stepping through review never promotes a checkpoint.
+
+### Promote a checkpoint
+
+On the final checkpoint, choose **Make canonical…** and **Update reference**.
+This writes a project-wide `canonical MIGRATION CHECKPOINT` declaration
+in `canonical.kdl`. Opening the checkout now starts in the published
+review. Escape returns to the working diagram. Open a specific `--view`
+or `--link` to bypass the default. **Open canonical architecture** returns
+to the published checkpoint. **Use working model instead** removes the
+reference after confirmation.
+
+The reference follows the named checkpoint. New checkpoints leave it in
+place. Commit the migration and reference together. All templates, layouts,
+draft edits and their undo histories remain independent. For a runbook,
+mark eligible final checkpoints with `target=#true`. This keeps stopped
+paths and rollbacks from becoming targets by accident.
 
 To capture your own migration, open a model view and choose **Record
 migration checkpoint**. Enter `rollout before`, edit the architecture and

@@ -58,6 +58,8 @@ fn main() -> anyhow::Result<()> {
                     let mut editor = Editor::new(project, w, cx);
                     if frame_focus {
                         editor.frame_focus(w);
+                    } else if editor.project.recovery_paths().is_empty(){
+                        editor.open_reference(w);
                     }
                     editor
                 });

@@ -137,9 +137,10 @@ A path or recorded run stores visits to checkpoint keys. The review cursor
 tracks the occurrence within the path, including retries at the same
 checkpoint. Selecting a request resolves it against each visited model.
 The [reviewer](../crates/desktop/src/review.rs) owns its own camera and
-selection and exposes no live model edits. Canonical promotion remains
-open. A replacement must account for template bindings, other views and
-the file ownership boundaries that an inline snapshot omits.
+selection. Explicit promotion writes a [canonical reference](../crates/kdl/src/canonical.rs)
+to a named checkpoint. It never copies a flattened graph over a working
+model. A bare launch starts in the canonical review. An explicit view,
+a layout link or an interrupted save opens the editor directly.
 
 ## Save a placement
 
