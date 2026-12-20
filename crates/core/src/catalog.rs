@@ -222,6 +222,10 @@ impl Definition {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ModelEdit {
+    AssignId {
+        component: String,
+        id: String,
+    },
     Add {
         key: String,
         template: Option<String>,
@@ -331,6 +335,13 @@ impl Catalog {
                     template: template.clone(),
                     ..Component::default()
                 });
+            }
+            ModelEdit::AssignId { component, id } => {
+                let c = def.component_mut(component)?;
+                if c.persistent_id.is_some() || id.is_empty() {
+                    return Err(format!("cannot replace identity of {component}"));
+                }
+                c.persistent_id = Some(id.clone());
             }
             ModelEdit::Label { component, label } => {
                 if label.trim().is_empty() {

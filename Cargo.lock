@@ -3371,6 +3371,7 @@ dependencies = [
  "kdl",
  "nuanced-core",
  "tempfile",
+ "uuid",
 ]
 
 [[package]]

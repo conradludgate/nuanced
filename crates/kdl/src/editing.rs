@@ -119,7 +119,8 @@ impl Change {
             {
                 None
             }
-            ModelEdit::Label { component, .. }
+            ModelEdit::AssignId { component, .. }
+            | ModelEdit::Label { component, .. }
             | ModelEdit::Port { component, .. }
             | ModelEdit::Fork { component, .. } => Some(component),
             _ => None,
@@ -164,6 +165,13 @@ impl Change {
         let mut updated = files.text[&path].clone();
         let text = &mut updated;
         match &self.edit {
+            ModelEdit::AssignId { id, .. } => {
+                let n = n.as_ref().unwrap();
+                ensure!(n.get("id").is_none(), "identity already exists");
+                let at =
+                    value_range(text, n.entries().last().context("missing component key")?)?.end;
+                text.insert_str(at, &format!(" id={}", token(id)));
+            }
             ModelEdit::Label { label, .. } => {
                 let n = n.as_ref().unwrap();
                 ensure!(!label.trim().is_empty(), "empty label");
@@ -203,6 +211,34 @@ impl Change {
 }
 
 impl Project {
+    /// Only a direct declaration can acquire an ID here. A child copied
+    /// from a template is not unique across that template's instances.
+    // r[impl component.uuid]
+    // r[impl component.identity]
+    pub fn instance_id(&mut self, key: &str) -> Result<String> {
+        ensure!(
+            !self.name.starts_with('@') && !key.is_empty() && parent(key).is_empty(),
+            "select a top-level model component"
+        );
+        let node = self.model.nodes.get(key).context("unknown component")?;
+        if let Some(id) = &node.persistent_id {
+            return Ok(id.clone());
+        }
+        let mut value = uuid::Uuid::now_v7().as_u128();
+        let mut digits = [0; 26];
+        let alphabet = b"0123456789abcdefghjkmnpqrstvwxyz";
+        for digit in digits.iter_mut().rev() {
+            *digit = alphabet[(value & 31) as usize];
+            value >>= 5;
+        }
+        let id = format!("inst_{}", std::str::from_utf8(&digits)?);
+        self.edit_model(ModelEdit::AssignId {
+            component: key.into(),
+            id: id.clone(),
+        })?;
+        Ok(id)
+    }
+
     pub fn model_name(&self) -> &str {
         self.bindings
             .get(&self.name)

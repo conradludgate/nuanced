@@ -85,6 +85,7 @@ fn key(n: &KdlNode) -> Result<&str> {
     );
     Ok(name)
 }
+// r[impl repository.git]
 fn files(root: &Path, paths: &mut Vec<PathBuf>) -> Result<()> {
     for entry in fs::read_dir(root)? {
         let entry = entry?;
@@ -305,7 +306,17 @@ fn definition<'a>(defs: Vec<Def<'a>>) -> Result<Definition> {
                     template,
                     attributes,
                     inline,
-                    persistent_id: n.get("id").and_then(|v| v.as_string()).map(str::to_owned),
+                    // r[impl repository.identity]
+                    persistent_id: n
+                        .get("id")
+                        .map(|v| {
+                            v.as_string()
+                                .filter(|v| !v.is_empty())
+                                .map(str::to_owned)
+                                .context("expected a non-empty component id")
+                        })
+                        .transpose()
+                        .with_context(site)?,
                     origin: Some(site()),
                 });
             }

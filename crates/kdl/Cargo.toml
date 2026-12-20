@@ -9,3 +9,4 @@ nuanced-core = { path = "../core" }
 kdl = { version = "6.7.1", features = ["span"] }
 anyhow = "1"
 tempfile = "3"
+uuid = { version = "1", features = ["v7"] }
