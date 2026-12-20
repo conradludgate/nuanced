@@ -11,6 +11,7 @@ pub struct Definition {
     pub components: Vec<Component>,
     pub links: Vec<Connection>,
     pub paths: BTreeMap<String, Vec<String>>,
+    pub examples: BTreeMap<String, FlowExample>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

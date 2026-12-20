@@ -33,4 +33,22 @@ template proxy label="Proxy" {
         step login
         step connect
     }
+
+    // Surrounding edge names come from each consumer.
+    example pooled "Pooled session" {
+        enter ws
+        use establish
+        leave pooled
+    }
+    example direct "Direct session" {
+        enter ws
+        use establish
+        leave direct
+    }
+    example rejected "Rejected login" {
+        enter ws
+        step tunnel
+        step login
+        stop "Authentication failed"
+    }
 }

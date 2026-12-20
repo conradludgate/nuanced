@@ -77,3 +77,29 @@ current layout abstracts interactions. Closing the reader drops its filter.
 Sketch flow publishes new sequences of named edges. Editing existing flows,
 factoring out template paths and adding stop reasons require changing the
 KDL and reopening the project.
+
+### Publishing examples with a template
+
+[Proxy](proxy.kdl) supplies three examples. A consumer can reuse a local
+path inside an example. The surrounding model supplies the edges.
+
+```kdl
+example pooled "Pooled session" {
+    enter ws
+    use establish
+    leave pooled
+}
+```
+
+On A this resolves to `socket-a`, the three local steps and `session-a`.
+On B the pooled port is disconnected, so the direct example applies
+instead. Both proxies can demonstrate a rejected login ending at
+`stop "Authentication failed"`. Enclosing wires are followed to the
+nearest named edge. A disconnected or ambiguous port, a missing step or
+a break in continuity makes the example unavailable.
+
+Before `enter`, add `when enabled` to require `attributes enabled=#true`
+on the instance, or `unless enabled` to require explicit `#false`. All
+conditions must hold. A missing attribute or a string matches neither.
+Use `step` for a local edge and `use` for a local path. Finish with exactly
+one `leave` or `stop`. This draft models a linear request.

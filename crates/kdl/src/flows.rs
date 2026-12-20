@@ -25,6 +25,13 @@ impl Project {
     /// the architecture. Indices belong to this model revision only.
     // r[impl flow.model]
     pub fn flow(&self, name: &str) -> Result<Flow> {
+        if let Some((instance, _)) = name.rsplit_once('.') {
+            return self
+                .examples(instance)
+                .remove(name)
+                .with_context(|| format!("unknown example {name}"))?
+                .map_err(anyhow::Error::msg);
+        }
         let mut defs = BTreeMap::new();
         for n in self.declarations() {
             let k = key(n)?;
@@ -165,5 +172,62 @@ impl Project {
             },
         )?;
         Ok(path)
+    }
+}
+
+// r[impl flow.template]
+pub(super) fn decode_example(n: &KdlNode) -> Result<FlowExample> {
+    let mut e = FlowExample {
+        title: n
+            .get(1)
+            .and_then(|v| v.as_string())
+            .unwrap_or(key(n)?)
+            .into(),
+        ..Default::default()
+    };
+    for item in body(n) {
+        let value = arg(item, 0)?;
+        ensure!(
+            item.entries().len() == 1 && item.children().is_none() && !value.is_empty(),
+            "expected one argument for {}",
+            item.name()
+        );
+        ensure!(
+            e.leave.is_none() && e.stop.is_none(),
+            "step after leave or stop"
+        );
+        match item.name().value() {
+            op @ ("when" | "unless") if e.enter.is_empty() => {
+                ensure!(
+                    e.conditions.insert(value.into(), op == "when").is_none(),
+                    "duplicate condition {value}"
+                );
+            }
+            "enter" if e.enter.is_empty() => e.enter = value.into(),
+            "step" if !e.enter.is_empty() => e.steps.push(ExampleStep::Edge(value.into())),
+            "use" if !e.enter.is_empty() => e.steps.push(ExampleStep::Path(value.into())),
+            "leave" if !e.enter.is_empty() => e.leave = Some(value.into()),
+            "stop" if !e.enter.is_empty() => e.stop = Some(value.into()),
+            other => bail!("unexpected {other} in example {}", key(n)?),
+        }
+    }
+    ensure!(
+        e.stop.is_some() || e.leave.is_some(),
+        "expected enter followed by leave or stop in {}",
+        key(n)?
+    );
+    Ok(e)
+}
+
+impl Project {
+    /// Keep rejection reasons available to authors. The picker only shows successes.
+    pub fn examples(&self, id: &str) -> BTreeMap<String, Result<Flow, String>> {
+        self.model
+            .nodes
+            .get(id)
+            .and_then(|n| n.template.as_ref())
+            .and_then(|name| self.catalog.definition(&format!("@{name}")))
+            .map(|def| self.model.examples(id, def))
+            .unwrap_or_default()
     }
 }

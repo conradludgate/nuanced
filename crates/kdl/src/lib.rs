@@ -351,6 +351,15 @@ fn definition<'a>(defs: Vec<Def<'a>>) -> Result<Definition> {
                     origin: Some(site()),
                 });
             }
+            "example" => {
+                let name = key(n).with_context(site)?;
+                let example = flows::decode_example(n).with_context(site)?;
+                ensure!(
+                    def.examples.insert(name.into(), example).is_none(),
+                    "{}: duplicate example {name}",
+                    site()
+                );
+            }
             "path" => {
                 let name = key(n).with_context(site)?;
                 let mut steps = vec![];

@@ -189,3 +189,84 @@ flow mismatch { step sql; step proxy.from-ws }
     }
     assert!(p.flow("mismatch").is_err());
 }
+
+// r[verify flow.instance]
+// r[verify flow.template]
+// r[verify flow.eligibility]
+#[test]
+fn template_examples_follow_the_connections_of_each_shard() {
+    let project = Project::open("../../example/neon/format").unwrap();
+    for (id, route, missing) in [
+        ("proxy-a", "pooled", "direct"),
+        ("proxy-b", "direct", "pooled"),
+    ] {
+        let all = project.examples(id);
+        let session = all[&format!("{id}.{route}")].as_ref().unwrap();
+        assert_eq!(session.steps.len(), 5);
+        let suffix = id.chars().last().unwrap();
+        assert_eq!(
+            project.model.links[session.steps[0].edge].name,
+            format!("socket-{suffix}")
+        );
+        assert_eq!(
+            project.model.links[session.steps[4].edge].name,
+            format!("session-{suffix}")
+        );
+        assert!(
+            all[&format!("{id}.{missing}")]
+                .as_ref()
+                .unwrap_err()
+                .contains("disconnected")
+        );
+        let rejected = project.flow(&format!("{id}.rejected")).unwrap();
+        assert_eq!(rejected.stop.as_deref(), Some("Authentication failed"));
+        assert_eq!(rejected.steps.len(), 3);
+    }
+}
+
+// r[verify flow.conditions]
+#[test]
+fn conditions_require_explicit_booleans_and_bind_across_nested_wires() {
+    let d = tempfile::tempdir().unwrap();
+    for (value, allowed) in [
+        ("#true", Some("fast")),
+        ("#false", Some("slow")),
+        ("\"true\"", None),
+    ] {
+        let source = r#"nuanced draft-1
+template proxy {
+    in request
+    out session
+    example fast { when enabled; enter request; leave session }
+    example slow { unless enabled; enter request; leave session }
+}
+template shard {
+    in inbound
+    out outbound
+    component inner template=proxy { attributes enabled=VALUE }
+    wire self.inbound inner.request
+    wire inner.session self.outbound
+}
+component caller { out send }
+component service template=shard
+component database { in open }
+edge request caller.send service.inbound
+edge connected service.outbound database.open
+layout overview {}
+"#
+        .replace("VALUE", value);
+        fs::write(d.path().join("region.kdl"), source).unwrap();
+        let p = Project::open(d.path()).unwrap();
+        let eligible = p
+            .examples("service.inner")
+            .into_values()
+            .filter_map(Result::ok)
+            .collect::<Vec<_>>();
+        assert_eq!(eligible.len(), usize::from(allowed.is_some()));
+        if let Some(key) = allowed {
+            assert_eq!(eligible[0].name, format!("service.inner.{key}"));
+            assert_eq!(eligible[0].steps[0].wires.len(), 1);
+            assert_eq!(eligible[0].steps[1].wires.len(), 1);
+        }
+    }
+}
