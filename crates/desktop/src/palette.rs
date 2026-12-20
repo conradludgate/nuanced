@@ -1,6 +1,7 @@
 use super::*;
 use model::Command;
 mod catalogue;
+mod references;
 
 pub const HINT: &str = if cfg!(target_os = "macos") {
     "Cmd+Shift+P for commands"
@@ -18,6 +19,8 @@ enum Choice {
     FollowLink,
     Catalogue,
     Consumers,
+    References,
+    CopyReference(usize),
     Target(usize),
 }
 
@@ -48,6 +51,8 @@ pub struct Palette {
     selected: usize,
     commands: Vec<(Choice, String)>,
     targets: Vec<catalogue::Target>,
+    references: Vec<nuanced_kdl::Backlink>,
+    scan: Option<std::sync::Arc<()>>,
 }
 
 impl Editor {
@@ -227,6 +232,17 @@ impl Editor {
         palette
             .commands
             .push((Choice::Catalogue, "Browse template catalogue".into()));
+        if let Some(id) = self.selected.as_deref().or_else(|| {
+            self.project
+                .name
+                .starts_with('@')
+                .then_some(self.project.name.as_str())
+        }) {
+            palette.commands.push((
+                Choice::References,
+                format!("Code and docs for {id}   ·   Backlinks"),
+            ));
+        }
         if let Some(t) = self.selected_template() {
             palette
                 .commands
@@ -262,7 +278,10 @@ impl Editor {
         }
     }
     fn run_command(&mut self, choice: Choice, w: &Window, cx: &mut Context<Self>) {
-        if !matches!(choice, Choice::Editor(Action::Model(_)) | Choice::Target(_)) {
+        if !matches!(
+            choice,
+            Choice::Editor(Action::Model(_)) | Choice::Target(_) | Choice::CopyReference(_)
+        ) {
             self.palette = None;
         }
         match choice {
@@ -296,6 +315,8 @@ impl Editor {
             Choice::Catalogue | Choice::Consumers => {
                 self.catalogue(matches!(choice, Choice::Consumers))
             }
+            Choice::References => self.find_references(cx),
+            Choice::CopyReference(i) => self.copy_reference(i, cx),
             Choice::Target(i) => {
                 if let Some(target) = self
                     .palette
@@ -407,6 +428,8 @@ impl Palette {
             prompt: None,
             title: String::new(),
             targets: vec![],
+            references: vec![],
+            scan: None,
             scroll: ScrollHandle::new(),
             error: String::new(),
             commands: vec![],
@@ -424,7 +447,11 @@ impl Palette {
     pub fn render(&self, cx: &mut Context<Editor>) -> impl IntoElement + use<> {
         let mut panel = div()
             .w_full()
-            .max_w(px(500.))
+            .max_w(px(if self.references.is_empty() {
+                500.
+            } else {
+                680.
+            }))
             .bg(white())
             .rounded_xl()
             .shadow_lg()
@@ -498,7 +525,9 @@ impl Palette {
             }
         } else if self.results().next().is_none() {
             panel = panel.child(div().p_3().text_color(rgb(0x586b83)).child(
-                if self.title.is_empty() {
+                if self.scan.is_some() {
+                    "Scanning project…"
+                } else if self.title.is_empty() {
                     "No matching commands"
                 } else if self.commands.is_empty() {
                     "No declarations found"
@@ -509,7 +538,11 @@ impl Palette {
         }
         let mut list = div()
             .id("command-results")
-            .max_h(px(390.))
+            .max_h(px(if self.references.is_empty() {
+                390.
+            } else {
+                230.
+            }))
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
         for (i, (action, label)) in self.results().enumerate() {
@@ -565,6 +598,9 @@ impl Palette {
             );
         }
         panel = panel.child(list);
+        if let Some((Choice::CopyReference(i), _)) = self.results().nth(self.selected) {
+            panel = panel.child(references::preview(&self.references[*i]));
+        }
         div()
             .absolute()
             .inset_0()

@@ -79,6 +79,7 @@ factoring out template paths and adding stop reasons require changing the
 KDL and reopening the project.
 
 ### Publishing examples with a template
+<!-- documents: @proxy -->
 
 [Proxy](proxy.kdl) supplies three examples. A consumer can reuse a local
 path inside an example. The surrounding model supplies the edges.

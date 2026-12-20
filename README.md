@@ -48,6 +48,32 @@ an `inst_` TypeID backed by a UUIDv7. Save writes it to the component's
 declaration. **Copy instance ID** reuses an existing ID. Nested template
 instances still use scoped paths. Opening a project assigns no IDs.
 
+### Follow code and documentation references
+
+Select Proxy B and choose **Code and docs** to preview the annotated
+section in the example README. Filter by filename or heading, use the
+arrow keys to preview nearby lines, and press Enter to copy `path:line`.
+Opening the command again scans for moved references in the background.
+
+Use a standalone line like `// @implements("@proxy")` immediately before a
+declaration or `<!-- documents: @proxy -->` below a Markdown heading.
+The scanner also recognizes `@implements("…")`, `#[implements("…")]` and
+`#[nuanced::implements("…")]`. These are textual markers. Nuanced does
+not supply a Rust attribute macro.
+
+| Target | Matches |
+| --- | --- |
+| `@proxy` | The template and all of its instances |
+| `@proxy/access` | The authentication child in each copy |
+| `region/proxy-a` | A component in a named model, across views |
+| `proxy-a.access` | A nested component in the anonymous model |
+| `id:inst_…` | A component with that persistent ID |
+
+Discovery reads UTF-8 source and Markdown files up to 2 MiB under the
+project root. It skips symlinks, hidden paths and common build and
+dependency directories. [The scanner](crates/kdl/src/backlinks.rs)
+lists the recognized extensions. It does not parse language syntax.
+
 ### Follow a request
 
 Choose **Commands → Follow flow pooled**. Select an interaction or use Previous
