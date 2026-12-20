@@ -14,6 +14,12 @@ pub const HINT: &str = if cfg!(target_os = "macos") {
 
 #[derive(Clone, Copy)]
 enum Choice {
+    #[cfg(unix)]
+    AgentAccess,
+    #[cfg(unix)]
+    AgentStop,
+    AgentActivity,
+    UndoAgent(usize),
     Port(usize),
     Editor(Action),
     Checkpoint,
@@ -369,6 +375,27 @@ impl Editor {
                 .push((Choice::Visit(i), format!("Record visit in {name}")));
         }
         self.structure_choices(&mut palette);
+        #[cfg(unix)]
+        {
+            if self.agents.server.is_some() {
+                palette
+                    .commands
+                    .push((Choice::AgentAccess, "Copy agent MCP configuration".into()));
+                palette
+                    .commands
+                    .push((Choice::AgentStop, "Stop agent access".into()));
+            } else {
+                palette.commands.push((
+                    Choice::AgentAccess,
+                    "Start agent access and copy MCP configuration".into(),
+                ));
+            }
+        }
+        if !self.agents.changes.is_empty() {
+            palette
+                .commands
+                .push((Choice::AgentActivity, "Agent activity and undo".into()));
+        }
         palette
     }
     pub fn folder_prompt(&mut self) {
@@ -404,6 +431,52 @@ impl Editor {
                     ..Palette::empty()
                 })
             }
+            #[cfg(unix)]
+            Choice::AgentAccess => match self.start_agents(cx) {
+                Ok(config) => {
+                    cx.write_to_clipboard(ClipboardItem::new_string(config));
+                    self.status = "Agent access enabled · MCP configuration copied".into();
+                }
+                Err(e) => self.status = format!("Cannot start agent access: {e}"),
+            },
+            #[cfg(unix)]
+            Choice::AgentStop => {
+                self.agents.server.take();
+                self.agents.peers.clear();
+                self.status = "Agent access stopped".into();
+            }
+            Choice::AgentActivity => {
+                self.palette = Some(Palette {
+                    title: "Agent activity · select a request to undo".into(),
+                    commands: self
+                        .agents
+                        .changes
+                        .iter()
+                        .enumerate()
+                        .rev()
+                        .map(|(i, c)| {
+                            (
+                                Choice::UndoAgent(i),
+                                format!(
+                                    "{} #{}   {}   ·   {}   ·   {}\n{}",
+                                    if self.project.request_index(&c.receipt).is_some() {
+                                        "Undo"
+                                    } else {
+                                        "Undone"
+                                    },
+                                    i + 1,
+                                    c.author,
+                                    c.view,
+                                    c.reason,
+                                    c.diff
+                                ),
+                            )
+                        })
+                        .collect(),
+                    ..Palette::empty()
+                })
+            }
+            Choice::UndoAgent(i) => self.undo_agent(i),
             Choice::Components => self.find_components(),
             Choice::InstanceId => {
                 if let Some(key) = &self.selected {

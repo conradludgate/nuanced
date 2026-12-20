@@ -47,6 +47,9 @@ impl Project {
     /// Validate every declared request, including models without an open
     /// view. An unfinished flow can be diagnosed without preventing edits.
     pub fn flow_issues(&self) -> Vec<String> {
+        self.flow_issues_for(&self.catalog)
+    }
+    pub(crate) fn flow_issues_for(&self, catalog: &Catalog) -> Vec<String> {
         let mut grouped = BTreeMap::<&str, BTreeMap<&str, &KdlNode>>::new();
         let mut issues = vec![];
         for (path, doc) in &self.files.syntax {
@@ -70,21 +73,14 @@ impl Project {
             }
         }
         for (scope, defs) in grouped {
-            let Some(model) = self
-                .catalog
-                .graph(scope)
-                .filter(|_| !scope.starts_with('@'))
-            else {
+            let Some(model) = catalog.graph(scope).filter(|_| !scope.starts_with('@')) else {
                 issues.push(format!(
                     "Unknown model {scope} for flows {}",
                     defs.keys().copied().collect::<Vec<_>>().join(", ")
                 ));
                 continue;
             };
-            let resolver = Resolver {
-                model,
-                catalog: &self.catalog,
-            };
+            let resolver = Resolver { model, catalog };
             for name in defs.keys() {
                 if let Err(error) = resolver.resolve(name, &defs) {
                     let key = if scope.is_empty() {

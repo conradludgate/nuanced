@@ -30,6 +30,8 @@ pub struct Startup {
     pub project: Project,
     pub allocations: Option<std::path::PathBuf>,
     pub frame_focus: bool,
+    #[cfg(unix)]
+    pub agents: bool,
     pub render_stdio: bool,
     pub export: Option<std::path::PathBuf>,
     pub flow: Option<String>,
@@ -59,6 +61,7 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Startup> {
     let mut view = None;
     let mut export = None;
     let mut flow = None;
+    let mut agents = false;
     let mut render_stdio = false;
     while let Some(option) = args.next() {
         if option == "--transparent" && !options.transparent {
@@ -67,6 +70,10 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Startup> {
         }
         if option == "--dark" && !options.dark {
             options.dark = true;
+            continue;
+        }
+        if cfg!(unix) && option == "--agents" && !agents {
+            agents = true;
             continue;
         }
         if option == "--render-stdio" && !render_stdio {
@@ -96,7 +103,7 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Startup> {
         "--migration cannot be combined with --flow or --export"
     );
     ensure!(
-        (!render_stdio && allocations.is_none()) || export.is_none(),
+        (!agents && !render_stdio && allocations.is_none()) || export.is_none(),
         "Live options need a desktop window"
     );
     ensure!(
@@ -147,6 +154,8 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Startup> {
         allocations,
         project,
         frame_focus: view.is_some(),
+        #[cfg(unix)]
+        agents,
         render_stdio,
         export,
         flow,

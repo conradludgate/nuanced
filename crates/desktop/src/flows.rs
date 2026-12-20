@@ -31,6 +31,9 @@ pub struct Reader {
 }
 
 impl Reader {
+    pub fn name(&self) -> &str {
+        &self.flow.name
+    }
     pub(super) fn new(model: Arc<Model>, flow: Flow) -> Self {
         let mut links = BTreeSet::new();
         let mut nodes = BTreeSet::new();

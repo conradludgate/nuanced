@@ -17,6 +17,7 @@ mod catalogue;
 mod check;
 pub use catalogue::{Consumer, Location, Template};
 mod editing;
+pub use editing::Receipt;
 mod flows;
 pub use nuanced_core::ModelEdit;
 mod library;

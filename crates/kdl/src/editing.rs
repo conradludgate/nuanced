@@ -3,6 +3,14 @@
 use super::*;
 use save::token;
 
+/// Stable within one open project. An entry remains identifiable when
+/// other participants add, undo, or branch away from later changes.
+pub struct Receipt {
+    owner: String,
+    entry: Entry,
+    expanded: BTreeSet<String>,
+}
+
 type Documents = BTreeMap<PathBuf, String>;
 
 #[derive(Debug, Clone)]
@@ -682,11 +690,82 @@ impl Project {
         Ok(())
     }
 
+    pub fn receipt(&self) -> Option<Receipt> {
+        let entry = self
+            .history
+            .stack(&self.name, Direction::Undo)
+            .last()?
+            .clone();
+        Some(Receipt {
+            owner: self.name.clone(),
+            entry,
+            expanded: self.layout.expanded.clone(),
+        })
+    }
+
+    pub fn request_index(&self, receipt: &Receipt) -> Option<usize> {
+        self.history
+            .stack(&receipt.owner, Direction::Undo)
+            .iter()
+            .position(|entry| match (entry, &receipt.entry) {
+                (Entry::Model(a), Entry::Model(b)) => a == b,
+                (Entry::Layout(a), Entry::Layout(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            })
+    }
+
+    // r[impl agent.undo]
+    // r[impl agent.undo.conflict]
+    pub fn undo_request(&mut self, receipt: &Receipt) -> Result<()> {
+        ensure!(
+            receipt.owner == self.name,
+            "Open {} to undo this request",
+            receipt.owner
+        );
+        let index = self
+            .request_index(receipt)
+            .context("Request is no longer active")?;
+        match &receipt.entry {
+            Entry::Layout(delta) => ensure!(
+                delta.matches_agent_result(&self.layout, &receipt.expanded),
+                "A later layout edit conflicts with this request"
+            ),
+            Entry::Model(i) => {
+                let change = self.history.operation(*i);
+                match &change.edit {
+                    ModelEdit::Label { component, label } => ensure!(
+                        self.model
+                            .nodes
+                            .get(component)
+                            .is_some_and(|n| n.label == *label),
+                        "The label has since changed"
+                    ),
+                    ModelEdit::Port { .. }
+                    | ModelEdit::Add { .. }
+                    | ModelEdit::Primitive { .. }
+                    | ModelEdit::Connect { .. } => {}
+                    _ => bail!("This change does not support selective undo"),
+                }
+                ensure!(
+                    change.imports.is_none() && change.layout_change.is_none(),
+                    "Cannot detach a compound edit"
+                );
+            }
+        }
+        self.step_at(Direction::Undo, index, true)?;
+        Ok(())
+    }
+
     // r[impl workspace.history.references]
     pub fn step_history(&mut self, dir: Direction) -> Result<bool> {
-        let Some(entry) = self.history.stack(&self.name, dir).last() else {
+        let Some(index) = self.history.stack(&self.name, dir).len().checked_sub(1) else {
             return Ok(false);
         };
+        self.step_at(dir, index, false)
+    }
+
+    fn step_at(&mut self, dir: Direction, index: usize, selective: bool) -> Result<bool> {
+        let entry = &self.history.stack(&self.name, dir)[index];
         match entry {
             Entry::Layout(change) => {
                 let mut next = self.layout.clone();
@@ -697,6 +776,16 @@ impl Project {
             Entry::Model(i) => {
                 let change = self.history.operation(*i);
                 let next = self.catalog_for(Revision::Toggle(*i))?;
+                if selective {
+                    let before = self.flow_issues();
+                    if let Some(issue) = self
+                        .flow_issues_for(&next)
+                        .into_iter()
+                        .find(|issue| !before.contains(issue))
+                    {
+                        bail!("Undo would break {issue}");
+                    }
+                }
                 let models = next.views(&self.bindings).map_err(anyhow::Error::msg)?;
                 let mut created = BTreeMap::new();
                 if let Some(imports) = &change.imports {
@@ -771,7 +860,7 @@ impl Project {
                 self.refresh();
             }
         }
-        self.history.advance(&self.name, dir);
+        self.history.advance_at(&self.name, dir, index);
         Ok(true)
     }
 }

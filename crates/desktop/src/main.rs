@@ -1,3 +1,4 @@
+mod agent;
 mod export;
 mod library;
 mod relax;
@@ -42,6 +43,10 @@ impl TestTarget for Div {
 }
 
 fn main() -> anyhow::Result<()> {
+    #[cfg(unix)]
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--mcp") {
+        return agent::bridge();
+    }
     if std::env::args_os()
         .nth(1)
         .is_some_and(|a| a == "--help" || a == "-h")
@@ -59,6 +64,7 @@ fn main() -> anyhow::Result<()> {
     --migration NAME[/CHECKPOINT]   Open historical review
     --allocations FILE Watch a provider's local rollout snapshot
     --export FILE      Write a new SVG or PNG without opening a window
+    --agents           Enable local MCP editing and print connection settings (Unix)
     --render-stdio     Accept read-only render requests on stdin"
         );
         return Ok(());
@@ -69,6 +75,8 @@ fn main() -> anyhow::Result<()> {
         allocations,
         frame_focus,
         render_stdio,
+        #[cfg(unix)]
+        agents,
         options,
         folder,
         export,
@@ -103,6 +111,16 @@ fn main() -> anyhow::Result<()> {
             }
             if let Some(path) = allocations {
                 allocations::watch(path, cx);
+            }
+            #[cfg(unix)]
+            if agents {
+                match editor.start_agents(cx) {
+                    Ok(config) => eprintln!("{config}"),
+                    Err(e) => {
+                        editor.status = format!("Agent startup failed: {e}");
+                        eprintln!("{}", editor.status);
+                    }
+                }
             }
             if render_stdio {
                 export::serve(cx);
@@ -213,6 +231,7 @@ enum Gesture {
     Guide(String, XY),
 }
 struct Editor {
+    agents: agent::Agents,
     project: Project,
     scene: Scene,
     routes: std::cell::OnceCell<nuanced_core::Routes>,
@@ -304,6 +323,7 @@ impl Editor {
         let routes = scene.routes(&project.model);
         let camera = Camera::fit(routes.bounds, viewport(w));
         Self {
+            agents: Default::default(),
             library: library::Panel::new(project.model.nodes[""].children.is_empty()),
             tabs: vec![project.name.clone()],
             dirty_instances: project.dirty_instances(),
@@ -358,6 +378,7 @@ impl Editor {
             .get_or_init(|| self.scene.routes(&self.project.model))
     }
     fn rebuild(&mut self) {
+        self.agents.revision += 1;
         self.attached.take();
         self.hovered_side = None;
         self.relaxation = None;

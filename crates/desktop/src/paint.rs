@@ -666,6 +666,38 @@ impl Editor {
                 }
             }
         }
+        // r[impl agent.presence]
+        // r[impl agent.identity]
+        #[cfg(unix)]
+        if self.agents.server.is_some() && self.review.is_none() {
+            let mut x = 12.;
+            if self.agents.peers.is_empty() {
+                b.text(pt(x, 72.), "MCP on", 12., TEAL, 80., true);
+            }
+            let mut slots = BTreeMap::new();
+            for (id, peer) in &self.agents.peers {
+                const COLORS: [u32; 8] = [
+                    0x6742ae, 0xa43b60, 0x305caa, 0x9c5016, 0x316b40, 0x8f3453, 0x225f76, 0x6f5225,
+                ];
+                let color = COLORS[(*id as usize - 1) % COLORS.len()];
+                let width = (peer.name.chars().count() as f32 * 7. + 20.).min(190.);
+                b.rect(pt(x, 70.), pt(width, 22.), 5., color, color);
+                b.text(pt(x + 6., 72.), &peer.name, 12., WHITE, width - 12., true);
+                x += width + 5.;
+                if peer.view != self.project.name {
+                    continue;
+                }
+                for key in &peer.selection {
+                    if let Some(r) = s.boxes.get(key) {
+                        let offset = slots.entry(key).or_insert(4.);
+                        let pos = cam.screen(r.pos + pt(0., r.size.y)) + pt(*offset, -9.);
+                        *offset += 38.;
+                        b.rect(pos, pt(36., 19.), 5., color, WHITE);
+                        b.text(pos + pt(4., 1.), &format!("A{id}"), 11., WHITE, 30., true);
+                    }
+                }
+            }
+        }
         if let Some(Gesture::Insert(item, _, cursor)) = &self.gesture {
             let pos = *cursor - pt(82., 32.);
             b.rect(pos, pt(164., 64.), 10., WHITE, TEAL);

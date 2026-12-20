@@ -32,9 +32,9 @@ Agent edits appear immediately without a per-edit approval step. A reader can un
 
 Suppose an agent moves the pool and PgBouncer. Meanwhile, another agent changes the pool's label. Undoing the first request should restore both positions and keep the new label.
 
-A harder case arises if the reader subsequently drags PgBouncer elsewhere. One possible policy is to restore the pool's position, keep the reader's placement and report that part of the request was skipped. If an agent added a port that another person has since wired up, removing it would also affect their work. Leave that dependency intact and surface the conflict.
+If the reader subsequently drags PgBouncer elsewhere, Nuanced refuses to undo the batch and explains why. It leaves both placements intact. Likewise, if an agent added a port that someone else has since wired up, undo preserves the port and its connection. The reader can resolve the dependency and retry.
 
-The local editor could record each operation's author, request, affected properties and prior values. Undo could use this history to apply a new change against the current model. An agent could help resolve ambiguous cases. The choice of how to synchronise edits across peers remains open.
+The desktop keeps a receipt for each editing tool call in the window's activity list. It checks the originating tab, the affected values and the validity of the resulting model, including references from other views and published flows. Successfully reversing a request moves its entry to the ordinary redo stack. A single conversation turn might still produce several such requests. Grouping by conversation turn is future work.
 
 ### Prepare context before a prompt
 
@@ -42,15 +42,24 @@ As the viewport settles, Nuanced can prepare a local summary of the visible inst
 
 If the reader changes the selection or edits the diagram before sending the prompt, refresh the affected parts first. Local preparation need not transmit anything to an agent while the reader is browsing.
 
-### Proposal — connect an agent to the editor
+### Connect an agent to the editor
 
 Nuanced could act as an [Agent Client Protocol (ACP) client](https://agentclientprotocol.com/protocol/v1/prompt-turn) for the conversation. The reader starts a task from the selection, sees progress and can interrupt it. [ACP session setup](https://agentclientprotocol.com/protocol/v1/session-setup) lets the client supply a list of Model Context Protocol (MCP) servers to the agent.
 
-Nuanced could expose the open diagram through [MCP tools](https://modelcontextprotocol.io/specification/latest/server/tools) for inspecting, editing and rendering. An agent launched outside Nuanced could use those same tools.
+The [desktop integration](../README.md#connect-a-local-agent) exposes [MCP tools](https://modelcontextprotocol.io/specification/2025-06-18/server/tools) through a [stdio](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) bridge to a window-local Unix socket. It supports up to eight connections. Each gets a unique number alongside the client-supplied display name. Closing the window or stopping access revokes that socket.
 
-The editor would handle movement locally. One agent operation could move the pool and adjust the connecting line as a single undoable edit. If the reader has moved the pool since the agent inspected it, the editor could flag the conflict so the agent can reconsider the placement. A visible agent selection would reflect the objects it is working on without taking over the reader's viewport.
+| Tool | Behaviour |
+| --- | --- |
+| `nuanced_inspect` | Read the current tab, revision, visible components, ports, links, selections, active flow, primitive kinds and project templates. |
+| `nuanced_select` | Set the caller's selection of visible component IDs. An empty list clears it. |
+| `nuanced_render` | Return the current diagram as SVG text or a PNG image, including unsaved edits. |
+| `nuanced_add` | Add a primitive or a project template instance using its `@name`. |
+| `nuanced_rename` | Change a component label while retaining its ID. |
+| `nuanced_port` | Add a logical input or output. |
+| `nuanced_connect` | Name an edge and join two logical ports. |
+| `nuanced_layout` | Move, expand or collapse visible components together. Integer positions are preferences relative to each parent. Inspect the result to see how constraints affected placement. |
 
-A CLI could also be useful for scripted tasks such as checking references in CI. The choice of interfaces and whether an MCP server runs with the app or as a separate daemon remain open.
+Selections and edits require the view and revision from inspection. Every edit also carries a reason. The editor serialises changes on the UI thread, rejecting stale revisions and edits during gestures, physics, prompts or playback. After a rejection inspect again before retrying. Tools operate on the active draft only. The reader controls the camera, tab changes and saving. Migration review is outside this integration.
 
 ### Future browser access
 

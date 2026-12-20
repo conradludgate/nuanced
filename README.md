@@ -113,6 +113,34 @@ on the clipboard. **Export diagram as SVG or PNG** takes a new path,
 relative to the launch directory or absolute. Both use current in-memory
 edits, layout, visibility and flow highlighting. Neither saves the model.
 
+### Connect a local agent
+
+On Unix, open **Commands → Start agent access and copy MCP configuration**.
+Paste the copied server entry into your MCP client's local configuration
+and connect it. The entry launches the Nuanced binary with `--mcp` and
+a socket path for this window. You can also launch the editor with
+`--agents` to print the configuration to stderr. Each session has a new
+path. Keep it out of Git.
+
+Try asking the agent to do this in an empty project.
+
+> Add two services named web and api. Connect web.call to api.request.
+> Place them side by side in one layout edit, then render a PNG and
+> check that their labels are legible.
+
+Edits appear immediately. Each client gets a numbered badge and a separate
+selection. **Commands → Agent activity and undo** shows each editing tool
+call, its reason and its changes. Choose a request in the original tab to
+undo it, even after the client leaves. A conflicting later edit blocks
+the entire undo. Resolve the conflict and retry. Activity lasts for the
+life of the window. Use **Save** to write the draft to disk.
+
+**Stop agent access** disconnects all clients for the window. Enable
+access only with clients and local processes you trust. Any process
+running as your user that can reach the private socket can read unsaved
+diagrams and make edits. A client may send that context to its provider.
+For a read-only integration, use the render stream below.
+
 #### Read-only render stream
 
 Launch the desktop with `--render-stdio` to let a parent process request

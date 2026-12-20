@@ -2,6 +2,7 @@
 //! operations. Choosing an entry and advancing the cursor are separate:
 //! workspace validation can reject a step without consuming it.
 use super::*;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -97,6 +98,32 @@ impl LayoutChange {
         })
     }
 
+    /// Agent batches only change placement, drag priority and expansion.
+    /// Never reverse a delta against a different authored value.
+    pub fn matches_agent_result(&self, l: &Layout, expanded: &BTreeSet<String>) -> bool {
+        self.places
+            .0
+            .iter()
+            .all(|(id, _, after)| l.places.get(id) == after.as_ref())
+            && self
+                .priority
+                .0
+                .iter()
+                .all(|(id, _, after)| l.priority.get(id) == after.as_ref())
+            && self
+                .expanded
+                .0
+                .iter()
+                .all(|id| l.expanded.contains(id) == expanded.contains(id))
+            && self.hidden.0.is_empty()
+            && self.hidden_links.0.is_empty()
+            && self.rules.0.is_empty()
+            && self.overrides.0.is_empty()
+            && self.anchors.0.is_empty()
+            && self.routes.0.is_empty()
+            && self.focus.is_none()
+    }
+
     pub fn apply(&self, l: &mut Layout, direction: Direction) {
         self.expanded.apply(&mut l.expanded);
         self.hidden.apply(&mut l.hidden);
@@ -129,9 +156,9 @@ impl Layout {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Entry {
-    Layout(Box<LayoutChange>),
+    Layout(Arc<LayoutChange>),
     Model(usize),
 }
 
@@ -185,7 +212,7 @@ impl<T> Default for History<T> {
 impl<T> History<T> {
     pub fn layout(&mut self, owner: &str, change: LayoutChange) {
         let track = self.tracks.entry(owner.into()).or_default();
-        track.undo.push(Entry::Layout(Box::new(change)));
+        track.undo.push(Entry::Layout(Arc::new(change)));
         track.redo.clear();
     }
     pub fn model(&mut self, owner: &str, operation: T) {
@@ -235,11 +262,16 @@ impl<T> History<T> {
     }
 
     pub fn advance(&mut self, owner: &str, dir: Direction) {
-        let Some(track) = self.tracks.get_mut(owner) else {
-            return;
-        };
+        if let Some(index) = self.stack(owner, dir).len().checked_sub(1) {
+            self.advance_at(owner, dir, index);
+        }
+    }
+
+    /// Call only after validating this exact revision against the workspace.
+    pub fn advance_at(&mut self, owner: &str, dir: Direction, index: usize) {
+        let track = self.tracks.get_mut(owner).expect("validated history owner");
         let (from, to) = track.stacks(dir);
-        let Some(entry) = from.pop() else { return };
+        let entry = from.remove(index);
         let id = if let Entry::Model(i) = &entry {
             Some(*i)
         } else {
