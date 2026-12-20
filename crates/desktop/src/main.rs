@@ -1,3 +1,4 @@
+mod export;
 use gpui::{prelude::*, *};
 use nuanced_core::{Camera, Layered, Layout, LayoutEngine, Point as XY, Scene, parent, pt};
 use nuanced_kdl::{ModelEdit, Project};
@@ -35,7 +36,15 @@ impl TestTarget for Div {
 }
 
 fn main() -> anyhow::Result<()> {
-    let (project, frame_focus) = sharing::startup()?;
+    let sharing::Startup {
+        project,
+        frame_focus,
+        export,
+        flow,
+    } = sharing::startup()?;
+    if let Some(path) = export {
+        return export::headless(&project, &path, flow.as_deref());
+    }
     gpui_platform::application().run(move |cx| {
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {

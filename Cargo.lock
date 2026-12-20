@@ -3361,6 +3361,7 @@ dependencies = [
  "nuanced-core",
  "nuanced-kdl",
  "percent-encoding",
+ "resvg",
  "tempfile",
 ]
 

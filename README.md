@@ -35,6 +35,22 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 | Commands → Save all documents | Save every edited layout and template |
 | Commands → Go back or Go forward | Return to a document with its previous camera and selection |
 
+### Export a diagram
+
+Use `--export` to render a layout from disk without a desktop session.
+The destination must be a new SVG or PNG file. Include `--view NAME`
+to select a layout or `--flow NAME` to highlight a request.
+
+```sh
+cargo run --locked -p nuanced-desktop -- example/neon/format --export study.svg
+cargo run --locked -p nuanced-desktop -- example/neon/format --flow pooled --export pooled.png
+```
+
+Exports include the entire visible graph, including routed connections.
+PNG uses system fonts and scales the longest side down to 4096 pixels
+when needed. SVG preserves diagram coordinates and includes labels and
+endpoints in titles.
+
 ### Find an instance
 
 Open **Find components by name, attribute or ID**. Try `application=proxy

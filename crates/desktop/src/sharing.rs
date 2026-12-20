@@ -24,33 +24,54 @@ fn decode(input: &str) -> Result<String> {
     Ok(name)
 }
 
+pub struct Startup {
+    pub project: Project,
+    pub frame_focus: bool,
+    pub export: Option<std::path::PathBuf>,
+    pub flow: Option<String>,
+}
+
 // r[impl desktop.files]
-pub fn startup() -> Result<(Project, bool)> {
+pub fn startup() -> Result<Startup> {
     let mut args = std::env::args_os().skip(1).peekable();
-    let path = if args.peek().is_some_and(|s| s != "--view" && s != "--link") {
+    let path = if args
+        .peek()
+        .is_some_and(|s| !s.to_string_lossy().starts_with("--"))
+    {
         args.next().unwrap()
     } else {
         "example/neon/format".into()
     };
+    let mut view = None;
+    let mut export = None;
+    let mut flow = None;
+    while let Some(option) = args.next() {
+        let value = args.next().context("Expected a value after option")?;
+        let string = || value.to_str().context("Expected UTF-8 option value");
+        match option.to_str() {
+            Some("--view") if view.is_none() => view = Some(string()?.to_owned()),
+            Some("--link") if view.is_none() => view = Some(decode(string()?)?),
+            Some("--export") if export.is_none() => export = Some(std::path::PathBuf::from(value)),
+            Some("--flow") if flow.is_none() => flow = Some(string()?.to_owned()),
+            _ => anyhow::bail!("Unknown or repeated argument {}", option.to_string_lossy()),
+        }
+    }
+    ensure!(
+        flow.is_none() || export.is_some(),
+        "--flow requires --export"
+    );
     let mut project = Project::open(path)?;
-    let Some(option) = args.next() else {
-        return Ok((project, false));
-    };
-    let target = args
-        .next()
-        .and_then(|arg| arg.into_string().ok())
-        .context("Expected a layout name or link")?;
-    ensure!(args.next().is_none(), "Unexpected arguments");
-    let name = if option == "--link" {
-        decode(&target)?
-    } else {
-        ensure!(option == "--view", "Use --view NAME or --link URL");
-        target
-    };
-    project
-        .switch(&name)
-        .with_context(|| format!("Unknown layout {name}"))?;
-    Ok((project, true))
+    if let Some(name) = &view {
+        project
+            .switch(name)
+            .with_context(|| format!("Unknown layout {name}"))?;
+    }
+    Ok(Startup {
+        project,
+        frame_focus: view.is_some(),
+        export,
+        flow,
+    })
 }
 
 // r[impl layout.sharing]
