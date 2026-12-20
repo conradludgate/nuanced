@@ -641,3 +641,78 @@ fn add_and_clear_the_only_attribute() {
         );
     }
 }
+
+// r[verify model.reconnect]
+// r[verify model.remove]
+#[test]
+fn reconnect_and_remove_keep_files_and_undo_stable() {
+    use nuanced_core::Direction::*;
+    let d = tempfile::tempdir().unwrap();
+    let source = r#"nuanced draft-1
+model region {
+    component caller { out send }
+    component a { in receive }
+    edge request "caller.send" a.receive // keep on rewire
+}
+"#;
+    let file = d.path().join("first.kdl");
+    let other = d.path().join("second.kdl");
+    fs::write(&file, source).unwrap();
+    let second = "nuanced draft-1\nmodel region { component b { in receive } }\nlayout one model=region\nlayout two model=region\n";
+    fs::write(&other, second).unwrap();
+    let mut p = Project::open(d.path()).unwrap();
+    let rewire = |to: &str| Reconnect {
+        key: "request".into(),
+        from: "caller.send".into(),
+        to: to.into(),
+    };
+    let remove = || Remove {
+        component: "a".into(),
+    };
+    assert!(p.edit_model(remove()).is_err());
+    assert!(p.edit_model(rewire("caller.send")).is_err());
+    assert!(!p.dirty());
+    p.edit_model(rewire("b.receive")).unwrap();
+    p.switch("two").unwrap();
+    assert_eq!(p.model.links[0].to.node, "b");
+    p.switch("one").unwrap();
+    p.save().unwrap();
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        source.replace("a.receive", "b.receive")
+    );
+    p.edit_model(remove()).unwrap();
+    p.edit_model(Disconnect {
+        key: "request".into(),
+    })
+    .unwrap();
+    p.save().unwrap();
+    let reopened = Project::open(d.path()).unwrap();
+    assert!(!reopened.model.nodes.contains_key("a"));
+    assert!(reopened.model.links.is_empty());
+    for _ in 0..3 {
+        p.step_history(Undo).unwrap();
+    }
+    p.save().unwrap();
+    assert_eq!(fs::read_to_string(file).unwrap(), source);
+    assert_eq!(fs::read_to_string(other).unwrap(), second);
+}
+
+// r[verify model.remove]
+#[test]
+fn reject_deletion_with_a_reference_in_an_unopened_view() {
+    let d = tempfile::tempdir().unwrap();
+    let source = "nuanced draft-1\ncomponent caller { out a }\ncomponent receiver { in a }\ncomponent idle\nedge send caller.a receiver.a\nlayout one\nlayout two { hide-edge send; place idle 10 20 }\n";
+    fs::write(d.path().join("system.kdl"), source).unwrap();
+    let mut p = Project::open(d.path()).unwrap();
+    for change in [
+        Disconnect { key: "send".into() },
+        Remove {
+            component: "idle".into(),
+        },
+    ] {
+        let err = p.edit_model(change).unwrap_err();
+        assert!(format!("{err:#}").contains("Layout two"), "{err:#}");
+    }
+    assert!(!p.dirty());
+}

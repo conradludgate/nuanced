@@ -267,6 +267,17 @@ impl Definition {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ModelEdit {
+    Reconnect {
+        key: String,
+        from: String,
+        to: String,
+    },
+    Disconnect {
+        key: String,
+    },
+    Remove {
+        component: String,
+    },
     Attribute {
         component: String,
         key: String,
@@ -428,6 +439,45 @@ impl Catalog {
                     }
                     c.inline.port(name, *output)?;
                 }
+            }
+            ModelEdit::Reconnect { key, from, to } => {
+                let link = def
+                    .links
+                    .iter_mut()
+                    .find(|e| e.key.as_ref() == Some(key))
+                    .ok_or_else(|| format!("unknown local edge {key}"))?;
+                link.from = from.clone();
+                link.to = to.clone();
+            }
+            ModelEdit::Disconnect { key } => {
+                let index = def
+                    .links
+                    .iter()
+                    .position(|e| e.key.as_ref() == Some(key))
+                    .ok_or_else(|| format!("unknown local edge {key}"))?;
+                if let Some((name, _)) = def.paths.iter().find(|(_, steps)| steps.contains(key)) {
+                    return Err(format!("edge {key} is used by path {name}"));
+                }
+                if let Some((name, _)) = def.examples.iter().find(|(_, example)| {
+                    example
+                        .steps
+                        .iter()
+                        .any(|s| matches!(s,ExampleStep::Edge(k) if k==key))
+                }) {
+                    return Err(format!("edge {key} is used by example {name}"));
+                }
+                def.links.remove(index);
+            }
+            ModelEdit::Remove { component } => {
+                let index = def
+                    .components
+                    .iter()
+                    .position(|c| c.key == *component)
+                    .ok_or_else(|| format!("unknown local component {component}"))?;
+                if !def.components[index].inline.components.is_empty() {
+                    return Err("Remove nested declarations first".into());
+                }
+                def.components.remove(index);
             }
             ModelEdit::Connect { key, from, to } => {
                 valid_key(key)?;

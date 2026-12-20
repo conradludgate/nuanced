@@ -129,6 +129,12 @@ Several views MUST be able to reference one independent architecture model. Stru
 r[model.edit]
 Authors MUST be able to add an inline component or template instance, edit a display label, declare logical ports and connect compatible sibling ports. Invalid edits MUST leave the previous model and pending changes intact.
 
+r[model.reconnect]
+An author SHOULD be able to change the endpoints of a named edge while keeping the edge key and preserving unrelated source text. Invalid endpoints MUST leave the draft unchanged.
+
+r[model.remove]
+An author SHOULD be able to disconnect a named edge or remove an unused component. The editor MUST reject removals that would leave dangling structural or layout references in any view. Undo MUST restore the declaration in its original file.
+
 r[model.template.edit]
 Editing a template's structure MUST update every instance of that template, including nested instances. Editing inside a template instance MUST take place in the owning template document. A view MUST NOT introduce structural overrides.
 

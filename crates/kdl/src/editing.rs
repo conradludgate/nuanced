@@ -17,8 +17,10 @@ pub(crate) struct Change {
 fn locate(
     files: &Sources,
     scope: &str,
-    component: Option<&str>,
+    member: Option<(&str, &str)>,
 ) -> Result<(PathBuf, Option<KdlNode>)> {
+    let member_kind = member.map_or("component", |(ty, _)| ty);
+    let component = member.map(|(_, id)| id);
     let (kind, name) = scope
         .strip_prefix('@')
         .map_or(("model", scope), |t| ("template", t));
@@ -26,7 +28,7 @@ fn locate(
     for (path, doc) in files.syntax.iter().rev() {
         for n in doc.nodes().iter().rev() {
             if scope.is_empty() {
-                if n.name().value() == "component"
+                if n.name().value() == member_kind
                     && component.is_none_or(|c| arg(n, 0).ok() == Some(c))
                 {
                     return Ok((path.clone(), component.map(|_| n.clone())));
@@ -34,7 +36,7 @@ fn locate(
             } else if n.name().value() == kind && arg(n, 0)? == name {
                 if let Some(c) = component {
                     if let Some(child) = body(n).iter().find(|child| {
-                        child.name().value() == "component" && arg(child, 0).ok() == Some(c)
+                        child.name().value() == member_kind && arg(child, 0).ok() == Some(c)
                     }) {
                         return Ok((path.clone(), Some(child.clone())));
                     }
@@ -146,18 +148,20 @@ fn attribute(text: &mut String, component: &KdlNode, key: &str, value: Option<&s
 }
 
 impl Change {
-    fn declaration(&self) -> Option<&str> {
+    fn declaration(&self) -> Option<(&str, &str)> {
         match &self.edit {
             ModelEdit::Port { component, .. }
                 if component == "self" && self.scope.starts_with('@') =>
             {
                 None
             }
-            ModelEdit::Attribute { component, .. }
+            ModelEdit::Disconnect { key } | ModelEdit::Reconnect { key, .. } => Some(("edge", key)),
+            ModelEdit::Remove { component }
+            | ModelEdit::Attribute { component, .. }
             | ModelEdit::AssignId { component, .. }
             | ModelEdit::Label { component, .. }
             | ModelEdit::Port { component, .. }
-            | ModelEdit::Fork { component, .. } => Some(component),
+            | ModelEdit::Fork { component, .. } => Some(("component", component)),
             _ => None,
         }
     }
@@ -200,6 +204,23 @@ impl Change {
         let mut updated = files.text[&path].clone();
         let text = &mut updated;
         match &self.edit {
+            // r[impl model.reconnect]
+            ModelEdit::Reconnect { from, to, .. } => {
+                let node = n.as_ref().unwrap();
+                for (i, name) in [(2, to), (1, from)] {
+                    let e = node.entry(i).context("expected edge endpoint")?;
+                    if e.value().as_string() != Some(name) {
+                        text.replace_range(value_range(text, e)?, &token(name));
+                    }
+                }
+            }
+            ModelEdit::Disconnect { .. } | ModelEdit::Remove { .. } => {
+                let mut changes = vec![];
+                save::remove(text, n.as_ref().unwrap(), &mut changes);
+                for (range, value) in changes {
+                    text.replace_range(range, &value)
+                }
+            }
             ModelEdit::Attribute { key, value, .. } => {
                 attribute(text, n.as_ref().unwrap(), key, value.as_deref())?
             }
@@ -291,6 +312,10 @@ impl Project {
         let mut changes: Vec<_> = self.history.operations(revision).collect();
         changes.reverse();
         changes.retain(|change| match &change.edit {
+            ModelEdit::Remove { component } => {
+                labels.remove(&(&change.scope, component));
+                true
+            }
             ModelEdit::Label { component, .. } => labels.insert((&change.scope, component)),
             _ => true,
         });
@@ -403,6 +428,30 @@ impl Project {
             .edited(&scope, &edit)
             .map_err(anyhow::Error::msg)?;
         let models = next.views(&self.bindings).map_err(anyhow::Error::msg)?;
+        // r[impl model.remove]
+        if matches!(
+            edit,
+            ModelEdit::Disconnect { .. } | ModelEdit::Remove { .. } | ModelEdit::Reconnect { .. }
+        ) {
+            for key in self.originals.keys() {
+                let Some(model) = models.get(key) else {
+                    continue;
+                };
+                if self
+                    .models
+                    .get(key)
+                    .is_some_and(|before| Arc::ptr_eq(before, model))
+                {
+                    continue;
+                }
+                self.document(key)
+                    .validate_references(model, |t, id| {
+                        self.document(&format!("@{t}")).rules.contains_key(id)
+                    })
+                    .map_err(anyhow::Error::msg)
+                    .with_context(|| format!("Layout {key}"))?;
+            }
+        }
         let mut fork = None;
         let mut created = Documents::new();
         if let ModelEdit::Fork {
