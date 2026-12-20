@@ -1,6 +1,6 @@
 # Nuanced
 
-Nuanced is a native architecture diagram editor for exploring systems at different levels of detail. Follow a request across nested components and inspect failure paths. Migration review is planned.
+Nuanced is a native architecture diagram editor for exploring systems at different levels of detail. Follow a request across nested components and inspect failure paths. Compare migration checkpoints without editing the live model.
 
 Imagine following a purchase from Checkout to Payments. Zoom into Payments to see how the router chooses a processor. Step through a migration to see the new processor take over while the rest of the diagram stays in place.
 
@@ -64,6 +64,22 @@ model. Save any new connections first. Publication checks for external
 changes and leaves unrelated edits alone. This file creation is outside
 the layout undo history. Unpublished sketches live in memory until you quit,
 including after Save all.
+
+### Compare checkpoints
+
+Choose **Commands → Review migration websocket** to inspect the historical
+WebSocket bridge. Next and Previous show one checkpoint at a time. Select
+the bridge checkpoint, then **Compare from here**. Pick any other checkpoint
+to see the changes. The driver and proxy keep their positions while the
+new route bypasses the bridge.
+
+![Comparison of the retired bridge and integrated listener](docs/migration.png)
+
+The viewer matches scoped keys and checks labels, ports, attributes and
+connections. It reserves space for all checkpoints. The comparison draws
+the previous destination of a modified connection in red. Escape returns
+to the editor with its existing selection and undo history. Review is
+read-only and never promotes the displayed state.
 
 **Save writes to the project you opened.** Use a copy of the example if you want to experiment without changing tracked files. Run `git diff -- example/neon/format` to inspect your edit. The editor reads the [draft-1 connection study](example/neon/format/), including definitions in subdirectories. Reopen to reload external text edits. Flow and migration declarations are left untouched.
 

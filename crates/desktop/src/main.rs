@@ -3,6 +3,7 @@ use nuanced_core::{Camera, Layered, Layout, LayoutEngine, Point as XY, Scene, pa
 use nuanced_kdl::{ModelEdit, Project};
 mod flows;
 mod model;
+mod review;
 mod sketch;
 use nuanced_core::Direction as HistoryDirection;
 mod inspector;
@@ -159,6 +160,7 @@ struct Editor {
     physics: bool,
     inspect: bool,
     reader: Option<flows::Reader>,
+    review: Option<review::Review>,
     sketches: BTreeMap<String, sketch::Draft>,
     sketching: bool,
     picking: Option<inspector::Pick>,
@@ -171,6 +173,7 @@ struct Editor {
 #[derive(Clone, Copy)]
 enum Action {
     Flow(flows::Command),
+    Review(review::Command),
     Sketch(sketch::Command),
     Visibility(visibility::Visibility),
     Inspect,
@@ -239,6 +242,7 @@ impl Editor {
             physics: false,
             inspect: false,
             reader: None,
+            review: None,
             sketches: BTreeMap::new(),
             sketching: false,
             picking: None,
@@ -322,6 +326,7 @@ impl Editor {
             }
             Action::Open(i) => self.open(&self.project.names()[i], w),
             Action::Sketch(cmd) => self.sketch_action(cmd, w),
+            Action::Review(cmd) => self.review_action(cmd, w),
             Action::Flow(cmd) => self.flow_action(cmd, w),
             Action::Inspect => {
                 self.sketching = false;
@@ -600,6 +605,9 @@ impl Render for Editor {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         tests::begin_frame(w, cx);
+        if self.review.is_some() {
+            return self.review_panel(cx).into_any_element();
+        }
         if let Some((_, start)) = &self.transition {
             if start.elapsed().as_secs_f32() >= 0.18 {
                 self.transition = None
@@ -668,5 +676,6 @@ impl Render for Editor {
             .when(self.sketching, |root| root.child(self.sketch_panel(cx)))
             .when_some(self.reader.as_ref(), |root, r| root.child(r.panel(cx)))
             .when_some(self.palette.as_ref(), |root, p| root.child(p.render(cx)))
+            .into_any_element()
     }
 }

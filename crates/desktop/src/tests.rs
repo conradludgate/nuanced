@@ -142,6 +142,7 @@ fn snapshots() -> anyhow::Result<()> {
     for name in [
         "expanded",
         "flow",
+        "migration",
         "catalogue",
         "collapsed",
         "moved",
@@ -220,6 +221,10 @@ fn snapshots() -> anyhow::Result<()> {
                     editor.action(Action::Fit, w);
                     editor.ctrl = true;
                 }
+                if name == "migration" {
+                    editor.review_action(review::Command::Open(0), w);
+                    editor.review_action(review::Command::Compare, w);
+                }
                 if name == "flow" {
                     editor.action(Action::Flow(flows::Command::Open(0)), w);
                     editor.action(Action::Flow(flows::Command::Select(4)), w);
@@ -242,7 +247,8 @@ fn snapshots() -> anyhow::Result<()> {
         frame.save(out.join(format!("{name}.png")))?;
         let reference = match name {
             "expanded" => "connection-study",
-            "constraints" | "reflow" | "workspace" | "model" | "catalogue" | "flow" => name,
+            "constraints" | "reflow" | "workspace" | "model" | "catalogue" | "flow"
+            | "migration" => name,
             _ => continue,
         };
         let expected = image::open(format!("../../docs/{reference}.png"))?.into_rgba8();
@@ -1132,4 +1138,69 @@ fn sketch_on_canvas_revise_discard_and_publish(cx: &mut TestAppContext) {
     let path = p.flow("sample").unwrap();
     assert_eq!(path.steps.len(), 3);
     assert_eq!(p.model.links[path.steps[2].edge].name, "proxy-a.login");
+}
+
+// r[verify migration.stages]
+// r[verify migration.diff]
+// r[verify migration.visibility]
+#[gpui::test]
+fn checkpoint_review_preserves_live_edits_and_history(cx: &mut TestAppContext) {
+    let p = Project::open(STUDY).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(p, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    let before = view.update(cx, |v, _| {
+        v.edit(|l| l.toggle("db"));
+        v.scene.clone()
+    });
+    let click = |cx: &mut VisualTestContext, label: &str| {
+        let pos = click_target(cx, &format!("review-{label}"));
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    keys(cx, "ctrl-shift-p m i g r a enter");
+    view.read_with(cx, |v, _| {
+        assert!(
+            v.review
+                .as_ref()
+                .unwrap()
+                .frame()
+                .0
+                .nodes
+                .contains_key("bridge")
+        )
+    });
+    click(cx, "Next");
+    view.read_with(cx, |v, _| {
+        assert!(
+            !v.review
+                .as_ref()
+                .unwrap()
+                .frame()
+                .1
+                .scene
+                .boxes
+                .contains_key("bridge")
+        )
+    });
+    click(cx, "Previous");
+    click(cx, "Compare from here");
+    view.read_with(cx, |v, _| {
+        let r = v.review.as_ref().unwrap();
+        let c = r.comparison.as_ref().unwrap();
+        assert_eq!(c.diff.from, "bridge");
+        assert_eq!(c.diff.to, "integrated");
+        assert_eq!(c.frame.routes.links.len(), 3);
+        assert_eq!(c.previous.len(), 1);
+        assert!(c.frame.scene.boxes.contains_key("bridge"));
+    });
+    click(cx, "End comparison");
+    click(cx, "1    bridge");
+    keys(cx, "ctrl-z escape");
+    view.read_with(cx, |v, _| {
+        assert!(v.review.is_none());
+        assert_eq!(v.scene, before);
+        assert!(v.project.dirty());
+    });
+    keys(cx, "ctrl-z");
+    view.read_with(cx, |v, _| assert!(!v.project.dirty()));
 }

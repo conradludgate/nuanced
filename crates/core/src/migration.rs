@@ -141,3 +141,63 @@ impl Checkpoint {
         }
     }
 }
+
+/// The comparison includes only this pair. Route around retired components
+/// too, so a bypass cannot cut through the old implementation.
+pub struct Comparison {
+    pub diff: Diff,
+    pub model: Model,
+    pub frame: Frame,
+    /// Indices of the previous endpoints of retargeted edges.
+    pub previous: BTreeSet<usize>,
+}
+
+impl Plan {
+    pub fn comparison(&self, migration: &Migration, from: usize, to: usize) -> Comparison {
+        let source = &migration.checkpoints[from];
+        let target = &migration.checkpoints[to];
+        let diff = source.compare(target);
+        let mut model = target.model.as_ref().clone();
+        for (id, n) in &source.model.nodes {
+            let dest = model.nodes.entry(id.clone()).or_insert_with(|| n.clone());
+            extend(&mut dest.inputs, &n.inputs);
+            extend(&mut dest.outputs, &n.outputs);
+            extend(&mut dest.children, &n.children);
+        }
+        let mut previous = BTreeSet::new();
+        for e in &source.model.links {
+            if let Some(kind) = diff.links.get(&e.id()) {
+                if *kind == Change::Modified {
+                    previous.insert(model.links.len());
+                }
+                model.links.push(e.clone());
+            }
+        }
+        let layout = Layout {
+            expanded: model
+                .nodes
+                .keys()
+                .filter(|id| !id.is_empty())
+                .cloned()
+                .collect(),
+            ..Default::default()
+        };
+        let mut scene = Layered.arrange(&model, &layout);
+        for (id, r) in &mut scene.boxes {
+            *r = self.frames[to]
+                .scene
+                .boxes
+                .get(id)
+                .copied()
+                .unwrap_or_else(|| self.frames[from].scene.boxes[id]);
+        }
+        scene.align_boundaries(&model);
+        let routes = scene.routes(&model);
+        Comparison {
+            diff,
+            model,
+            frame: Frame { scene, routes },
+            previous,
+        }
+    }
+}

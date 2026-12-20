@@ -178,6 +178,12 @@ impl Editor {
         }
         self.flow_commands(&mut commands);
         self.sketch_commands(&mut commands);
+        for (i, name) in self.project.migration_names().into_iter().enumerate() {
+            commands.push((
+                Action::Review(review::Command::Open(i)),
+                format!("Review migration {name}"),
+            ));
+        }
         self.visibility_commands(&mut commands);
         if let Some(id) = &self.selected {
             let label = if self.project.layout.focus.contains(id) {

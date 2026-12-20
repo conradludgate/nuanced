@@ -702,6 +702,109 @@ impl Editor {
     }
 }
 
+pub fn review(r: &review::Review, w: &mut Window, cx: &mut App) {
+    let size = viewport(w);
+    let mut b = Brush { w, cx };
+    b.rect(pt(0., 0.), size, 0., PAPER, PAPER);
+    let (model, frame) = r.frame();
+    let cam = r.camera;
+    let z = cam.scale;
+    let diff = r.comparison.as_ref().map(|c| &c.diff);
+    for id in &frame.scene.order {
+        let rect = frame.scene.boxes[id];
+        let node = &model.nodes[id];
+        let (symbol, color, bg) = review::style(diff.and_then(|d| d.nodes.get(id).copied()));
+        let p = cam.screen(rect.pos);
+        let extent = rect.size * z;
+        b.rect(p, extent, 9. * z, bg, color);
+        if z >= 0.4 {
+            b.text(
+                p + pt(12., 8.) * z,
+                &format!("{symbol} {id}"),
+                11. * z,
+                color,
+                extent.x - 20. * z,
+                true,
+            );
+            b.text(
+                p + pt(12., 26.) * z,
+                &node.label,
+                14. * z,
+                INK,
+                extent.x - 20. * z,
+                true,
+            );
+        }
+    }
+    for link in &frame.routes.links {
+        let e = &model.links[link.index];
+        let old = r
+            .comparison
+            .as_ref()
+            .is_some_and(|c| c.previous.contains(&link.index));
+        let kind = if old {
+            Some(nuanced_core::migration::Change::Removed)
+        } else {
+            diff.and_then(|d| d.links.get(&e.id()).copied())
+        };
+        let (symbol, color, _) = review::style(kind);
+        let route: Vec<_> = link.points.iter().map(|&p| cam.screen(p)).collect();
+        b.connection(
+            &route,
+            color,
+            !frame.scene.boundary(&e.to),
+            link.smooth,
+            link.branch,
+            None,
+        );
+        for p in [route[0], *route.last().unwrap()] {
+            b.rect(p - pt(4., 4.), pt(8., 8.), 4., color, WHITE);
+        }
+        if let nuanced_core::LinkId::Edge(name) = e.id() {
+            let label = if old {
+                format!("old {name}")
+            } else {
+                format!("{symbol} {name}")
+            };
+            if let Some(leg) = route
+                .windows(2)
+                .filter(|p| p[0].y == p[1].y)
+                .max_by(|a, b| (a[1].x - a[0].x).abs().total_cmp(&(b[1].x - b[0].x).abs()))
+            {
+                let width = (leg[1].x - leg[0].x).abs() - 12.;
+                if width > 24. {
+                    let offset = (width - label.chars().count() as f32 * 7.).max(0.) * 0.5;
+                    let end = route.last().unwrap();
+                    let y = if link.smooth {
+                        route[0].y.min(end.y) - 22.
+                    } else if leg[0].y > route[0].y.max(end.y) {
+                        leg[0].y + 5.
+                    } else {
+                        leg[0].y - 22.
+                    };
+                    b.text(
+                        pt(leg[0].x.min(leg[1].x) + 6. + offset, y),
+                        &label,
+                        12.,
+                        color,
+                        width,
+                        true,
+                    );
+                }
+            }
+        }
+    }
+    b.rect(pt(0., size.y - 36.), pt(size.x, 36.), 0., WHITE, WHITE);
+    b.text(
+        pt(20., size.y - 26.),
+        "Read only   ·   Right-drag to pan   ·   Scroll to zoom   ·   Escape to return",
+        12.,
+        SUB,
+        size.x - 40.,
+        false,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
