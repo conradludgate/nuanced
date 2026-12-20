@@ -129,6 +129,9 @@ Several views MUST be able to reference one independent architecture model. Stru
 r[model.edit]
 Authors MUST be able to add an inline component or template instance, edit a display label, declare logical ports and connect compatible sibling ports. Invalid edits MUST leave the previous model and pending changes intact.
 
+r[model.extract]
+An author SHOULD be able to move an inline component's interface and internal structure into a new template. The selected declaration MUST retain its key, identity, metadata, label and external connections. Undo MUST restore the inline definition.
+
 r[model.reconnect]
 An author SHOULD be able to change the endpoints of a named edge while keeping the edge key and preserving unrelated source text. Invalid endpoints MUST leave the draft unchanged.
 

@@ -785,3 +785,59 @@ fn first_explicit_view_keeps_an_implicit_tab_and_its_pending_work() {
     saved.switch("connections").unwrap();
     assert_eq!(saved.layout.places["solo"], pt(10., 20.));
 }
+
+// r[verify model.extract]
+#[test]
+fn extract_nested_inline_definition_and_reuse_it_across_an_undo() {
+    use nuanced_core::Direction::*;
+    let d = tempfile::tempdir().unwrap();
+    let source = r#"nuanced draft-1
+model region {
+    component caller { out send }
+    component worker "Processor" id=inst_one {
+        attributes team=storage
+        in receive
+        // Entry point
+        component child "Service" { in request }
+        wire self.receive child.request
+    }
+    edge send caller.send worker.receive
+}
+layout primary model=region { expand worker; place worker.child 12 50 }
+"#;
+    let path = d.path().join("system.kdl");
+    fs::write(&path, source).unwrap();
+    let mut p = Project::open(d.path()).unwrap();
+    p.edit_model(Extract {
+        component: "worker".into(),
+        template: "processor".into(),
+    })
+    .unwrap();
+    let node = &p.model.nodes["worker"];
+    assert_eq!(node.label, "Processor");
+    assert_eq!(node.template.as_deref(), Some("processor"));
+    assert_eq!(node.attributes["team"], "storage");
+    assert_eq!(node.persistent_id.as_deref(), Some("inst_one"));
+    p.edit_model(Add {
+        key: "other".into(),
+        template: Some("processor".into()),
+    })
+    .unwrap();
+    assert!(p.model.nodes["other"].attributes.is_empty());
+    assert!(p.model.nodes.contains_key("other.child"));
+    p.save().unwrap();
+    let file = d.path().join("processor.template.kdl");
+    let generated = fs::read_to_string(&file).unwrap();
+    assert!(generated.contains("// Entry point"), "{generated}");
+    assert!(!generated.contains("team="));
+    let saved = Project::open(d.path()).unwrap();
+    assert_eq!(saved.model, p.model);
+    p.step_history(Undo).unwrap();
+    p.step_history(Undo).unwrap();
+    p.save().unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), source);
+    assert!(!file.exists());
+    p.step_history(Redo).unwrap();
+    p.save().unwrap();
+    assert_eq!(fs::read_to_string(file).unwrap(), generated);
+}

@@ -16,6 +16,16 @@ A fork takes a snapshot of the template definition and its current authored defa
 
 **The declaration determines the scope of the edit.** Forking Proxy B in Review affects Proxy B in every view of the region. Forking Auth inside gateway changes every instance of gateway. To change Auth only inside Proxy B, fork Proxy B first and then fork Auth inside green.
 
+## Turn an inline component into a template
+
+Select an inline component, run **Extract template** and give it a new
+template name. The template appears immediately in the catalogue.
+Use **Add template instance** to reuse it. Placements in the original
+view stay there. Ctrl-click the first instance to author shared defaults
+in the template tab. Save the originating tab to create the new
+`<name>.template.kdl` file beside its declaration, or use **Save all
+documents** to include a new layout or other pending changes.
+
 ## Change every instance
 
 Ctrl-click Proxy A or choose **Edit template gateway**. Add a component in that tab. Every instance still using gateway reflects the change before save. If you select a nested child in a consuming view, **Open owning template** takes you to the document where its structure is defined. Dragging the child in the consuming view only changes its placement there.
@@ -52,6 +62,7 @@ Select the command, type its arguments and press Enter. Escape cancels the promp
 | Check all request flows | — | Report invalid top-level flows across the project, including models outside the current view. |
 | Add template input / Add template output | `probe` | Declare a boundary port in a template tab. |
 | Wire template port | `self.probe pool.open` | Connect that input to an internal input. An output wire runs from a child output to `self.port`. |
+| Extract template | `processor` | Move an inline component's ports, children and internal connections into a new template. The originating instance retains its label, ID and attributes. |
 | Fork template | `green` | Copy the selected template and retarget this declaration. |
 
 ## File format and saving
@@ -80,9 +91,9 @@ Older projects with loose top-level components and edges still work. A layout wi
 
 **Save** writes the active tab's structural edits and layout changes. A different view can display those structural edits and remain clean. **Save all** also includes pending changes from other tabs. If a connection uses an unsaved port from another tab or a tab edits a new fork, save the prerequisite first or use Save all. The editor reparses the candidate and checks disk contents before publishing. Failed edits and saves preserve the previous draft.
 
-Undo and redo follow the originating tab across saves. Saving an undo writes the reversal and keeps redo available until a new edit in that tab. Reopening the project starts a fresh history. Stable-key renaming and extraction are future work. Use KDL for those edits and reopen the project.
+Undo and redo follow the originating tab across saves. Saving an undo writes the reversal and keeps redo available until a new edit in that tab. Reopening the project starts a fresh history. Use KDL for stable-key renaming and reopen the project.
 
-Tracey tracks this work under `model.views`, `model.edit`, `model.template.edit`, `model.fork`, `model.reconnect` and `model.remove`.
+Tracey tracks this work under `model.views`, `model.edit`, `model.template.edit`, `model.fork`, `model.reconnect` `model.remove` and `model.extract`.
 
 Structural changes can leave a saved flow incomplete. After reconnecting or
 removing an edge, check the status line and run **Check all request flows**.

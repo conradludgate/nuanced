@@ -1574,3 +1574,29 @@ fn duplicate_and_switch_back_keeps_the_original_dirty(cx: &mut TestAppContext) {
     reloaded.switch("study").unwrap();
     assert_eq!(reloaded.layout.places["node"], pt(100., 150.));
 }
+
+// r[verify model.extract]
+#[gpui::test]
+fn extract_a_leaf_then_open_its_template_tab(cx: &mut TestAppContext) {
+    let p = Project::open("../../example/reactive").unwrap();
+    let (v, cx) = cx.add_window_view(|w, cx| Editor::new(p, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    v.update(cx, |v, _| v.selected = Some("db".into()));
+    keys(cx, "ctrl-shift-p e x t r a c t enter s t o r e enter");
+    v.read_with(cx, |v, _| {
+        assert_eq!(
+            v.project.model.nodes["db"].template.as_deref(),
+            Some("store")
+        )
+    });
+    keys(
+        cx,
+        "ctrl-shift-p e d i t space t e m p l a t e space s t o r e enter",
+    );
+    v.read_with(cx, |v, _| assert_eq!(v.project.name, "@store"));
+    keys(cx, "ctrl-shift-p g o space b a c k enter ctrl-z");
+    v.read_with(cx, |v, _| {
+        assert!(!v.project.dirty());
+        assert!(!v.tabs.iter().any(|name| name == "@store"));
+    });
+}

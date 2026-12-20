@@ -143,6 +143,10 @@ impl Editor {
                     ));
                 } else {
                     commands.push((
+                        Action::Model(Command::Extract),
+                        format!("Extract template from {id}"),
+                    ));
+                    commands.push((
                         Action::Model(Command::Input),
                         format!("Add input port to {id}"),
                     ));

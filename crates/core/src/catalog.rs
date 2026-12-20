@@ -309,6 +309,10 @@ pub enum ModelEdit {
         from: String,
         to: String,
     },
+    Extract {
+        component: String,
+        template: String,
+    },
     Fork {
         component: String,
         template: String,
@@ -499,7 +503,11 @@ impl Catalog {
                     origin: None,
                 });
             }
-            ModelEdit::Fork {
+            ModelEdit::Extract {
+                component,
+                template,
+            }
+            | ModelEdit::Fork {
                 component,
                 template,
             } => {
@@ -509,11 +517,25 @@ impl Catalog {
                     return Err(format!("duplicate template {template}"));
                 }
                 let c = def.component_mut(component)?;
-                let t = c.template.as_ref().ok_or("select a template instance")?;
-                let mut fork = snapshot
-                    .unwrap_or_else(|| &self.definitions[&format!("@{t}")])
-                    .clone();
-                fork.clear_ids();
+                let fork = if matches!(edit, ModelEdit::Extract { .. }) {
+                    if c.template.is_some() {
+                        return Err("Select an inline component".into());
+                    }
+                    let inline = std::mem::take(&mut c.inline);
+                    if snapshot.is_some_and(|s| s != &inline) {
+                        return Err(
+                            "The extracted definition depends on prior component edits".into()
+                        );
+                    }
+                    inline
+                } else {
+                    let t = c.template.as_ref().ok_or("select a template instance")?;
+                    let mut fork = snapshot
+                        .unwrap_or_else(|| &self.definitions[&format!("@{t}")])
+                        .clone();
+                    fork.clear_ids();
+                    fork
+                };
                 c.template = Some(template.clone());
                 next.definitions.insert(name.clone(), Arc::new(fork));
                 affected.insert(name);

@@ -14,6 +14,7 @@ pub enum Command {
     TemplateIn,
     TemplateOut,
     Fork,
+    Extract,
 }
 
 impl Command {
@@ -29,6 +30,7 @@ impl Command {
                 "Logical port name, e.g. request"
             }
             Self::Connect => "Edge key, output and input, e.g. lookup proxy-a.session db.direct",
+            Self::Extract => "New reusable template name, e.g. worker",
             Self::Fork => "New independent template name, e.g. gateway-v2",
         }
     }
@@ -83,6 +85,10 @@ impl Command {
                 from: from.to_string(),
                 to: to.to_string(),
             },
+            (Self::Extract, [name]) => ModelEdit::Extract {
+                component,
+                template: name.to_string(),
+            },
             (Self::Fork, [name]) => ModelEdit::Fork {
                 component,
                 template: name.to_string(),
@@ -102,6 +108,9 @@ impl Editor {
             ModelEdit::Add { key, .. } => {
                 self.selected = Some(key);
                 self.action(Action::Fit, w);
+            }
+            ModelEdit::Extract { template, .. } => {
+                self.status = format!("Extracted {template}   ·   Ctrl-click to edit the template")
             }
             ModelEdit::Fork { template, .. } => {
                 self.status = format!(

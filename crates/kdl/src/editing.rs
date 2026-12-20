@@ -161,6 +161,7 @@ impl Change {
             | ModelEdit::AssignId { component, .. }
             | ModelEdit::Label { component, .. }
             | ModelEdit::Port { component, .. }
+            | ModelEdit::Extract { component, .. }
             | ModelEdit::Fork { component, .. } => Some(("component", component)),
             _ => None,
         }
@@ -240,6 +241,21 @@ impl Change {
                     let at = value_range(text, n.entry(0).unwrap())?.end;
                     text.insert_str(at, &format!(" {}", token(label)));
                 }
+            }
+            ModelEdit::Extract { template, .. } => {
+                let node = n.as_ref().unwrap();
+                let start = value_range(text, node.entries().last().context("Missing key")?)?.end;
+                let end = node.span().offset() + node.span().len();
+                let mut replacement = format!(" template={}", token(template));
+                if let Some(mut attrs) = node.children().cloned() {
+                    attrs
+                        .nodes_mut()
+                        .retain(|n| n.name().value() == "attributes");
+                    if !attrs.nodes().is_empty() {
+                        replacement.push_str(&format!(" {{{attrs}}}"));
+                    }
+                }
+                text.replace_range(start..end, &replacement);
             }
             ModelEdit::Fork { template, .. } => {
                 let e = n
@@ -344,6 +360,32 @@ impl Project {
             !self.models.contains_key(&format!("@{template}")),
             "template already exists"
         );
+        if self.model.nodes[component].template.is_none() {
+            let files = self.replay(Revision::Current)?;
+            let (path, node) = locate(&files, self.model_name(), Some(("component", component)))?;
+            let node = node.unwrap();
+            let mut children = node.children().cloned().unwrap_or_default();
+            children
+                .nodes_mut()
+                .retain(|n| n.name().value() != "attributes");
+            let file = path
+                .parent()
+                .unwrap()
+                .join(format!("{template}.template.kdl"));
+            let definition = format!(
+                "nuanced draft-1\ntemplate {} {{{children}}}\n",
+                token(template)
+            );
+            ensure!(
+                !files.text.contains_key(&file),
+                "{} already exists",
+                file.display()
+            );
+            let _: KdlDocument = definition
+                .parse()
+                .context("Cannot extract this declaration")?;
+            return Ok(BTreeMap::from([(file, definition)]));
+        }
         let t = self
             .model
             .nodes
@@ -462,7 +504,12 @@ impl Project {
         }
         let mut fork = None;
         let mut created = Documents::new();
-        if let ModelEdit::Fork {
+        // r[impl model.extract]
+        if let ModelEdit::Extract {
+            component,
+            template,
+        }
+        | ModelEdit::Fork {
             component,
             template,
         } = &edit
@@ -476,8 +523,11 @@ impl Project {
                 "save the previous fork removal first"
             );
             self.history.forget_empty_track(&key);
-            let source = self.model.nodes[component].template.as_ref().unwrap();
-            let mut defaults = self.document(&format!("@{source}")).clone();
+            let mut defaults = self.model.nodes[component]
+                .template
+                .as_ref()
+                .map(|source| self.document(&format!("@{source}")).clone())
+                .unwrap_or_default();
             defaults.defaults.clear();
             fork = Some((
                 next.definition(&key).unwrap().clone(),
@@ -595,7 +645,9 @@ impl Project {
                 let next = self.catalog_for(Revision::Toggle(*i))?;
                 let models = next.views(&self.bindings).map_err(anyhow::Error::msg)?;
                 let mut fork = None;
-                if let ModelEdit::Fork { template, .. } = &change.edit {
+                if let ModelEdit::Extract { template, .. } | ModelEdit::Fork { template, .. } =
+                    &change.edit
+                {
                     let key = format!("@{template}");
                     let layout = change.fork.as_ref().unwrap().1.as_ref();
                     if dir == Direction::Undo {
