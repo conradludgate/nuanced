@@ -63,6 +63,12 @@ surrounding context. Both respect the view's hidden components and connections.
 Opening the layout inspector or another tab closes the reader. The [draft
 flow syntax](example/neon/format/README.md) is experimental.
 
+Select a proxy and search Commands for **Follow example**. Proxy A
+offers `proxy-a.pooled` and `proxy-a.rejected`. Proxy B offers the direct
+and rejected paths. **Random example** picks among the selected
+instance’s eligible examples and reports when none apply. Template
+examples follow the same filter, step and playback controls.
+
 ### Sketch a flow
 
 Choose **Commands → Sketch flow** and click named connections in order.

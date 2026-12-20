@@ -8,6 +8,7 @@ const INTERVAL: Duration = Duration::from_millis(1500);
 #[derive(Clone, Copy)]
 pub enum Command {
     Open(usize),
+    Example(Option<usize>),
     Select(usize),
     Previous,
     Next,
@@ -148,11 +149,37 @@ impl Reader {
 }
 
 impl Editor {
+    fn examples(&self) -> Vec<Flow> {
+        self.selected
+            .as_ref()
+            .map(|id| {
+                self.project
+                    .examples(id)
+                    .into_values()
+                    .filter_map(Result::ok)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
     pub fn flow_commands(&self, commands: &mut Vec<(Action, String)>) {
         for (i, name) in self.project.flow_names().into_iter().enumerate() {
             commands.push((
                 Action::Flow(Command::Open(i)),
                 format!("Follow flow {name}"),
+            ));
+        }
+        if let Some(id) = &self.selected
+            && self.project.model.nodes[id].template.is_some()
+        {
+            for (i, flow) in self.examples().iter().enumerate() {
+                commands.push((
+                    Action::Flow(Command::Example(Some(i))),
+                    format!("Follow example {}", flow.name),
+                ));
+            }
+            commands.push((
+                Action::Flow(Command::Example(None)),
+                format!("Random example for {id}"),
             ));
         }
         if self.reader.is_some() {
@@ -203,19 +230,36 @@ impl Editor {
             );
         }
     }
+    fn start_flow(&mut self, flow: Flow) {
+        self.reader = Some(Reader::new(self.project.model.clone(), flow));
+        self.inspect = false;
+        self.sketching = false;
+    }
     // r[impl flow.steps]
     pub fn flow_action(&mut self, cmd: Command, w: &Window) {
         match cmd {
+            // r[impl flow.selection]
+            Command::Example(which) => {
+                let mut examples = self.examples();
+                if examples.is_empty() {
+                    self.status = format!(
+                        "No matching example for {}",
+                        self.selected.as_deref().unwrap_or("selection")
+                    );
+                    return;
+                }
+                let index = which.unwrap_or_else(|| fastrand::usize(..examples.len()));
+                if index >= examples.len() {
+                    return;
+                }
+                self.start_flow(examples.swap_remove(index));
+            }
             Command::Open(i) => {
                 let Some(name) = self.project.flow_names().into_iter().nth(i) else {
                     return;
                 };
                 match self.project.flow(&name) {
-                    Ok(flow) => {
-                        self.reader = Some(Reader::new(self.project.model.clone(), flow));
-                        self.inspect = false;
-                        self.sketching = false;
-                    }
+                    Ok(flow) => self.start_flow(flow),
                     Err(e) => {
                         self.status = format!("{name} · {e}");
                         return;
@@ -400,6 +444,46 @@ mod tests {
         cx.run_until_parked();
     }
 
+    // r[verify flow.selection]
+    #[gpui::test]
+    fn follow_an_eligible_example_by_name_or_at_random(cx: &mut TestAppContext) {
+        let p = Project::open("../../example/neon/format").unwrap();
+        let (view, cx) = cx.add_window_view(|w, cx| Editor::new(p, w, cx));
+        cx.simulate_resize(size(px(1280.), px(780.)));
+        view.update(cx, |v, _| {
+            v.selected = Some("proxy-b".into());
+            let mut commands = vec![];
+            v.flow_commands(&mut commands);
+            assert!(
+                !commands
+                    .iter()
+                    .any(|(_, label)| label.contains("proxy-b.pooled"))
+            );
+        });
+        keys(
+            cx,
+            "ctrl-shift-p e x a m p l e space p r o x y - b . d i r enter",
+        );
+        view.read_with(cx, |v, _| {
+            assert_eq!(v.reader.as_ref().unwrap().flow.name, "proxy-b.direct")
+        });
+        click(cx, "Close");
+        keys(cx, "ctrl-shift-p r a n d o m enter");
+        view.read_with(cx, |v, _| {
+            assert!(matches!(
+                v.reader.as_ref().unwrap().flow.name.as_str(),
+                "proxy-b.direct" | "proxy-b.rejected"
+            ))
+        });
+        click(cx, "Close");
+        view.update(cx, |v, _| v.selected = Some("db".into()));
+        keys(cx, "ctrl-shift-p r a n d o m enter");
+        view.read_with(cx, |v, _| {
+            assert!(v.reader.is_none());
+            assert!(v.status.contains("No matching example for db"));
+            assert!(!v.project.dirty());
+        });
+    }
     // r[verify flow.playback]
     #[test]
     fn pause_seek_resume_across_a_collapsed_component() {

@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+fastrand = "2"
 nuanced-core = { path = "../core" }
 nuanced-kdl = { path = "../kdl" }
 gpui = "=0.3.0"
