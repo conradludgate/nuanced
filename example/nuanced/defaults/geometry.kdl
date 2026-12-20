@@ -1,0 +1,6 @@
+nuanced "draft-1"
+template-layout geometry {
+    place seed 24 60
+    place solve 200 60
+    place router 376 60
+}

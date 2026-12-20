@@ -1,0 +1,26 @@
+nuanced "draft-1"
+layout frame "From KDL to pixels" {
+    hide user
+    hide commands
+    hide physics
+    hide reader
+    hide lookup
+    hide results
+    hide writer
+    hide disk
+    hide checkpoints
+    hide run
+    hide procedure
+    hide diff
+    hide provider
+    hide review
+
+    expand loader
+    expand geometry
+    place files 0 92
+    place loader 248 32
+    place session 858 92
+    place geometry 1100 32
+    place canvas 1710 32
+    place export 1710 156
+}

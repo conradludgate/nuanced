@@ -1,0 +1,25 @@
+nuanced "draft-1"
+layout saving "Save and detect conflicts" {
+    hide files
+    hide loader
+    hide user
+    hide physics
+    hide reader
+    hide geometry
+    hide canvas
+    hide export
+    hide lookup
+    hide results
+    hide checkpoints
+    hide run
+    hide procedure
+    hide diff
+    hide provider
+    hide review
+
+    expand writer
+    place commands 0 149
+    place session 250 120
+    place writer 504 72
+    place disk 1280 132
+}

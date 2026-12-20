@@ -1,0 +1,26 @@
+nuanced "draft-1"
+layout inspection "Look up references and compare checkpoints" {
+    hide files
+    hide loader
+    hide user
+    hide physics
+    hide reader
+    hide session
+    hide geometry
+    hide canvas
+    hide export
+    hide writer
+    hide disk
+
+    expand lookup
+    expand review
+    place commands 0 154
+    place lookup 260 32
+    place results 736 154
+    place procedure 0 450
+    place run 242 450
+    place checkpoints 484 450
+    place provider 484 574
+    place review 736 390
+    place diff 1420 512
+}

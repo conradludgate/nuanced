@@ -1,0 +1,6 @@
+nuanced "draft-1"
+template-layout physics {
+    place gesture 24 60
+    place simulation 200 60
+    place preview 376 60
+}

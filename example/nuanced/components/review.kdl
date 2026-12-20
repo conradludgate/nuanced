@@ -1,0 +1,17 @@
+nuanced "draft-1"
+template review label="Migration review" {
+    in stages file
+    out frame
+    component migration "Checkpoints" { in stages; out states }
+    component plan "Shared layout" { in states; out frames }
+    component watch "File watcher" { in file; out snapshot }
+    component labels "Rollout labels" { in snapshot; out labels }
+    component panel "Review panel" { in frames labels; out frame }
+    wire self.stages migration.stages
+    edge plan-frames migration.states plan.states
+    edge show plan.frames panel.frames
+    wire self.file watch.file
+    edge match-flags watch.snapshot labels.snapshot
+    edge annotate labels.labels panel.labels
+    wire panel.frame self.frame
+}

@@ -1,0 +1,50 @@
+nuanced "draft-1"
+// Arrows follow data or control within one local process.
+// Sources and destinations show the same working tree at different times.
+component files "Project files" { out kdl }
+component user "Canvas input" { out relax edit undo }
+component commands "Command palette" { out follow save inspect browse }
+component loader template=loader
+component physics template=physics
+component reader template=reader
+component session template=session
+component geometry template=geometry
+component canvas "GPUI canvas" { in frame }
+component export "SVG or PNG" { in diagram }
+component writer template=writer
+component disk "Saved files" { in kdl }
+
+edge read files.kdl loader.text
+edge open loader.ready session.open
+edge hold user.relax physics.start
+edge release physics.positions session.place
+edge edit user.edit session.change
+edge undo user.undo session.undo
+edge follow commands.follow reader.select
+edge filter reader.projection session.filter
+edge arrange session.view geometry.input
+edge paint geometry.frame canvas.frame
+edge render geometry.diagram export.diagram
+edge save commands.save session.save
+edge persist session.dirty writer.changes
+edge publish writer.files disk.kdl
+
+// Inspection and historical review can run without changing the working model.
+component lookup template=lookup
+component results "Search results" { in docs consumers }
+component procedure "Runbook roles" { out bindings }
+component run "Start run" { in bindings; out migration }
+component checkpoints "Migration KDL" { in run; out stages }
+component diff "Checkpoint diff" { in review }
+component provider "Rollout snapshot" { out file }
+component review template=review
+
+edge inspect commands.inspect lookup.selection
+edge browse commands.browse lookup.templates
+edge references lookup.docs results.docs
+edge consumers lookup.consumers results.consumers
+edge assign procedure.bindings run.bindings
+edge create run.migration checkpoints.run
+edge migration checkpoints.stages review.stages
+edge observe provider.file review.file
+edge compare review.frame diff.review

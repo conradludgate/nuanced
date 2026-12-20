@@ -1,0 +1,18 @@
+nuanced "draft-1"
+template loader label="Project loader" {
+    in text
+    out ready
+    component sources "KDL parser" { in text; out documents }
+    component catalog "Model catalog" { in definitions; out models }
+    component layouts "View bindings" { in models; out project }
+
+    wire self.text sources.text
+    edge definitions sources.documents catalog.definitions
+    edge bind catalog.models layouts.models
+    wire layouts.project self.ready
+
+    path load {
+        step definitions
+        step bind
+    }
+}

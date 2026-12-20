@@ -1,0 +1,24 @@
+nuanced "draft-1"
+template geometry label="Scene layout" {
+    in input
+    out frame diagram
+    component seed "Seed engine" { in view; out boxes }
+    component solve "Placement" { in boxes; out scene }
+    component router "Wire routing" { in scene; out frame diagram }
+
+    wire self.input seed.view
+    edge position seed.boxes solve.boxes
+    edge route solve.scene router.scene
+    wire router.frame self.frame
+    wire router.diagram self.diagram
+
+    path build {
+        step position
+        step route
+    }
+    example display "Draw the current view" {
+        enter input
+        use build
+        leave frame
+    }
+}

@@ -1,0 +1,8 @@
+nuanced "draft-1"
+template-layout review {
+    place migration 24 60
+    place plan 220 60
+    place watch 24 184
+    place labels 220 184
+    place panel 424 122
+}

@@ -1,0 +1,6 @@
+nuanced "draft-1"
+template-layout loader {
+    place sources 24 60
+    place catalog 200 60
+    place layouts 376 60
+}

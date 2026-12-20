@@ -1,0 +1,31 @@
+nuanced "draft-1"
+template session label="Live workspace" {
+    in open place change undo filter save
+    out view dirty
+
+    component project "Active project" {
+        in open updated save
+        out snapshot dirty
+    }
+    component edits "Edit validation" { in place change; out accepted }
+    component history "Undo history" { in record undo; out revision }
+    component resolve "Resolved view" { in snapshot filter; out view }
+
+    wire self.open project.open
+    wire self.filter resolve.filter
+    wire self.place edits.place
+    wire self.change edits.change
+    wire self.undo history.undo
+    wire self.save project.save
+    edge record edits.accepted history.record
+    edge update history.revision project.updated
+    edge compose project.snapshot resolve.snapshot
+    wire resolve.view self.view
+    wire project.dirty self.dirty
+
+    path commit {
+        step record
+        step update
+        step compose
+    }
+}

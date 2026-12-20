@@ -6,6 +6,14 @@ Imagine following a purchase from Checkout to Payments. Zoom into Payments to se
 
 The goal is to keep the architecture model in Git so teams can share component definitions and arrange their own views of the same system.
 
+## Explore Nuanced itself
+
+Open the [architecture walkthrough](example/nuanced/) and follow the flow that explains how the flow reader works. Select a component and choose **Code and docs** to find its Rust implementation in the source guide.
+
+```sh
+cargo run --locked -p nuanced-desktop -- example/nuanced --view editing --flow playback
+```
+
 ## Relax a Neon layout
 
 Open the [Neon atlas](example/neon/atlas/) with `cargo run --locked -p nuanced-desktop -- example/neon/atlas`. Shift-drag around the boxes inside Proxy, hold **R** and release when the rows line up. **Undo** restores the group in one step.
@@ -52,7 +60,7 @@ project directories. It reports problems on stderr and returns a nonzero
 exit code if any project fails.
 
 ```sh
-cargo run --locked -p nuanced-kdl --bin nuanced-check -- example/neon/atlas example/neon/format example/reactive example/operations example/rollout
+cargo run --locked -p nuanced-kdl --bin nuanced-check -- example/nuanced example/neon/atlas example/neon/format example/reactive example/operations example/rollout
 ```
 
 It loads the models and layouts, then checks request flows across all

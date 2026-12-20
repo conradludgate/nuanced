@@ -1,0 +1,18 @@
+nuanced "draft-1"
+template physics label="Relax selection" {
+    in start
+    out positions
+    component gesture "Selection" { in start; out scope }
+    component simulation "Fixed steps" { in scope; out scene }
+    component preview "Live preview" { in scene; out positions }
+
+    wire self.start gesture.start
+    edge scope gesture.scope simulation.scope
+    edge preview-frame simulation.scene preview.scene
+    wire preview.positions self.positions
+
+    path relax {
+        step scope
+        step preview-frame
+    }
+}

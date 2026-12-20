@@ -1,0 +1,7 @@
+nuanced "draft-1"
+template-layout lookup {
+    place query 24 60
+    place scan 224 60
+    place catalog 24 184
+    place usage 224 184
+}

@@ -1,0 +1,7 @@
+nuanced "draft-1"
+template-layout writer {
+    place patch 24 60
+    place verify 200 60
+    place check 376 60
+    place install 552 60
+}

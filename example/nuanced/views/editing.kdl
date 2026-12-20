@@ -1,0 +1,27 @@
+nuanced "draft-1"
+layout editing "Edit and redraw" {
+    hide files
+    hide loader
+    hide lookup
+    hide results
+    hide writer
+    hide disk
+    hide export
+    hide checkpoints
+    hide run
+    hide procedure
+    hide diff
+    hide provider
+    hide review
+
+    expand physics
+    expand reader
+    expand session
+    place user 0 240
+    place physics 260 0
+    place commands 0 444
+    place reader 432 384
+    place session 884 172
+    place geometry 1684 234
+    place canvas 1932 234
+}

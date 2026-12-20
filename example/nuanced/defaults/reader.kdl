@@ -1,0 +1,5 @@
+nuanced "draft-1"
+template-layout reader {
+    place steps 24 60
+    place reader 200 60
+}

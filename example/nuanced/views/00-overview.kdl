@@ -1,0 +1,23 @@
+nuanced "draft-1"
+layout overview "Nuanced" {
+    place files 0 60
+    place loader 260 60
+    place user 0 264
+    place commands 0 480
+    place physics 260 205
+    place reader 260 390
+    place session 540 266
+    place geometry 820 150
+    place canvas 1090 85
+    place export 1090 220
+    place writer 820 405
+    place disk 1090 405
+    place lookup 260 610
+    place results 540 610
+    place procedure 0 790
+    place run 260 790
+    place checkpoints 540 790
+    place provider 540 910
+    place review 820 850
+    place diff 1090 850
+}

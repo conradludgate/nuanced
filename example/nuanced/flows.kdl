@@ -1,0 +1,104 @@
+nuanced "draft-1"
+flow first-frame "Open this project and draw the first frame" {
+    step read
+    use loader.load
+    step open
+    step session.compose
+    step arrange
+    use geometry.build
+    step paint
+}
+
+flow export-image "Export from disk without a window" {
+    follow first-frame through=geometry.route
+    step render
+}
+
+flow relax "Release R and commit the selection" {
+    step hold
+    use physics.relax
+    step release
+    use session.commit
+    step arrange
+    use geometry.build
+    step paint
+}
+
+flow cancel "Cancel a preview with Escape" {
+    follow relax through=physics.preview-frame
+    stop "Discard the preview and rebuild from the unchanged layout"
+}
+
+flow model-edit "Apply a model edit and redraw" {
+    step edit
+    use session.commit
+    step arrange
+    use geometry.build
+    step paint
+}
+
+flow restore "Undo the last edit" {
+    step undo
+    step session.update
+    step session.compose
+    step arrange
+    use geometry.build
+    step paint
+}
+
+flow playback "Follow this flow in the reader" {
+    step follow
+    step reader.playback
+    step filter
+    step arrange
+    use geometry.build
+    step paint
+}
+
+flow save-layout "Save the active view" {
+    step save
+    step persist
+    use writer.prepare
+    step writer.stage
+    step publish
+}
+
+flow conflict "Another editor changed a file" {
+    follow save-layout through=writer.compare
+    stop "The files on disk changed. Keep local edits and stop before staging writes."
+}
+
+flow code-and-docs "Find the documentation for a selected component" {
+    step inspect
+    step lookup.discover
+    step references
+}
+
+flow catalogue "Find consumers of a template" {
+    step browse
+    step lookup.instances
+    step consumers
+}
+
+flow checkpoints "Compare migration checkpoints" {
+    step migration
+    step review.plan-frames
+    step review.show
+    step compare
+}
+
+flow allocation "Refresh rollout labels in an open review" {
+    step observe
+    step review.match-flags
+    step review.annotate
+    step compare
+}
+
+flow runbook "Bind roles and open a new run" {
+    step assign
+    step create
+    step migration
+    step review.plan-frames
+    step review.show
+    step compare
+}

@@ -1,0 +1,7 @@
+nuanced "draft-1"
+template-layout session {
+    place edits 24 62
+    place history 206 62
+    place project 388 170
+    place resolve 570 62
+}

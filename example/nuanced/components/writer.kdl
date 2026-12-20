@@ -1,0 +1,20 @@
+nuanced "draft-1"
+template writer label="Save project" {
+    in changes
+    out files
+    component patch "Source edits" { in changes; out candidate }
+    component verify "Round trip" { in candidate; out verified }
+    component check "Disk check" { in verified; out unchanged }
+    component install "Staged writes" { in unchanged; out files }
+
+    wire self.changes patch.changes
+    edge validate patch.candidate verify.candidate
+    edge compare verify.verified check.verified
+    edge stage check.unchanged install.unchanged
+    wire install.files self.files
+
+    path prepare {
+        step validate
+        step compare
+    }
+}
