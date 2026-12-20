@@ -24,6 +24,7 @@ The editor opens the first layout it finds in sorted project files. Without a sa
 | Double-click a group or click its plus or minus | Expand or collapse. The palette also offers this action for the selected group. |
 | Right-drag anywhere on the canvas or left-drag the background | Pan the diagram |
 | Scroll, click Fit | Zoom about the pointer, fit the diagram |
+| Drag between sibling port dots | Preview a connection and name it on release. In the layout inspector, adjust the anchor instead. |
 | Drag a component, press Escape during a drag | Move it or cancel the move |
 | Search for “engine” in the palette | Switch between the built-in layered layout and Graphlay for generated positions |
 | Commands → Hide component, Hide edge or Hide wire | Hide the selection or one of its connections in this view |

@@ -2,6 +2,7 @@ mod export;
 use gpui::{prelude::*, *};
 use nuanced_core::{Camera, Layered, Layout, LayoutEngine, Point as XY, Scene, parent, pt};
 use nuanced_kdl::{ModelEdit, Project};
+mod connect;
 mod flows;
 mod model;
 mod review;
@@ -141,6 +142,7 @@ fn viewport(w: &Window) -> XY {
 }
 
 enum Gesture {
+    Connect(connect::Drag),
     Pan {
         at: XY,
         origin: XY,
@@ -466,6 +468,9 @@ impl Editor {
         if self.inspect && self.inspect_click(p, e.click_count == 2) {
             return;
         }
+        if !self.inspect && !self.sketching && self.reader.is_none() && self.begin_connection(at) {
+            return;
+        }
         self.selected = self.scene.hit(p).map(str::to_owned);
         if let Some(id) = self.selected.clone() {
             let r = self.scene.boxes[&id];
@@ -490,10 +495,14 @@ impl Editor {
         }
     }
     fn motion(&mut self, p: XY) {
-        if !matches!(self.gesture, None | Some(Gesture::Pan { .. })) {
+        if !matches!(
+            self.gesture,
+            None | Some(Gesture::Pan { .. } | Gesture::Connect(_))
+        ) {
             self.routes.take();
         }
         match &self.gesture {
+            Some(Gesture::Connect(_)) => self.update_connection(p),
             Some(Gesture::Pan { at, origin, .. }) => self.camera.origin = *origin + (p - *at),
             Some(Gesture::Move { id, at, start }) => {
                 let base = self.before_drag.as_ref().unwrap();
@@ -551,6 +560,7 @@ impl Editor {
         self.motion(xy(e.position));
         let before = self.before_drag.take();
         match self.gesture.take() {
+            Some(Gesture::Connect(drag)) => self.finish_connection(drag),
             Some(Gesture::Anchor(port, ..)) => {
                 if self.scene.anchors.get(&port) != self.resolved.anchors.get(&port) {
                     let value = self.scene.anchors[&port];

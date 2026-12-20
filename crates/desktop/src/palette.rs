@@ -28,6 +28,7 @@ enum Choice {
 
 #[derive(Clone, Copy)]
 enum Prompt {
+    Edge,
     Export,
     Model(Command),
     Publish,
@@ -36,6 +37,7 @@ enum Prompt {
 impl Prompt {
     fn hint(self) -> &'static str {
         match self {
+            Self::Edge => "Name this connection. Enter to add it or Escape to cancel.",
             Self::Export => "New .svg or .png path, relative to the launch directory or absolute",
             Self::Model(command) => command.hint(),
             Self::Checkpoint => {
@@ -49,6 +51,7 @@ impl Prompt {
 pub struct Palette {
     query: String,
     prompt: Option<Prompt>,
+    endpoints: Option<(String, String)>,
     title: String,
     scroll: ScrollHandle,
     error: String,
@@ -366,6 +369,16 @@ impl Editor {
                 let command = p.prompt.unwrap();
                 let text = p.query.clone();
                 let result = match command {
+                    Prompt::Edge => {
+                        let (from, to) = p.endpoints.as_ref().unwrap().clone();
+                        let key = text.trim().to_string();
+                        self.project
+                            .edit_model(ModelEdit::Connect { key, from, to })
+                            .map(|()| {
+                                self.rebuild();
+                                self.status = "Connection added   ·   Save to write changes".into();
+                            })
+                    }
                     Prompt::Export => self.export_image(text.trim(), cx),
                     Prompt::Model(command) => self.submit_model(command, &text, w),
                     Prompt::Checkpoint => {
@@ -435,6 +448,14 @@ impl Palette {
             .clone()
     }
 
+    pub fn edge(from: String, to: String) -> Self {
+        Self {
+            title: format!("{from} → {to}"),
+            prompt: Some(Prompt::Edge),
+            endpoints: Some((from, to)),
+            ..Self::empty()
+        }
+    }
     pub fn publish() -> Self {
         Self {
             prompt: Some(Prompt::Publish),
@@ -454,6 +475,7 @@ impl Palette {
             query: String::new(),
             selected: 0,
             prompt: None,
+            endpoints: None,
             title: String::new(),
             targets: vec![],
             references: vec![],

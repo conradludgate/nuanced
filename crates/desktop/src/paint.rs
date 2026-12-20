@@ -616,6 +616,37 @@ impl Editor {
                 }
             }
         }
+        if let Some(Gesture::Connect(drag)) = &self.gesture {
+            let source = cam.screen(s.anchor(m, &drag.start));
+            let target = drag
+                .target
+                .as_ref()
+                .map_or(drag.cursor, |p| cam.screen(s.anchor(m, p)));
+            let color = if drag.target.is_some() {
+                TEAL
+            } else {
+                0x5478a0
+            };
+            let (a, end) = if drag.start.output {
+                (source, target)
+            } else {
+                (target, source)
+            };
+            let lead = ((end.x - a.x).abs() * 0.45).clamp(22., 130.);
+            let mut path = PathBuilder::stroke(px(2.5));
+            path.move_to(pixel(a));
+            path.cubic_bezier_to(
+                pixel(end),
+                pixel(a + pt(lead, 0.)),
+                pixel(end - pt(lead, 0.)),
+            );
+            if let Ok(path) = path.build() {
+                b.w.paint_path(path, rgb(color));
+            }
+            for p in [a, end] {
+                b.rect(p - pt(6., 6.), pt(12., 12.), 6., color, WHITE);
+            }
+        }
         b.rect(pt(0., 0.), pt(size.x, 64.), 0., INK, INK);
         for i in 0..3 {
             let h = [12., 24., 18.][i];
@@ -671,7 +702,9 @@ impl Editor {
                     names.iter().cloned().collect::<Vec<_>>().join(", ")
                 )
             });
-        let status = if self.ctrl {
+        let status = if matches!(self.gesture, Some(Gesture::Connect(_))) {
+            self.status.as_str()
+        } else if self.ctrl {
             "Ctrl-click a highlighted component to open its template"
         } else if let Some(message) = &dependency {
             message

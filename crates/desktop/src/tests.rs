@@ -1450,3 +1450,58 @@ fn change_and_remove_an_instance_attribute_from_commands(cx: &mut TestAppContext
         assert_eq!(v.project.model.nodes["proxy-b"].attributes["shard"], "b")
     });
 }
+
+// r[verify model.edit]
+#[gpui::test]
+fn drag_ports_in_either_direction_then_name_or_cancel(cx: &mut TestAppContext) {
+    let d = tempfile::tempdir().unwrap();
+    fs::write(d.path().join("model.kdl"),"nuanced draft-1\ncomponent source { out emit }\ncomponent sink { in accept }\nlayout diagram\n").unwrap();
+    let project = Project::open(d.path()).unwrap();
+    let (v, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(cx, "ctrl-shift-p f i t enter");
+    let (a, b) = v.read_with(cx, |v, _| {
+        let port = |node: &str, name: &str, output| {
+            v.camera.screen(v.scene.anchor(
+                &v.project.model,
+                &nuanced_core::Port {
+                    node: node.into(),
+                    name: name.into(),
+                    output,
+                },
+            ))
+        };
+        (port("source", "emit", true), port("sink", "accept", false))
+    });
+    drag(cx, a, b);
+    v.read_with(cx, |v, _| {
+        assert!(v.palette.is_some());
+        assert!(!v.project.dirty())
+    });
+    keys(cx, "escape");
+    drag(cx, a, a + pt(50., -25.));
+    v.read_with(cx, |v, _| {
+        assert!(v.palette.is_none());
+        assert!(!v.project.dirty())
+    });
+    drag(cx, b, a);
+    keys(cx, "s o u r c e enter");
+    v.read_with(cx, |v, _| {
+        assert!(v.palette.is_some());
+        assert!(!v.project.dirty())
+    });
+    keys(
+        cx,
+        "backspace backspace backspace backspace backspace backspace s e n d enter",
+    );
+    v.read_with(cx, |v, _| {
+        let link = &v.project.model.links[0];
+        assert_eq!(link.name, "send");
+        assert_eq!(link.from.node, "source");
+        assert_eq!(link.to.node, "sink");
+        assert_eq!(v.project.history_len(HistoryDirection::Undo), 1);
+    });
+    keys(cx, "ctrl-s ctrl-z");
+    assert_eq!(Project::open(d.path()).unwrap().model.links.len(), 1);
+    v.read_with(cx, |v, _| assert!(v.project.model.links.is_empty()));
+}

@@ -20,6 +20,19 @@ A fork takes a snapshot of the template definition and its current authored defa
 
 Ctrl-click Proxy A or choose **Edit template gateway**. Add a component in that tab. Every instance still using gateway reflects the change before save. If you select a nested child in a consuming view, **Open owning template** takes you to the document where its structure is defined. Dragging the child in the consuming view only changes its placement there.
 
+## Connect ports on the canvas
+
+In a model or template tab, drag from a visible output dot to a sibling
+input dot, or begin at the input. The preview snaps to the nearest
+compatible port and turns teal. Release, type the edge key, and press
+Enter. A duplicate key leaves the prompt open. Escape or dropping on
+empty space cancels. Undo removes the new connection in one step.
+
+This gesture works on direct children of the open document. Open the
+owning template to connect its children. Right-drag still pans over
+ports. In the layout inspector a left drag adjusts the anchor. Close
+the inspector, flow reader or sketch before drawing a new connection.
+
 ## Command reference
 
 Select the command, type its arguments and press Enter. Escape cancels the prompt. Keys in these examples are local to the current model or template. A label can contain spaces.
@@ -63,7 +76,7 @@ Older projects with loose top-level components and edges still work. A layout wi
 
 **Save** writes the active tab's structural edits and layout changes. A different view can display those structural edits and remain clean. **Save all** also includes pending changes from other tabs. If a connection uses an unsaved port from another tab or a tab edits a new fork, save the prerequisite first or use Save all. The editor reparses the candidate and checks disk contents before publishing. Failed edits and saves preserve the previous draft.
 
-Undo and redo follow the originating tab across saves. Saving an undo writes the reversal and keeps redo available until a new edit in that tab. Reopening the project starts a fresh history. Delete, stable-key renaming, extraction, and direct port-to-port dragging are future work. Use KDL for those edits and reopen the project.
+Undo and redo follow the originating tab across saves. Saving an undo writes the reversal and keeps redo available until a new edit in that tab. Reopening the project starts a fresh history. Delete, stable-key renaming and extraction are future work. Use KDL for those edits and reopen the project.
 
 Tracey tracks this work under `model.views`, `model.edit`, `model.template.edit` and `model.fork`.
 
