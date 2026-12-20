@@ -272,7 +272,10 @@ impl Editor {
         let Some((name, key)) = self.project.canonical() else {
             return;
         };
-        let key = key.to_owned();
+        let (name, key) = (name.to_owned(), key.to_owned());
+        self.open_checkpoint(&name, Some(&key), w)
+    }
+    pub fn open_checkpoint(&mut self, name: &str, key: Option<&str>, w: &Window) {
         let Some(i) = self
             .project
             .migration_names()
@@ -283,6 +286,7 @@ impl Editor {
             return;
         };
         self.review_action(Command::Open(i), w);
+        let Some(key) = key else { return };
         if let Some(r) = &mut self.review {
             for (index, path) in r.migration.paths.iter().enumerate() {
                 if let Some(position) = path

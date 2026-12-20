@@ -31,11 +31,15 @@ pub struct Startup {
     pub render_stdio: bool,
     pub export: Option<std::path::PathBuf>,
     pub flow: Option<String>,
+    pub migration: Option<(String, Option<String>)>,
 }
 
 // r[impl desktop.files]
 pub fn startup() -> Result<Startup> {
-    let mut args = std::env::args_os().skip(1).peekable();
+    parse(std::env::args_os().skip(1))
+}
+fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Startup> {
+    let mut args = args.peekable();
     let path = if args
         .peek()
         .is_some_and(|s| !s.to_string_lossy().starts_with("--"))
@@ -45,6 +49,7 @@ pub fn startup() -> Result<Startup> {
         "example/neon/format".into()
     };
     let mut allocations = None;
+    let mut migration = None;
     let mut view = None;
     let mut export = None;
     let mut flow = None;
@@ -63,13 +68,14 @@ pub fn startup() -> Result<Startup> {
                 allocations = Some(std::path::PathBuf::from(value))
             }
             Some("--export") if export.is_none() => export = Some(std::path::PathBuf::from(value)),
+            Some("--migration") if migration.is_none() => migration = Some(string()?.to_owned()),
             Some("--flow") if flow.is_none() => flow = Some(string()?.to_owned()),
             _ => anyhow::bail!("Unknown or repeated argument {}", option.to_string_lossy()),
         }
     }
     ensure!(
-        flow.is_none() || export.is_some(),
-        "--flow requires --export"
+        migration.is_none() || (flow.is_none() && export.is_none()),
+        "--migration cannot be combined with --flow or --export"
     );
     ensure!(
         (!render_stdio && allocations.is_none()) || export.is_none(),
@@ -81,7 +87,23 @@ pub fn startup() -> Result<Startup> {
             .switch(name)
             .with_context(|| format!("Unknown layout {name}"))?;
     }
+    let migration = migration
+        .map(|target| -> Result<_> {
+            let (name, key) = target
+                .split_once('/')
+                .map_or((target.as_str(), None), |(a, b)| (a, Some(b.to_string())));
+            let review = project.migration(name)?;
+            if let Some(k) = &key {
+                ensure!(
+                    review.checkpoints.iter().any(|c| c.key == *k),
+                    "Unknown checkpoint {k}"
+                );
+            }
+            Ok((name.to_owned(), key))
+        })
+        .transpose()?;
     Ok(Startup {
+        migration,
         allocations,
         project,
         frame_focus: view.is_some(),
@@ -164,6 +186,31 @@ mod tests {
             "nuanced://view/a#b",
         ] {
             assert!(decode(invalid).is_err());
+        }
+    }
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::parse;
+    fn args(s: &str) -> impl Iterator<Item = std::ffi::OsString> + '_ {
+        s.split_whitespace().map(Into::into)
+    }
+    #[test]
+    fn explicit_checkpoint_and_incompatible_options() {
+        let root = "../../example/rollout";
+        let a = parse(args(&format!(
+            "{root} --migration cutover/split --allocations example.flags"
+        )))
+        .unwrap();
+        assert_eq!(a.migration, Some(("cutover".into(), Some("split".into()))));
+        for tail in [
+            "--migration cutover/missing",
+            "--migration cutover --flow foo",
+            "--export out.svg --migration cutover",
+            "--view traffic --view traffic",
+        ] {
+            assert!(parse(args(&format!("{root} {tail}"))).is_err());
         }
     }
 }

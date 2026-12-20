@@ -14,6 +14,10 @@ Run from the repository root with Rust 1.100 and the GPUI platform dependencies.
 cargo run --locked -p nuanced-desktop -- example/neon/format
 ```
 
+For direct navigation, append `--flow pooled`, `--flow proxy-b.direct`
+or `--migration websocket/integrated`. Pass `--help` as the first
+argument to list the available options.
+
 ![Two Proxy instances reach the same compute through pooled and direct ports](docs/connection-study.png)
 
 The editor opens the first layout it finds in sorted project files. Without a saved layout it generates a collapsed view. Try moving the connector inside Proxy A, collapsing Proxy A while Compute stays open and expanding it again.
@@ -43,7 +47,7 @@ project directories. It reports problems on stderr and returns a nonzero
 exit code if any project fails.
 
 ```sh
-cargo run --locked -p nuanced-kdl --bin nuanced-check -- example/neon/format example/reactive example/operations
+cargo run --locked -p nuanced-kdl --bin nuanced-check -- example/neon/format example/reactive example/operations example/rollout
 ```
 
 It loads the models and layouts, then checks request flows across all
@@ -218,10 +222,10 @@ to the editor with its existing selection and undo history. Stepping through rev
 ### Watch a configured rollout
 
 ```sh
-cargo run --locked -p nuanced-desktop -- example/rollout --allocations example/rollout/live.flags
+cargo run --locked -p nuanced-desktop -- example/rollout --migration cutover/split --allocations example/rollout/live.flags
 ```
 
-Choose **Review migration cutover**, then **split**. The diagram shows
+The app opens directly at the **split** checkpoint. The diagram shows
 the percentage assigned to each route. The panel identifies the eligible
 population. Try changing the external snapshot to
 `flag handler old=65 new=35`. The desktop polls once a second and

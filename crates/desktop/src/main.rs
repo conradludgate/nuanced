@@ -39,7 +39,24 @@ impl TestTarget for Div {
 }
 
 fn main() -> anyhow::Result<()> {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == "--help" || a == "-h")
+    {
+        println!(
+            "Nuanced [PROJECT] [OPTIONS]
+    --view NAME        Open a named view
+    --link URL         Open a local layout link
+    --flow NAME        Follow a flow or instance.example
+    --migration NAME[/CHECKPOINT]   Open historical review
+    --allocations FILE Watch a provider's local rollout snapshot
+    --export FILE      Write a new SVG or PNG without opening a window
+    --render-stdio     Accept read-only render requests on stdin"
+        );
+        return Ok(());
+    }
     let sharing::Startup {
+        migration,
         project,
         allocations,
         frame_focus,
@@ -50,6 +67,7 @@ fn main() -> anyhow::Result<()> {
     if let Some(path) = export {
         return export::headless(&project, &path, flow.as_deref());
     }
+    let flow = flow.as_deref().map(|key| project.flow(key)).transpose()?;
     gpui_platform::application().run(move |cx| {
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -70,7 +88,13 @@ fn main() -> anyhow::Result<()> {
             move |w, cx| {
                 let editor = cx.new(|cx| {
                     let mut editor = Editor::new(project, w, cx);
-                    if frame_focus {
+                    if let Some((name,key))=migration {
+                        editor.open_checkpoint(&name,key.as_deref(),w);
+                    }else if let Some(flow)=flow{
+                        editor.start_flow(flow);
+                        editor.rebuild();
+                        editor.action(Action::Fit,w);
+                    }else if frame_focus {
                         editor.frame_focus(w);
                     } else if editor.project.recovery_paths().is_empty(){
                         editor.open_reference(w);
