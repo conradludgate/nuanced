@@ -34,6 +34,26 @@ For an initial native timing check, run `NUANCED_MEASURE_PAN=1 cargo run --locke
 
 These are CPU measurements. They exclude GPU readback, display pacing and input latency. The fixture has regular straight wires and a small source catalogue. Measuring real frame rates with crowded diagrams and a large catalogue is still open.
 
+### Additional models
+
+Run the same probe with a larger repository from the Nix shell.
+
+```sh
+NUANCED_SCALE_MODELS=200 cargo test --release --locked -p nuanced-desktop large_canvas -- --ignored --nocapture
+```
+
+Each additional file declares 25 instances of the 40-stage template, for
+205,000 more projected components across 200 models. This stresses graph
+expansion and save validation with shared definitions. A repository with
+205,000 distinct declarations would require more parsing.
+
+In a headless Linux release run the project opened in 258 ms. Three saves of
+a single placement took 5.83, 4.15 and 3.89 ms after reusing unchanged
+projections, down from 318, 235 and 228 ms on the same fixture. The active
+canvas had 241 visible boxes. Median CPU times for pan, zoom and drag were
+1.05, 1.06 and 2.76 ms. These measurements exclude GPU readback and display
+pacing. They cannot establish sustained frame rate.
+
 ## Request and migration checks
 
 The [flow tests](../crates/kdl/tests/flows.rs) exercise template paths,

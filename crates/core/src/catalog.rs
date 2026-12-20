@@ -3,7 +3,7 @@
 use super::*;
 use std::sync::Arc;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Definition {
     pub label: Option<String>,
     pub inputs: Vec<String>,
@@ -13,7 +13,7 @@ pub struct Definition {
     pub paths: BTreeMap<String, Vec<String>>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Component {
     pub key: String,
     pub label: Option<String>,
@@ -24,7 +24,7 @@ pub struct Component {
     pub origin: Option<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Connection {
     /// Boundary wires have no edge key.
     pub key: Option<String>,
@@ -61,6 +61,43 @@ impl Catalog {
             catalog.rebuild(&name)?;
         }
         Ok(catalog)
+    }
+
+    /// Reuse a projection only when its definition and all its templates
+    /// match. The reverse index includes indirect consumers.
+    // r[impl workspace.incremental]
+    pub fn reloaded(&self, definitions: BTreeMap<String, Definition>) -> Result<Self, String> {
+        let mut next = self.clone();
+        let mut affected = BTreeSet::new();
+        for key in self.definitions.keys() {
+            if !definitions.contains_key(key) {
+                next.definitions.remove(key);
+                next.graphs.remove(key);
+                for users in next.consumers.values_mut() {
+                    users.remove(key);
+                }
+                affected.insert(key.clone());
+            }
+        }
+        for (key, definition) in definitions {
+            if self.definitions.get(&key).map(Arc::as_ref) != Some(&definition) {
+                affected.insert(key.clone());
+                next.definitions.insert(key, Arc::new(definition));
+            }
+        }
+        for key in affected.clone() {
+            if let Some(template) = key.strip_prefix('@')
+                && let Some(users) = self.consumers.get(template)
+            {
+                affected.extend(users.iter().cloned());
+            }
+        }
+        for key in affected {
+            if next.definitions.contains_key(&key) {
+                next.rebuild(&key)?;
+            }
+        }
+        Ok(next)
     }
 
     pub fn same_graphs(&self, other: &Self) -> bool {
@@ -450,7 +487,25 @@ mod tests {
             },
         );
         defs.insert("other".to_owned(), Definition::default());
-        let initial = Catalog::new(defs).unwrap();
+        let initial = Catalog::new(defs.clone()).unwrap();
+        let same = initial.reloaded(defs.clone()).unwrap();
+        assert!(Arc::ptr_eq(
+            same.graph("region").unwrap(),
+            initial.graph("region").unwrap()
+        ));
+        let mut missing = defs.clone();
+        missing.remove("@leaf");
+        assert!(initial.reloaded(missing).is_err());
+        defs.get_mut("@leaf").unwrap().components.push(Component {
+            key: "new".into(),
+            ..Default::default()
+        });
+        let reloaded = initial.reloaded(defs.clone()).unwrap();
+        assert!(reloaded.same_graphs(&Catalog::new(defs).unwrap()));
+        assert!(Arc::ptr_eq(
+            reloaded.graph("other").unwrap(),
+            initial.graph("other").unwrap()
+        ));
         let changed = initial
             .edited(
                 "@leaf",

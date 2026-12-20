@@ -136,11 +136,11 @@ impl Project {
             let text = fs::read_to_string(&path).with_context(|| path.display().to_string())?;
             documents.replace(path, text)?;
         }
-        Self::load(root, documents)
+        Self::load(root, documents, None)
     }
 
     // r[impl model.views]
-    fn load(root: &Path, documents: Sources) -> Result<Self> {
+    fn load(root: &Path, documents: Sources, previous: Option<&Catalog>) -> Result<Self> {
         let mut templates = BTreeMap::new();
         let mut roots = BTreeMap::<String, Vec<Def>>::new();
         let mut bindings = BTreeMap::new();
@@ -195,7 +195,11 @@ impl Project {
                 .map(str::to_owned);
             definitions.insert(format!("@{t}"), def);
         }
-        let catalog = Catalog::new(definitions).map_err(anyhow::Error::msg)?;
+        let catalog = match previous {
+            Some(cache) => cache.reloaded(definitions),
+            None => Catalog::new(definitions),
+        }
+        .map_err(anyhow::Error::msg)?;
         let models = catalog.views(&bindings).map_err(anyhow::Error::msg)?;
         let (mut others, name) = layouts::read(&documents, &models)?;
         for view in others.keys().filter(|k| !k.starts_with('@')) {

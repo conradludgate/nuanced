@@ -376,7 +376,7 @@ impl Project {
         };
         let prepare = || -> Result<_> {
             let source = self.replay(revision)?;
-            let base = Self::load(&self.root, source)?;
+            let base = Self::load(&self.root, source, Some(&self.initial_catalog))?;
             let mut views = base.originals.clone();
             ensure!(
                 views.contains_key(&self.name),
@@ -474,7 +474,7 @@ impl Project {
         };
         let files = patch(&self.files)?;
         let baseline = patch(&self.initial_files)?;
-        let mut saved = Self::load(&self.root, files.clone())?;
+        let mut saved = Self::load(&self.root, files.clone(), Some(&self.initial_catalog))?;
         check(&mut saved)?;
         storage::publish(&self.root, &self.files.text, &files.text)?;
         self.files = Arc::new(files);

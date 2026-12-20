@@ -92,7 +92,11 @@ Start with synchronous pure layout on small fixtures. Read and parse files off t
 
 ## Shared model edits
 
-A `model` key selects a resolved graph. Views referencing the same key share an immutable Rust `Arc<Model>` for that revision. Each template has its own local graph. The core catalog stores unexpanded definitions and a reverse index of template consumers. A structural command creates a candidate definition and resolves its graph and any consuming graphs. Unrelated views retain their existing graph allocations. Only a valid candidate replaces the current workspace. Projection is still synchronous.
+A `model` key selects a resolved graph. Views referencing the same key share an immutable Rust `Arc<Model>` for that revision. Each template has its own local graph. The core catalog stores unexpanded definitions and a reverse index of template consumers. A structural command creates a candidate definition and resolves its graph and any consuming graphs. Unrelated views retain their existing graph allocations. Only a valid candidate replaces the current workspace. During save validation,
+the adapter decodes declarations from the candidate source. The catalogue
+reuses a graph when its definition and all dependent templates still match
+the session baseline. A removed template also invalidates its previous
+consumers. Projection is still synchronous.
 
 The [history](../crates/core/src/history.rs) records layout deltas and structural operations in one stack per document. Each structural operation has a stable position in the shared timeline, with separate flags for its current and saved states. Undo and redo validate the prospective state before moving an entry between stacks. A failed step stays available for retry. Closing and reopening the project ends the history.
 

@@ -3,7 +3,7 @@
 use super::*;
 use std::{fmt::Write, time::Instant};
 
-fn fixture() -> anyhow::Result<tempfile::TempDir> {
+fn fixture(unrelated: usize) -> anyhow::Result<tempfile::TempDir> {
     let dir = tempfile::tempdir()?;
     let mut model = String::from("nuanced draft-1\ntemplate lane {\n");
     for i in 0..40 {
@@ -25,19 +25,54 @@ fn fixture() -> anyhow::Result<tempfile::TempDir> {
     layout.push_str("}\n");
     fs::write(dir.path().join("model.kdl"), model)?;
     fs::write(dir.path().join("layout.kdl"), layout)?;
+    // A small declaration expands to 25 lanes and 1,000 leaf components.
+    // Keep all these graphs in the workspace, outside the active view.
+    for i in 0..unrelated {
+        let mut text = format!("nuanced draft-1\nmodel team{i} {{\n");
+        for lane in 0..25 {
+            writeln!(text, "    component lane{lane} template=lane")?;
+        }
+        writeln!(text, "}}\nlayout team{i} model=team{i}")?;
+        fs::write(dir.path().join(format!("team{i}.kdl")), text)?;
+    }
     Ok(dir)
 }
 
 #[test]
 #[ignore = "requires a headless GPUI renderer and fonts"]
 fn large_canvas() -> anyhow::Result<()> {
-    let dir = fixture()?;
+    let unrelated = std::env::var("NUANCED_SCALE_MODELS").map_or(Ok(0), |s| s.parse::<usize>())?;
+    let dir = fixture(unrelated)?;
     let mut cx = HeadlessAppContext::with_platform(
         gpui_platform::current_platform(true).text_system(),
         std::sync::Arc::new(()),
         gpui_platform::current_headless_renderer,
     );
-    let project = Project::open(dir.path())?;
+    let start = Instant::now();
+    let mut project = Project::open(dir.path())?;
+    eprintln!(
+        "Open {} additional instances in {unrelated} other models: {:?}",
+        unrelated * 1025,
+        start.elapsed()
+    );
+    if unrelated > 0 {
+        assert_eq!(project.names().len(), unrelated + 2);
+        project.switch(&format!("team{}", unrelated - 1))?;
+        assert_eq!(project.model.nodes.len(), 1026);
+        project.switch("load")?;
+        for i in 0..3 {
+            project.edit_layout(|l| {
+                l.places.insert("lane0".into(), pt(i as f32, 80.));
+            })?;
+            let start = Instant::now();
+            project.save()?;
+            eprintln!("Layout save {}: {:?}", i + 1, start.elapsed());
+        }
+        for _ in 0..3 {
+            project.step_history(nuanced_core::Direction::Undo)?;
+        }
+        project.save()?;
+    }
     let win = cx.open_window(size(px(1280.), px(780.)), |w, cx| {
         cx.new(|cx| Editor::new(project, w, cx))
     })?;
