@@ -1,26 +1,47 @@
 nuanced "draft-1"
 layout inspection "Look up references and compare checkpoints" {
     hide files
-    hide loader
     hide user
+    hide loader
     hide physics
     hide reader
-    hide session
-    hide geometry
+    hide tabs
+    hide cache
     hide canvas
     hide export
     hide writer
     hide disk
+    hide desktop
+    hide adapter
+    hide core
+    hide resvg
+    hide tempfile
+    hide fastrand
+    hide async-channel
+    hide gpui
+    hide gpui-platform
+    hide anyhow
+    hide percent-encoding
+    hide kdl
+    hide uuid
+    hide graphlay
+    hide kasuari
+    hide-wire lookup scan.module self.module
+    hide-wire review plan.module self.module
+    hide-edge save
+    hide-edge arrange
 
     expand lookup
     expand review
-    place commands 0 154
+    place commands 0 158
     place lookup 260 32
     place results 736 154
-    place procedure 0 450
-    place run 242 450
-    place checkpoints 484 450
-    place provider 484 574
-    place review 736 390
-    place diff 1420 512
+    place session 272 442
+    place procedure 272 586
+    place run 550 508
+    place checkpoints 814 508
+    place provider 814 642
+    place review 1100 448
+    place geometry 1350 256
+    place diff 1790 570
 }

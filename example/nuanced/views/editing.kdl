@@ -2,17 +2,46 @@ nuanced "draft-1"
 layout editing "Edit and redraw" {
     hide files
     hide loader
-    hide lookup
-    hide results
+    hide tabs
+    hide export
     hide writer
     hide disk
-    hide export
-    hide checkpoints
-    hide run
+    hide lookup
+    hide results
     hide procedure
+    hide run
+    hide checkpoints
     hide diff
     hide provider
     hide review
+    hide desktop
+    hide adapter
+    hide core
+    hide resvg
+    hide tempfile
+    hide fastrand
+    hide async-channel
+    hide gpui
+    hide gpui-platform
+    hide anyhow
+    hide percent-encoding
+    hide kdl
+    hide uuid
+    hide graphlay
+    hide kasuari
+    hide-wire physics simulation.module self.module
+    hide-wire reader steps.module self.module
+    hide-wire session project.module self.module
+    hide-wire session history.module self.history-crate
+    hide-wire reader reader.module self.ui-crate
+    hide-edge save
+    hide-edge start-run
+    hide-wire session self.start project.start
+    hide-wire session self.tab project.tab
+    hide-wire session self.open project.open
+    hide-wire session self.save project.save
+    hide-wire session project.active self.active
+    hide-wire session project.dirty self.dirty
 
     expand physics
     expand reader
@@ -21,7 +50,8 @@ layout editing "Edit and redraw" {
     place physics 260 0
     place commands 0 444
     place reader 432 384
-    place session 884 172
-    place geometry 1684 234
-    place canvas 1932 234
+    place session 980 172
+    place geometry 1780 234
+    place cache 2028 234
+    place canvas 2276 234
 }

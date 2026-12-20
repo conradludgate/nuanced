@@ -1,15 +1,18 @@
 nuanced "draft-1"
 template loader label="Project loader" {
     in text
-    out ready
-    component sources "KDL parser" { in text; out documents }
-    component catalog "Model catalog" { in definitions; out models }
+    out ready roles module model-crate
+    component sources "KDL parser" { in text; out documents roles module }
+    component catalog "Model catalog" { in definitions; out models module }
     component layouts "View bindings" { in models; out project }
+    wire sources.module self.module
+    wire catalog.module self.model-crate
 
     wire self.text sources.text
     edge definitions sources.documents catalog.definitions
     edge bind catalog.models layouts.models
     wire layouts.project self.ready
+    wire sources.roles self.roles
 
     path load {
         step definitions

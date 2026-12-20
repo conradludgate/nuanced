@@ -8,14 +8,23 @@ cargo run --locked -p nuanced-desktop -- example/nuanced --view editing --flow p
 
 Step from **Command palette** through **Flow playback** to **Live workspace**. Double-click **Scene layout** to expose the placement and routing steps. Toggle the reader's filter to watch the same projection change on screen.
 
-## Six ways into the model
+## Four perspectives on one model
 
-Open a layout from **Commands** or pass its name with `--view`. Use **Follow flow** or `--flow` for the walkthroughs.
+Use **Commands** to open another layout or pass its key with `--view`. The existing `overview` and `expanded` keys still work.
 
-| View | Flows | What to watch |
+| Perspective | Layout key | What to look for |
 | --- | --- | --- |
-| `overview` | All flows | The workspace feeds both the scene and the save path. The lower rows cover discovery and migration review. |
-| `expanded` | All flows | All eight templates open together. Try relaxing the whole diagram. |
+| [Architecture](views/architecture.kdl) | `architecture` | Read left to right from selected modules to their crates and direct dependencies. Flow reader belongs to desktop, while Flow resolver belongs to core. |
+| [Runtime](views/runtime.kdl) | `runtime` | Follow `switch-tab`, `camera` or `relax`. The active document, tab camera and cached routes have different lifetimes. |
+| [Workflows](views/00-overview.kdl) | `overview` | Follow `runbook` from the command palette through role binding, checkpoint creation and the shared layout engine. Expand Scene layout to see the same router used by `first-frame`. |
+| [Everything](views/expanded.kdl) | `expanded` | Inspect all eight open templates alongside the three workspace crates and twelve direct external libraries. |
+
+The runbook has two inputs. Follow `roles` to see where the procedure comes from, then `runbook` to see the active model supply the bindings. Both paths meet at Start run.
+
+### Focused walkthroughs
+
+| Layout | Flows | What to watch |
+| --- | --- | --- |
 | `frame` | `first-frame`, `export-image` | The same geometry reaches either the canvas or a file. |
 | `editing` | `playback`, `model-edit`, `relax`, `cancel`, `restore` | A preview can disappear before it reaches history. Undo starts from a recorded change. |
 | `saving` | `save-layout`, `conflict` | Compare a successful write with the stop at the disk check. |
@@ -33,7 +42,16 @@ cargo run --release --locked -p nuanced-desktop -- example/nuanced --view expand
 
 With nothing selected, choose **Relax layout** in the palette for 120 simulation steps. Watch **Fixed steps**, **Placement** and **Round trip** move towards their neighbours. Their starting offsets belong only to this view. **Undo** restores the whole diagram in one step.
 
-To capture both states with the headless GPUI renderer, run `cargo test --release --locked -p nuanced-desktop expanded_walkthrough -- --ignored --nocapture`. The screenshots land in `target/frames/nuanced-expanded.png` and `target/frames/nuanced-relaxed.png`.
+To capture both states with the headless GPUI renderer, run `cargo test --release --locked -p nuanced-desktop expanded_walkthrough -- --ignored --nocapture`. The test captures all four perspectives and the relaxed state in `target/frames/nuanced-*.png`. The overview capture selects the runbook flow.
+
+## What the views can express
+
+All layouts share component identities. [The walkthrough test](../../crates/kdl/tests/nuanced.rs) checks that switching views keeps the same model in memory. It checks the static links separately from the 17 flows.
+
+- **One parent per component.** The flow reader and resolver stay inside Flow playback. [Membership edges](dependencies.kdl) connect them to different crates. The architecture view can hide their siblings, but it cannot move them into crate containers. The remaining group headers and unused port dots are visible in the screenshot.
+- **Visibility is explicit.** The architecture layout lists the runtime edges and wires to hide. Adding a dependency requires hiding it in each operational view. A filter by relationship kind would let new edges inherit the intended visibility.
+- **All arrows look alike.** In Everything, module membership, Cargo dependencies and runtime traffic share a stroke. A line style per relationship would make that diagram easier to read.
+- **Flows are linear.** The two inputs to Start run need separate walkthroughs. The request for checkpoint layout and the returned frames are explicit edges, so both directions remain visible.
 
 ## How to read the arrows
 

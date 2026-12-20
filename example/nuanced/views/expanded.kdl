@@ -1,14 +1,14 @@
 nuanced "draft-1"
-layout expanded "Inside Nuanced" {
+layout expanded "Everything" {
+
     expand loader
-    expand physics
-    expand reader
     expand session
-    expand geometry
     expand writer
     expand lookup
+    expand reader
+    expand physics
+    expand geometry
     expand review
-
     place files 0 76
     place loader 254 0
     place user 0 470
@@ -17,21 +17,36 @@ layout expanded "Inside Nuanced" {
     place commands 0 750
     place reader 420 585
     place session 924 268
-
+    place tabs 960 66
     place geometry 1800 146
     place geometry.solve 200 94
-    place canvas 2610 159
-    place export 2588 302
+    place cache 2444 120
+    place canvas 2700 120
+    place export 2444 266
     place writer 1768 444
     place writer.verify 200 100
     place disk 2620 538
-
     place lookup 286 856
     place results 810 947
-    place procedure 1128 798
-    place run 1362 836
-    place checkpoints 1614 810
-    place provider 1586 962
+    place procedure 910 742
+    place run 1220 798
+    place checkpoints 1530 810
+    place provider 1530 962
     place review 1876 760
     place diff 2600 882
+    place desktop 640 1350
+    place adapter 1250 1450
+    place core 1910 1520
+    place gpui 960 1190
+    place gpui-platform 960 1304
+    place resvg 960 1418
+    place async-channel 960 1532
+    place fastrand 960 1646
+    place percent-encoding 960 1760
+    place anyhow 1610 1300
+    place tempfile 1610 1420
+    place kdl 1610 1540
+    place uuid 1610 1660
+    place graphlay 2310 1450
+    place kasuari 2310 1590
 }

@@ -3,14 +3,16 @@ nuanced "draft-1"
 // Sources and destinations show the same working tree at different times.
 component files "Project files" { out kdl }
 component user "Canvas input" { out relax edit undo }
-component commands "Command palette" { out follow save inspect browse }
+component commands "Command palette" { out follow save inspect browse start module }
 component loader template=loader
 component physics template=physics
 component reader template=reader
 component session template=session
 component geometry template=geometry
-component canvas "GPUI canvas" { in frame }
-component export "SVG or PNG" { in diagram }
+component tabs "Tab state" { out view camera }
+component cache "Route cache" { in routes; out frame }
+component canvas "GPUI canvas" { in frame camera; out module }
+component export "SVG or PNG" { in diagram; out module }
 component writer template=writer
 component disk "Saved files" { in kdl }
 
@@ -23,7 +25,10 @@ edge undo user.undo session.undo
 edge follow commands.follow reader.select
 edge filter reader.projection session.filter
 edge arrange session.view geometry.input
-edge paint geometry.frame canvas.frame
+edge activate tabs.view session.tab
+edge restore-camera tabs.camera canvas.camera
+edge cache-routes geometry.frame cache.routes
+edge paint cache.frame canvas.frame
 edge render geometry.diagram export.diagram
 edge save commands.save session.save
 edge persist session.dirty writer.changes
@@ -32,8 +37,8 @@ edge publish writer.files disk.kdl
 // Inspection and historical review can run without changing the working model.
 component lookup template=lookup
 component results "Search results" { in docs consumers }
-component procedure "Runbook roles" { out bindings }
-component run "Start run" { in bindings; out migration }
+component procedure "Runbook roles" { in definition; out bindings }
+component run "Start run" { in active bindings; out migration }
 component checkpoints "Migration KDL" { in run; out stages }
 component diff "Checkpoint diff" { in review }
 component provider "Rollout snapshot" { out file }
@@ -43,8 +48,13 @@ edge inspect commands.inspect lookup.selection
 edge browse commands.browse lookup.templates
 edge references lookup.docs results.docs
 edge consumers lookup.consumers results.consumers
+edge start-run commands.start session.start
+edge bind-run session.active run.active
+edge load-roles loader.roles procedure.definition
 edge assign procedure.bindings run.bindings
 edge create run.migration checkpoints.run
 edge migration checkpoints.stages review.stages
+edge plan-layout review.union geometry.union
+edge review-frames geometry.frames review.frames
 edge observe provider.file review.file
 edge compare review.frame diff.review

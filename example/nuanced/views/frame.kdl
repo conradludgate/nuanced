@@ -4,16 +4,38 @@ layout frame "From KDL to pixels" {
     hide commands
     hide physics
     hide reader
-    hide lookup
-    hide results
+    hide tabs
     hide writer
     hide disk
-    hide checkpoints
-    hide run
+    hide lookup
+    hide results
     hide procedure
+    hide run
+    hide checkpoints
     hide diff
     hide provider
     hide review
+    hide desktop
+    hide adapter
+    hide core
+    hide resvg
+    hide tempfile
+    hide fastrand
+    hide async-channel
+    hide gpui
+    hide gpui-platform
+    hide anyhow
+    hide percent-encoding
+    hide kdl
+    hide uuid
+    hide graphlay
+    hide kasuari
+    hide-wire loader sources.module self.module
+    hide-wire loader catalog.module self.model-crate
+    hide-wire geometry solve.module self.module
+    hide-wire loader sources.roles self.roles
+    hide-wire geometry self.union seed.union
+    hide-wire geometry router.frames self.frames
 
     expand loader
     expand geometry
@@ -21,6 +43,7 @@ layout frame "From KDL to pixels" {
     place loader 248 32
     place session 858 92
     place geometry 1100 32
-    place canvas 1710 32
+    place cache 1710 32
+    place canvas 1960 32
     place export 1710 156
 }

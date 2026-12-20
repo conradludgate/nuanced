@@ -2,18 +2,47 @@
 
 [nuanced-desktop](../../crates/desktop/src/main.rs) owns the GPUI editor and the export entry point. [nuanced-kdl](../../crates/kdl/src/lib.rs) manages project documents. [nuanced-core](../../crates/core/src/lib.rs) supplies the graph, history and geometry shared by those paths.
 
+## Crate dependencies
+<!-- documents: desktop -->
+<!-- documents: adapter -->
+<!-- documents: core -->
+
+The [desktop manifest](../../crates/desktop/Cargo.toml) depends on [nuanced-kdl](../../crates/kdl/Cargo.toml) and [nuanced-core](../../crates/core/Cargo.toml). The KDL crate also depends on core. The architecture view shows direct production dependencies and a selection of modules from each crate.
+
+## Desktop libraries
+<!-- documents: gpui -->
+<!-- documents: gpui-platform -->
+<!-- documents: resvg -->
+<!-- documents: async-channel -->
+
+[Startup](../../crates/desktop/src/main.rs) uses GPUI and its platform adapter. [PNG export](../../crates/desktop/src/export.rs) uses resvg. [Live export](../../crates/desktop/src/export/live.rs) uses async-channel to pass requests to the editor.
+
+## Flow selection and sharing
+<!-- documents: fastrand -->
+<!-- documents: percent-encoding -->
+
+[Example selection](../../crates/desktop/src/flows.rs) uses fastrand to pick an eligible flow. [View links](../../crates/desktop/src/sharing.rs) encode and decode names with percent-encoding.
+
+## Shared libraries
+<!-- documents: anyhow -->
+<!-- documents: tempfile -->
+
+Both desktop and KDL use anyhow for errors. [Export](../../crates/desktop/src/export.rs) and [project storage](../../crates/kdl/src/storage.rs) both stage files with tempfile. Each shared dependency has a single node.
+
 ## Project files and loader
+<!-- documents: kdl -->
+<!-- documents: uuid -->
 <!-- documents: files -->
 <!-- documents: @loader -->
 <!-- documents: @loader/sources -->
 
-[Project::open](../../crates/kdl/src/lib.rs) checks for recovery files and reads the KDL files in sorted order. Sources keeps the text and parsed documents together so later edits can address the original spans.
+[Project::open](../../crates/kdl/src/lib.rs) checks for recovery files and reads the KDL files in sorted order. The kdl library retains source spans. [Instance ID creation](../../crates/kdl/src/editing.rs) uses UUIDv7 on request.
 
 ## Model catalog and view bindings
 <!-- documents: @loader/catalog -->
 <!-- documents: @loader/layouts -->
 
-[Catalog](../../crates/core/src/catalog.rs) resolves definitions and template instances. The [layout reader](../../crates/kdl/src/layouts.rs) binds saved views to models. All five views here use the same anonymous model.
+[Catalog](../../crates/core/src/catalog.rs) resolves definitions and template instances. The [layout reader](../../crates/kdl/src/layouts.rs) binds saved views to models. Every view uses the same anonymous model.
 
 ## Canvas and commands
 <!-- documents: user -->
@@ -35,6 +64,12 @@ The [desktop session](../../crates/desktop/src/relax.rs) captures the selection 
 
 [Project edits](../../crates/kdl/src/editing.rs) check the proposed change and use [history](../../crates/core/src/history.rs) to record it. A group relaxation produces one layout change. Undo applies the previous revision.
 
+## Tab state and cached routes
+<!-- documents: tabs -->
+<!-- documents: cache -->
+
+[Tab activation](../../crates/desktop/src/tabs.rs) switches the active project document and restores the camera and selection. [Editor::routes](../../crates/desktop/src/main.rs) caches geometry for the current scene. The [painter](../../crates/desktop/src/paint.rs) computes transient routes during transitions.
+
 ## Active project and resolved view
 <!-- documents: @session -->
 <!-- documents: @session/project -->
@@ -50,6 +85,8 @@ The [desktop session](../../crates/desktop/src/relax.rs) captures the selection 
 [Project::flow](../../crates/kdl/src/flows.rs) expands named paths. The [core resolver](../../crates/core/src/flow.rs) checks connectivity through port wires. The [desktop reader](../../crates/desktop/src/flows.rs) tracks the current step and projects it onto the visible scene.
 
 ## Seed and placement
+<!-- documents: graphlay -->
+<!-- documents: kasuari -->
 <!-- documents: @geometry -->
 <!-- documents: @geometry/seed -->
 <!-- documents: @geometry/solve -->
@@ -105,7 +142,7 @@ The [desktop session](../../crates/desktop/src/relax.rs) captures the selection 
 <!-- documents: @review/panel -->
 <!-- documents: diff -->
 
-The [migration planner](../../crates/core/src/migration.rs) plans across checkpoints and computes differences. The [review panel](../../crates/desktop/src/review.rs) chooses visits and presents the comparison separately from the working diagram.
+The [migration planner](../../crates/core/src/migration.rs) builds a union model, gives it to the editor’s layout engine and reuses its slots across checkpoints. Each frame routes its own links. The same planner computes differences. The [review panel](../../crates/desktop/src/review.rs) chooses visits and presents the comparison separately from the working diagram.
 
 ## Live rollout labels
 <!-- documents: provider -->

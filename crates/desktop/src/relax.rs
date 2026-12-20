@@ -208,22 +208,41 @@ mod tests {
             std::sync::Arc::new(()),
             gpui_platform::current_headless_renderer,
         );
-        let mut project = Project::open("../../example/nuanced")?;
-        project.switch("expanded")?;
-        let win = cx.open_window(size(px(3000.), px(1320.)), |w, cx| {
-            cx.new(|cx| Editor::new(project, w, cx))
-        })?;
-        cx.run_until_parked();
-        cx.simulate_window_scale_factor_change(win.into(), 1.);
         let out = std::path::Path::new("../../target/frames");
         fs::create_dir_all(out)?;
-        let capture = |cx: &mut HeadlessAppContext, name: &str| -> anyhow::Result<()> {
+        let capture = |cx: &mut HeadlessAppContext,
+                       win: WindowHandle<Editor>,
+                       name: &str|
+         -> anyhow::Result<()> {
             cx.update_window(win.into(), |_, w, cx| w.draw(cx).clear(cx))?;
             cx.capture_screenshot(win.into())?
                 .save(out.join(format!("nuanced-{name}.png")))?;
             Ok(())
         };
-        capture(&mut cx, "expanded")?;
+        let mut open = |name: &str, width, height, flow: Option<&str>| -> anyhow::Result<_> {
+            let mut project = Project::open("../../example/nuanced")?;
+            project.switch(name)?;
+            let flow = flow.map(|name| project.flow(name)).transpose()?;
+            let win = cx.open_window(size(px(width), px(height)), |w, cx| {
+                cx.new(|cx| {
+                    let mut v = Editor::new(project, w, cx);
+                    if let Some(flow) = flow {
+                        v.start_flow(flow);
+                        v.rebuild();
+                        v.action(Action::Fit, w);
+                    }
+                    v
+                })
+            })?;
+            cx.run_until_parked();
+            cx.simulate_window_scale_factor_change(win.into(), 1.);
+            capture(&mut cx, win, name)?;
+            Ok(win)
+        };
+        open("architecture", 1960., 2220., None)?;
+        open("runtime", 2840., 1060., None)?;
+        open("overview", 2360., 1100., Some("runbook"))?;
+        let win = open("expanded", 3090., 2110., None)?;
         let before = win.update(&mut cx, |v, w, _| {
             let before = v.scene.clone();
             assert_eq!(before.boxes.len(), v.project.model.nodes.len() - 1);
@@ -262,7 +281,7 @@ mod tests {
             assert_eq!(v.project.history_len(HistoryDirection::Undo), 1);
             before
         })?;
-        capture(&mut cx, "relaxed")?;
+        capture(&mut cx, win, "relaxed")?;
         win.update(&mut cx, |v, w, _| {
             v.action(Action::Undo, w);
             assert_eq!(v.scene.boxes, before.boxes);

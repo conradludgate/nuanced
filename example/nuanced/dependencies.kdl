@@ -1,0 +1,54 @@
+nuanced "draft-1"
+// Static relationships. Arrows go from a selected module to its crate,
+// then from each crate to its direct production dependencies.
+component desktop "nuanced-desktop" { in modules; out uses }
+component adapter "nuanced-kdl" { in modules clients; out uses }
+component core "nuanced-core" { in modules clients; out uses }
+component resvg "resvg" { in uses }
+component tempfile "tempfile" { in uses }
+component fastrand "fastrand" { in uses }
+component async-channel "async-channel" { in uses }
+component gpui "gpui" { in uses }
+component gpui-platform "gpui_platform" { in uses }
+component anyhow "anyhow" { in uses }
+component percent-encoding "percent-encoding" { in uses }
+component kdl "kdl" { in uses }
+component uuid "uuid" { in uses }
+component graphlay "graphlay" { in uses }
+component kasuari "kasuari" { in uses }
+
+edge dep-desktop-resvg desktop.uses resvg.uses
+edge dep-desktop-tempfile desktop.uses tempfile.uses
+edge dep-desktop-fastrand desktop.uses fastrand.uses
+edge dep-desktop-async-channel desktop.uses async-channel.uses
+edge dep-desktop-core desktop.uses core.clients
+edge dep-desktop-adapter desktop.uses adapter.clients
+edge dep-desktop-gpui desktop.uses gpui.uses
+edge dep-desktop-gpui-platform desktop.uses gpui-platform.uses
+edge dep-desktop-anyhow desktop.uses anyhow.uses
+edge dep-desktop-percent-encoding desktop.uses percent-encoding.uses
+
+edge dep-adapter-core adapter.uses core.clients
+edge dep-adapter-kdl adapter.uses kdl.uses
+edge dep-adapter-anyhow adapter.uses anyhow.uses
+edge dep-adapter-tempfile adapter.uses tempfile.uses
+edge dep-adapter-uuid adapter.uses uuid.uses
+
+edge dep-core-graphlay core.uses graphlay.uses
+edge dep-core-kasuari core.uses kasuari.uses
+
+// Representative modules. Each cross-crate group exposes its specific child.
+edge owner-commands commands.module desktop.modules
+edge owner-canvas canvas.module desktop.modules
+edge owner-export export.module desktop.modules
+edge owner-loader loader.module adapter.modules
+edge owner-session session.module adapter.modules
+edge owner-writer writer.module adapter.modules
+edge owner-lookup lookup.module adapter.modules
+edge owner-reader reader.module core.modules
+edge owner-physics physics.module core.modules
+edge owner-geometry geometry.module core.modules
+edge owner-review review.module core.modules
+edge owner-model loader.model-crate core.modules
+edge owner-history session.history-crate core.modules
+edge owner-playback reader.ui-crate desktop.modules

@@ -1,9 +1,9 @@
 nuanced "draft-1"
 template lookup label="Code and templates" {
     in selection templates
-    out docs consumers
+    out docs consumers module
     component query "Target IDs" { in selection; out targets }
-    component scan "Backlink scan" { in targets; out docs }
+    component scan "Backlink scan" { in targets; out docs module }
     component catalog "Live catalog" { in templates; out definitions }
     component usage "Consumer list" { in definitions; out consumers }
     wire self.selection query.selection
@@ -12,4 +12,5 @@ template lookup label="Code and templates" {
     wire self.templates catalog.templates
     edge instances catalog.definitions usage.definitions
     wire usage.consumers self.consumers
+    wire scan.module self.module
 }

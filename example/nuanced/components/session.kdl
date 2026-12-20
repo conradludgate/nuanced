@@ -1,22 +1,27 @@
 nuanced "draft-1"
 template session label="Live workspace" {
-    in open place change undo filter save
-    out view dirty
+    in tab open place change undo filter save start
+    out view dirty active module history-crate
 
     component project "Active project" {
-        in open updated save
-        out snapshot dirty
+        in tab open updated save start
+        out snapshot dirty active module
     }
     component edits "Edit validation" { in place change; out accepted }
-    component history "Undo history" { in record undo; out revision }
+    component history "Undo history" { in record undo; out revision module }
     component resolve "Resolved view" { in snapshot filter; out view }
 
+    wire project.module self.module
+    wire history.module self.history-crate
+    wire self.tab project.tab
     wire self.open project.open
     wire self.filter resolve.filter
     wire self.place edits.place
     wire self.change edits.change
     wire self.undo history.undo
     wire self.save project.save
+    wire self.start project.start
+    wire project.active self.active
     edge record edits.accepted history.record
     edge update history.revision project.updated
     edge compose project.snapshot resolve.snapshot

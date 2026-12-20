@@ -1,21 +1,40 @@
 nuanced "draft-1"
 layout saving "Save and detect conflicts" {
     hide files
-    hide loader
     hide user
+    hide loader
     hide physics
     hide reader
     hide geometry
+    hide tabs
+    hide cache
     hide canvas
     hide export
     hide lookup
     hide results
-    hide checkpoints
-    hide run
     hide procedure
+    hide run
+    hide checkpoints
     hide diff
     hide provider
     hide review
+    hide desktop
+    hide adapter
+    hide core
+    hide resvg
+    hide tempfile
+    hide fastrand
+    hide async-channel
+    hide gpui
+    hide gpui-platform
+    hide anyhow
+    hide percent-encoding
+    hide kdl
+    hide uuid
+    hide graphlay
+    hide kasuari
+    hide-wire writer install.module self.module
+    hide-edge start-run
 
     expand writer
     place commands 0 149

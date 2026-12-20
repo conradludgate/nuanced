@@ -1,23 +1,41 @@
 nuanced "draft-1"
-layout overview "Nuanced" {
-    place files 0 60
-    place loader 260 60
-    place user 0 264
-    place commands 0 480
-    place physics 260 205
-    place reader 260 390
-    place session 540 266
-    place geometry 820 150
-    place canvas 1090 85
-    place export 1090 220
-    place writer 820 405
-    place disk 1090 405
-    place lookup 260 610
-    place results 540 610
-    place procedure 0 790
-    place run 260 790
-    place checkpoints 540 790
-    place provider 540 910
-    place review 820 850
-    place diff 1090 850
+layout overview "Workflows" {
+    hide desktop
+    hide adapter
+    hide core
+    hide resvg
+    hide tempfile
+    hide fastrand
+    hide async-channel
+    hide gpui
+    hide gpui-platform
+    hide anyhow
+    hide percent-encoding
+    hide kdl
+    hide uuid
+    hide graphlay
+    hide kasuari
+
+    place tabs 586 0
+    place files 0 130
+    place loader 258 130
+    place user 0 334
+    place commands 0 548
+    place physics 258 270
+    place reader 258 444
+    place session 586 320
+    place geometry 1160 270
+    place cache 1450 130
+    place canvas 1712 130
+    place export 1450 270
+    place writer 850 410
+    place disk 1160 410
+    place lookup 258 700
+    place results 586 700
+    place procedure 586 534
+    place run 850 550
+    place checkpoints 1110 586
+    place provider 1110 740
+    place review 1450 630
+    place diff 1712 630
 }

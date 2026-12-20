@@ -1,16 +1,19 @@
 nuanced "draft-1"
 template geometry label="Scene layout" {
-    in input
-    out frame diagram
-    component seed "Seed engine" { in view; out boxes }
-    component solve "Placement" { in boxes; out scene }
-    component router "Wire routing" { in scene; out frame diagram }
+    in input union
+    out frame diagram frames module
+    component seed "Seed engine" { in view union; out boxes }
+    component solve "Placement" { in boxes; out scene module }
+    component router "Wire routing" { in scene; out frame diagram frames }
+    wire solve.module self.module
 
     wire self.input seed.view
+    wire self.union seed.union
     edge position seed.boxes solve.boxes
     edge route solve.scene router.scene
     wire router.frame self.frame
     wire router.diagram self.diagram
+    wire router.frames self.frames
 
     path build {
         step position

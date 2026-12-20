@@ -1,10 +1,11 @@
 nuanced "draft-1"
 template physics label="Relax selection" {
     in start
-    out positions
+    out positions module
     component gesture "Selection" { in start; out scope }
-    component simulation "Fixed steps" { in scope; out scene }
+    component simulation "Fixed steps" { in scope; out scene module }
     component preview "Live preview" { in scene; out positions }
+    wire simulation.module self.module
 
     wire self.start gesture.start
     edge scope gesture.scope simulation.scope

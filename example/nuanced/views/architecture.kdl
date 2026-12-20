@@ -1,0 +1,107 @@
+nuanced "draft-1"
+layout architecture "Rust crates and dependencies" {
+    hide files
+    hide user
+    hide tabs
+    hide cache
+    hide disk
+    hide results
+    hide procedure
+    hide run
+    hide checkpoints
+    hide diff
+    hide provider
+    hide-edge open
+    hide-edge release
+    hide-edge follow
+    hide-edge filter
+    hide-edge arrange
+    hide-edge render
+    hide-edge save
+    hide-edge persist
+    hide-edge inspect
+    hide-edge browse
+    hide-edge start-run
+    hide-edge plan-layout
+    hide-edge review-frames
+    hide-edge loader.definitions
+    hide loader.layouts
+    hide-wire loader self.text sources.text
+    hide-wire loader sources.roles self.roles
+    hide session.edits
+    hide-edge session.update
+    hide-wire session self.undo history.undo
+    hide session.resolve
+    hide-wire session self.tab project.tab
+    hide-wire session self.open project.open
+    hide-wire session self.save project.save
+    hide-wire session self.start project.start
+    hide-wire session project.active self.active
+    hide-wire session project.dirty self.dirty
+    hide writer.patch
+    hide writer.verify
+    hide writer.check
+    hide-wire writer install.files self.files
+    hide lookup.query
+    hide lookup.catalog
+    hide lookup.usage
+    hide-wire lookup scan.docs self.docs
+    hide-edge reader.playback
+    hide-wire reader reader.projection self.projection
+    hide-wire reader self.select steps.select
+    hide physics.gesture
+    hide physics.preview
+    hide geometry.seed
+    hide geometry.router
+    hide review.migration
+    hide review.watch
+    hide review.labels
+    hide review.panel
+    hide-wire review plan.union self.union
+
+    expand loader
+    expand session
+    expand writer
+    expand lookup
+    expand reader
+    expand physics
+    expand geometry
+    expand review
+    place commands 40 36
+    place canvas 40 154
+    place export 40 272
+    place loader 20 668
+    place session 20 940
+    place writer 20 1208
+    place lookup 20 1378
+    place reader 20 394
+    place physics 20 1548
+    place geometry 20 1718
+    place review 20 1888
+    place desktop 540 178
+    place adapter 910 798
+    place core 1230 1470
+    place gpui 1640 10
+    place gpui-platform 1640 142
+    place resvg 1640 274
+    place async-channel 1640 406
+    place fastrand 1640 538
+    place percent-encoding 1640 670
+    place anyhow 1640 802
+    place tempfile 1640 934
+    place kdl 1640 1066
+    place uuid 1640 1198
+    place graphlay 1640 1446
+    place kasuari 1640 1578
+    place loader.sources 24 52
+    place session.project 24 52
+    place writer.install 24 52
+    place lookup.scan 24 52
+    place reader.reader 24 52
+    place reader.steps 24 152
+    place loader.catalog 24 152
+    place session.history 24 152
+    place physics.simulation 24 52
+    place geometry.solve 24 52
+    place review.plan 24 52
+}

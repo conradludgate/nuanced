@@ -6,6 +6,7 @@ flow first-frame "Open this project and draw the first frame" {
     step session.compose
     step arrange
     use geometry.build
+    step cache-routes
     step paint
 }
 
@@ -21,6 +22,7 @@ flow relax "Release R and commit the selection" {
     use session.commit
     step arrange
     use geometry.build
+    step cache-routes
     step paint
 }
 
@@ -34,6 +36,7 @@ flow model-edit "Apply a model edit and redraw" {
     use session.commit
     step arrange
     use geometry.build
+    step cache-routes
     step paint
 }
 
@@ -43,6 +46,7 @@ flow restore "Undo the last edit" {
     step session.compose
     step arrange
     use geometry.build
+    step cache-routes
     step paint
 }
 
@@ -52,6 +56,7 @@ flow playback "Follow this flow in the reader" {
     step filter
     step arrange
     use geometry.build
+    step cache-routes
     step paint
 }
 
@@ -83,7 +88,9 @@ flow catalogue "Find consumers of a template" {
 flow checkpoints "Compare migration checkpoints" {
     step migration
     step review.plan-frames
-    step review.show
+    step plan-layout
+    use geometry.build
+    step review-frames
     step compare
 }
 
@@ -95,10 +102,33 @@ flow allocation "Refresh rollout labels in an open review" {
 }
 
 flow runbook "Bind roles and open a new run" {
-    step assign
+    step start-run
+    step bind-run
     step create
     step migration
     step review.plan-frames
-    step review.show
+    step plan-layout
+    use geometry.build
+    step review-frames
     step compare
+}
+
+flow roles "Load a procedure and bind its roles" {
+    step read
+    step load-roles
+    step assign
+    step create
+}
+
+flow switch-tab "Rebuild a tab from its live documents" {
+    step activate
+    step session.compose
+    step arrange
+    use geometry.build
+    step cache-routes
+    step paint
+}
+
+flow camera "Restore a tab’s camera" {
+    step restore-camera
 }

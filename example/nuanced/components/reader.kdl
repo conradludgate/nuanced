@@ -1,9 +1,11 @@
 nuanced "draft-1"
 template reader label="Flow playback" {
     in select
-    out projection
-    component steps "Flow resolver" { in select; out edges }
-    component reader "Flow reader" { in edges; out projection }
+    out projection module ui-crate
+    component steps "Flow resolver" { in select; out edges module }
+    component reader "Flow reader" { in edges; out projection module }
+    wire steps.module self.module
+    wire reader.module self.ui-crate
 
     wire self.select steps.select
     edge playback steps.edges reader.edges
