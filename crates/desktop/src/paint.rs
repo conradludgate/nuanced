@@ -637,15 +637,17 @@ impl Editor {
                 }
             }
             for (output, ports) in [(false, &n.inputs), (true, &n.outputs)] {
+                let grouped = ports.len() > 1 && parent(id).is_empty() && self.connecting_enabled();
                 for name in ports {
-                    let at = cam.screen(s.anchor(
-                        m,
-                        &Port {
-                            node: id.clone(),
-                            output,
-                            name: name.clone(),
-                        },
-                    ));
+                    let port = Port {
+                        node: id.clone(),
+                        output,
+                        name: name.clone(),
+                    };
+                    if grouped && !self.attached_ports().contains(&port) {
+                        continue;
+                    }
+                    let at = cam.screen(s.anchor(m, &port));
                     b.rect(
                         at - pt(4., 4.),
                         pt(8., 8.),
@@ -653,6 +655,14 @@ impl Editor {
                         if dim { 0xc6d0dc } else { tint(name) },
                         WHITE,
                     );
+                }
+                if grouped {
+                    let at =
+                        cam.screen(r.pos + pt(if output { r.size.x } else { 0. }, r.size.y * 0.5));
+                    let half = pt(5., 5.) * z.clamp(0.8, 1.);
+                    b.rect(at - half, half * 2., 3., TEAL, WHITE);
+                    b.line(at - pt(2., 0.), at + pt(2., 0.), WHITE);
+                    b.line(at - pt(0., 2.), at + pt(0., 2.), WHITE);
                 }
             }
         }
@@ -669,12 +679,12 @@ impl Editor {
                 b.dash(start, end, TEAL);
             }
         }
-        if let Some(Gesture::Connect(drag)) = &self.gesture {
-            let source = cam.screen(s.anchor(m, &drag.start));
+        let preview = if let Some(Gesture::Connect(drag)) = &self.gesture {
+            let source = cam.screen(drag.start.point(s, m));
             let target = drag
                 .target
                 .as_ref()
-                .map_or(drag.cursor, |p| cam.screen(s.anchor(m, p)));
+                .map_or(drag.cursor, |p| cam.screen(p.point(s, m)));
             let color = if drag.target.is_some() {
                 TEAL
             } else {
@@ -685,6 +695,20 @@ impl Editor {
             } else {
                 (target, source)
             };
+            Some((a, end, color))
+        } else {
+            self.palette
+                .as_ref()
+                .and_then(|p| p.pending.as_ref())
+                .map(|p| {
+                    (
+                        cam.screen(p.from.point(s, m)),
+                        cam.screen(p.to.point(s, m)),
+                        TEAL,
+                    )
+                })
+        };
+        if let Some((a, end, color)) = preview {
             let lead = ((end.x - a.x).abs() * 0.45).clamp(22., 130.);
             let mut path = PathBuilder::stroke(px(2.5));
             path.move_to(pixel(a));
@@ -698,6 +722,27 @@ impl Editor {
             }
             for p in [a, end] {
                 b.rect(p - pt(6., 6.), pt(12., 12.), 6., color, WHITE);
+            }
+        }
+        if self.palette.is_none() && self.connecting_enabled() {
+            let cursor = xy(b.w.mouse_position());
+            let hover = match &self.gesture {
+                Some(Gesture::Connect(d)) => d.target.clone(),
+                None if cursor.x < self.canvas_size(b.w).x => self.nearest_local_port(cursor, None),
+                _ => None,
+            };
+            if let Some(side) = hover {
+                let label = side.label(m);
+                let width = (label.chars().count() as f32 * 7.5 + 24.).min(self.canvas_size(b.w).x);
+                let at = cam.screen(side.point(s, m));
+                let pos = pt(
+                    (at.x - width * 0.5)
+                        .min(self.canvas_size(b.w).x - width)
+                        .max(0.),
+                    if at.y < 110. { at.y + 16. } else { at.y - 44. },
+                );
+                b.rect(pos, pt(width, 28.), 6., INK, INK);
+                b.text(pos + pt(10., 5.), &label, 12., WHITE, width - 18., false);
             }
         }
         b.rect(pt(0., 0.), pt(size.x, 64.), 0., INK, INK);

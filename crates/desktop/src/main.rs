@@ -202,6 +202,7 @@ enum Gesture {
         at: XY,
         origin: XY,
         button: MouseButton,
+        moved: bool,
     },
     Move {
         id: String,
@@ -217,6 +218,8 @@ struct Editor {
     routes: std::cell::OnceCell<nuanced_core::Routes>,
     engine: Box<dyn LayoutEngine>,
     camera: Camera,
+    attached: std::cell::OnceCell<BTreeSet<nuanced_core::Port>>,
+    hovered_side: Option<connect::Side>,
     selected: Option<String>,
     gesture: Option<Gesture>,
     tabs: Vec<String>,
@@ -256,6 +259,7 @@ enum Action {
     Model(model::Command),
     Physics,
     Open(usize),
+    OpenTemplate(usize),
     Commands,
     SwitchEngine,
     ToggleGroup,
@@ -309,6 +313,8 @@ impl Editor {
             routes: routes.into(),
             engine,
             camera,
+            attached: Default::default(),
+            hovered_side: None,
             selected: None,
             gesture: None,
             inactive: Default::default(),
@@ -352,6 +358,8 @@ impl Editor {
             .get_or_init(|| self.scene.routes(&self.project.model))
     }
     fn rebuild(&mut self) {
+        self.attached.take();
+        self.hovered_side = None;
         self.relaxation = None;
         self.group.clear();
         self.routes.take();
@@ -425,7 +433,7 @@ impl Editor {
                     self.open(&next, w);
                 }
             }
-            Action::Open(i) => self.open(&self.project.names()[i], w),
+            Action::Open(i) | Action::OpenTemplate(i) => self.open(&self.project.names()[i], w),
             Action::Sketch(cmd) => self.sketch_action(cmd, w),
             Action::Review(cmd) => self.review_action(cmd, w),
             Action::Flow(cmd) => self.flow_action(cmd, w),
@@ -507,11 +515,15 @@ impl Editor {
     }
     // r[impl view.responsiveness]
     fn down(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if e.button == MouseButton::Right && self.palette.as_ref().is_some_and(|p| p.is_popup()) {
+            self.palette = None;
+        }
         if self.palette.is_some() || self.gesture.is_some() {
             return;
         }
         cx.notify();
         self.finish_relax();
+        self.hovered_side = None;
         self.library.searching = false;
         let at = xy(e.position);
         if at.y <= 64. {
@@ -536,6 +548,7 @@ impl Editor {
                 at,
                 origin: self.camera.origin,
                 button: e.button,
+                moved: false,
             });
             return;
         }
@@ -564,7 +577,7 @@ impl Editor {
         if self.inspect && self.inspect_click(p, e.click_count == 2) {
             return;
         }
-        if !self.inspect && !self.sketching && self.reader.is_none() && self.begin_connection(at) {
+        if self.begin_connection(at) {
             return;
         }
         self.selected = self.scene.hit(p).map(str::to_owned);
@@ -603,6 +616,7 @@ impl Editor {
                 at,
                 origin: self.camera.origin,
                 button: e.button,
+                moved: false,
             })
         }
     }
@@ -621,7 +635,18 @@ impl Editor {
         match &mut self.gesture {
             Some(Gesture::Insert(_, _, cursor) | Gesture::Marquee(_, cursor)) => *cursor = p,
             Some(Gesture::Connect(_)) => self.update_connection(p),
-            Some(Gesture::Pan { at, origin, .. }) => self.camera.origin = *origin + (p - *at),
+            Some(Gesture::Pan {
+                at,
+                origin,
+                button,
+                moved,
+            }) => {
+                let d = p - *at;
+                *moved |= d.x.hypot(d.y) >= 4.;
+                if *moved || *button == MouseButton::Left {
+                    self.camera.origin = *origin + d;
+                }
+            }
             Some(Gesture::Move { id, at, start }) => {
                 let base = self.before_drag.as_ref().unwrap();
                 let mut target = *start + (p - *at) * (1. / self.camera.scale);
@@ -678,6 +703,12 @@ impl Editor {
         self.motion(xy(e.position));
         let before = self.before_drag.take();
         match self.gesture.take() {
+            Some(Gesture::Pan {
+                at,
+                button: MouseButton::Right,
+                moved: false,
+                ..
+            }) if at.x < self.canvas_size(w).x => self.context_menu(at),
             Some(Gesture::Insert(item, start, p)) => self.drop_item(item, start, p, w),
             Some(Gesture::Marquee(a, b)) => self.select_region(a, b),
             Some(Gesture::Connect(drag)) => self.finish_connection(drag),
@@ -800,12 +831,21 @@ impl Render for Editor {
                 if this.gesture.is_some() {
                     this.motion(xy(e.position));
                     cx.notify()
-                } else if this.ctrl
-                    || this.reader.is_some()
-                    || !this.dirty_instances.is_empty()
-                    || !paint::show_ports(this.camera.scale)
-                {
-                    cx.notify()
+                } else {
+                    let side = if this.connecting_enabled() && this.palette.is_none() {
+                        this.nearest_local_port(xy(e.position), None)
+                    } else {
+                        None
+                    };
+                    if side != this.hovered_side
+                        || this.ctrl
+                        || this.reader.is_some()
+                        || !this.dirty_instances.is_empty()
+                        || !paint::show_ports(this.camera.scale)
+                    {
+                        this.hovered_side = side;
+                        cx.notify();
+                    }
                 }
             }))
             .on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
@@ -835,7 +875,9 @@ impl Render for Editor {
                 self.reader.as_ref().filter(|_| self.layers.is_none()),
                 |root, r| root.child(r.panel(cx)),
             )
-            .when_some(self.palette.as_ref(), |root, p| root.child(p.render(cx)))
+            .when_some(self.palette.as_ref(), |root, p| {
+                root.child(p.render(viewport(w), cx))
+            })
             .into_any_element()
     }
 }

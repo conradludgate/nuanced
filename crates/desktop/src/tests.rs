@@ -1923,3 +1923,67 @@ fn slide_export() -> anyhow::Result<()> {
     assert!(png.pixels().any(|p| p[3] == 255));
     Ok(())
 }
+
+// r[verify creation.ports]
+// r[verify creation.context]
+#[gpui::test]
+fn named_handles_and_context_actions(cx: &mut TestAppContext) {
+    let d = tempfile::tempdir().unwrap();
+    fs::write(d.path().join("model.kdl"),"nuanced draft-1\ncomponent client { out web rpc }\ncomponent api { in get post }\nlayout diagram\n").unwrap();
+    let (v, cx) = cx.add_window_view(|w, cx| Editor::new(Project::open(d.path()).unwrap(), w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(cx, "ctrl-shift-p f i t enter");
+    let (a, b, body) = v.read_with(cx, |v, _| {
+        let l = v.scene.boxes["client"];
+        let r = v.scene.boxes["api"];
+        (
+            v.camera.screen(l.pos + pt(l.size.x, l.size.y * 0.5)),
+            v.camera.screen(r.pos + pt(0., r.size.y * 0.5)),
+            v.camera.screen(l.pos + l.size * 0.5),
+        )
+    });
+    let click = |cx: &mut VisualTestContext, label: &str| {
+        let p = click_target(cx, &format!("popup-{label}"));
+        cx.simulate_click(p, Modifiers::default());
+        cx.run_until_parked();
+    };
+    drag(cx, a, b);
+    click(cx, "post");
+    keys(cx, "escape");
+    v.read_with(cx, |v, _| {
+        assert!(v.palette.is_none());
+        assert!(!v.project.dirty());
+    });
+    drag(cx, b, a);
+    click(cx, "post");
+    click(cx, "rpc");
+    keys(cx, "s e n d enter");
+    v.read_with(cx, |v, _| {
+        let e = &v.project.model.links[0];
+        assert_eq!((&*e.from.name, &*e.to.name), ("rpc", "post"));
+    });
+    keys(cx, "ctrl-z");
+    let right = |cx: &mut VisualTestContext, p: XY| {
+        cx.simulate_mouse_down(pixel(p), MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(pixel(p), MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+    };
+    // Returning to the starting point still counts as a pan.
+    cx.simulate_mouse_down(pixel(body), MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_move(
+        pixel(body + pt(25., 0.)),
+        MouseButton::Right,
+        Modifiers::default(),
+    );
+    cx.simulate_mouse_up(pixel(body), MouseButton::Right, Modifiers::default());
+    v.read_with(cx, |v, _| assert!(v.palette.is_none()));
+    right(cx, body);
+    click(cx, "Rename");
+    keys(cx, "s h o p enter");
+    v.read_with(cx, |v, _| {
+        assert_eq!(v.project.model.nodes["client"].label, "shop")
+    });
+    right(cx, pt(1260., 720.));
+    click(cx, "Open component library");
+    v.read_with(cx, |v, _| assert!(v.library.open));
+}

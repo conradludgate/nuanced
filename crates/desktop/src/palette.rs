@@ -1,6 +1,7 @@
 use super::*;
 use model::Command;
 mod catalogue;
+mod popup;
 mod references;
 mod structure;
 
@@ -12,6 +13,7 @@ pub const HINT: &str = if cfg!(target_os = "macos") {
 
 #[derive(Clone, Copy)]
 enum Choice {
+    Port(usize),
     Editor(Action),
     Checkpoint,
     Components,
@@ -80,6 +82,8 @@ impl Prompt {
 
 pub struct Palette {
     pub inline: Option<XY>,
+    popup: Option<XY>,
+    pub(super) pending: Option<connect::Pending>,
     query: String,
     prompt: Option<Prompt>,
     endpoints: Option<(String, String)>,
@@ -126,7 +130,7 @@ impl Editor {
                     .iter()
                     .position(|n| n == &format!("@{t}"))
             {
-                commands.push((Action::Open(i), format!("Edit template {t}")));
+                commands.push((Action::OpenTemplate(i), format!("Edit template {t}")));
             }
             let mut owner = parent(id);
             while !owner.is_empty() {
@@ -137,7 +141,8 @@ impl Editor {
                         .iter()
                         .position(|n| n == &format!("@{t}"))
                     {
-                        commands.push((Action::Open(i), format!("Open owning template {t}")));
+                        commands
+                            .push((Action::OpenTemplate(i), format!("Open owning template {t}")));
                     }
                     break;
                 }
@@ -380,11 +385,15 @@ impl Editor {
     fn run_command(&mut self, choice: Choice, w: &Window, cx: &mut Context<Self>) {
         if !matches!(
             choice,
-            Choice::Editor(Action::Model(_)) | Choice::Target(_) | Choice::CopyReference(_)
+            Choice::Port(_)
+                | Choice::Editor(Action::Model(_))
+                | Choice::Target(_)
+                | Choice::CopyReference(_)
         ) {
             self.palette = None;
         }
         match choice {
+            Choice::Port(i) => self.choose_port(i),
             Choice::Editor(a) => self.action(a, w),
             Choice::Checkpoint => {
                 self.palette = Some(Palette {
@@ -676,6 +685,8 @@ impl Palette {
     fn empty() -> Self {
         Self {
             inline: None,
+            popup: None,
+            pending: None,
             query: String::new(),
             selected: 0,
             prompt: None,
@@ -698,7 +709,10 @@ impl Palette {
         })
     }
 
-    pub fn render(&self, cx: &mut Context<Editor>) -> impl IntoElement + use<> {
+    pub fn render(&self, size: XY, cx: &mut Context<Editor>) -> impl IntoElement + use<> {
+        if let Some(at) = self.popup {
+            return self.popup_view(at, size, cx);
+        }
         if let Some(at) = self.inline {
             let label = if self.query.is_empty() {
                 self.title.clone()

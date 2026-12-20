@@ -329,6 +329,12 @@ A user MUST be able to choose a project template by reference or import a built-
 r[creation.place]
 A user MUST be able to drop a library item at a canvas position, name it, connect its ports, and undo insertion together with its initial placement. Model changes MUST reach other views without copying view coordinates.
 
+r[creation.context]
+A right-click MUST offer actions appropriate to the component or canvas under the pointer. A right-drag MUST pan without opening a menu or changing selection, even if it returns to its starting point.
+
+r[creation.ports]
+The editor MUST offer one connection handle per nonempty side of a local component, reveal logical names on hover and ask for each ambiguous endpoint at the pointer before naming the edge. Dragging in either direction MUST preserve the chosen output and input. Cancelling MUST leave the model unchanged. Routing and layout inspection MUST retain individual port anchors.
+
 r[creation.presentation]
 SVG and PNG exports MUST preserve the component symbols and support transparent backgrounds and slide-sized output. Exporting MUST leave the model and its views unchanged.
 
