@@ -66,24 +66,18 @@ fn protocol_requires_initialization_and_skips_notifications() {
         .iter()
         .map(|v| format!("{v}\n"))
         .collect::<String>();
-    let (tx, rx) = async_channel::bounded(2);
-    let worker = std::thread::spawn(move || {
-        let mut output = vec![];
-        protocol::serve(input.as_bytes(), &mut output, 7, &tx).unwrap();
-        String::from_utf8(output).unwrap()
-    });
-    assert!(
-        matches!(rx.recv_blocking().unwrap(),protocol::Event::Join(7,name) if name=="Agent 7 · demo")
-    );
-    let protocol::Event::Call(7, tool, _, reply) = rx.recv_blocking().unwrap() else {
-        panic!()
-    };
-    assert_eq!(tool, "nuanced_inspect");
-    reply
-        .send_blocking(Ok(Reply::Text(json!({"revision":4}))))
-        .unwrap();
-    let messages: Vec<Value> = worker
-        .join()
+    let mut output = vec![];
+    protocol::serve(
+        protocol::Target::Draft,
+        input.as_bytes(),
+        &mut output,
+        |tool, _| {
+            assert_eq!(tool, "nuanced_inspect");
+            Ok(Reply::Text(json!({"revision":4})))
+        },
+    )
+    .unwrap();
+    let messages: Vec<Value> = String::from_utf8(output)
         .unwrap()
         .lines()
         .map(|s| serde_json::from_str(s).unwrap())
@@ -106,18 +100,21 @@ fn closing_access_revokes_socket_and_live_session() {
         os::unix::net::UnixStream,
         time::Duration,
     };
-    let (server, rx) = socket::Server::open().unwrap();
-    let config: Value = serde_json::from_str(&server.config).unwrap();
-    let path = config["mcpServers"]["nuanced"]["args"][1].as_str().unwrap();
+    let (server, _rx) = socket::Server::open().unwrap();
+    let config = server.config.clone();
+    let path = config["args"][1].as_str().unwrap();
     let mut stream = UnixStream::connect(path).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    stream
+        .write_all(config["env"][0]["value"].as_str().unwrap().as_bytes())
         .unwrap();
     writeln!(stream,"{}",json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"demo"}}})).unwrap();
     let mut line = String::new();
     BufReader::new(&stream).read_line(&mut line).unwrap();
     assert!(line.contains("serverInfo"));
-    assert!(matches!(rx.try_recv(), Ok(protocol::Event::Join(..))));
+
     drop(server);
     assert_eq!(stream.read(&mut [0; 1]).unwrap(), 0);
     assert!(UnixStream::connect(path).is_err());

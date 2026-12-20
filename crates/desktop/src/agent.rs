@@ -3,7 +3,13 @@ use super::*;
 use anyhow::{Context as _, Result, bail, ensure};
 use serde_json::{Value, json};
 
+mod daemon;
 mod protocol;
+pub use daemon::daemon;
+#[cfg(unix)]
+mod acp;
+#[cfg(unix)]
+mod chat;
 #[cfg(unix)]
 mod socket;
 #[cfg(unix)]
@@ -12,7 +18,7 @@ pub use socket::bridge;
 #[derive(Default)]
 pub struct Agents {
     #[cfg(unix)]
-    pub server: Option<socket::Server>,
+    pub chat: chat::Chat,
     pub peers: BTreeMap<u64, Peer>,
     pub changes: Vec<Change>,
     pub revision: u64,
@@ -48,33 +54,201 @@ fn field<'a>(value: &'a Value, key: &str) -> Result<&'a str> {
     Ok(s)
 }
 
-impl Editor {
-    fn inspect_agent(&self, id: u64) -> Value {
-        let m = &self.project.model;
-        let components: Vec<_> = self.scene.order.iter().map(|key| {
+fn inspect(project: &Project, scene: &Scene, revision: u64) -> Value {
+    let m = &project.model;
+    let components: Vec<_> = scene.order.iter().map(|key| {
             let node = &m.nodes[key];
-            let local = self.scene.local(key);
-            let r = self.scene.boxes[key];
+            let local = scene.local(key);
+            let r = scene.boxes[key];
             json!({
                 "id":key, "label":node.label, "inputs":node.inputs, "outputs":node.outputs,
                 "template":node.template, "parent":parent(key), "expandable":!node.children.is_empty(),
-                "expanded":self.project.layout.expanded.contains(key),
+                "expanded":project.layout.expanded.contains(key),
                 "x":local.x, "y":local.y, "width":r.size.x, "height":r.size.y
             })
         }).collect();
-        let links: Vec<_> = self
-            .scene
-            .links
-            .iter()
-            .map(|i| {
-                let link = &m.links[*i];
-                json!({
-                    "name":link.name, "scope":link.scope,
-                    "from":format!("{}.{}",link.from.node,link.from.name),
-                    "to":format!("{}.{}",link.to.node,link.to.name)
-                })
+    let links: Vec<_> = scene
+        .links
+        .iter()
+        .map(|i| {
+            let link = &m.links[*i];
+            json!({
+                "name":link.name, "scope":link.scope,
+                "from":format!("{}.{}",link.from.node,link.from.name),
+                "to":format!("{}.{}",link.to.node,link.to.name)
             })
-            .collect();
+        })
+        .collect();
+    let templates: Vec<_> = project
+        .names()
+        .into_iter()
+        .filter(|n| n.starts_with('@'))
+        .collect();
+    let primitives: Vec<_> = nuanced_core::PRIMITIVES.iter().map(|p| p.key).collect();
+    json!({
+        "view":project.name, "model":project.model_name(), "revision":revision,
+        "views":project.names(),
+         "components":components,
+        "connections":links, "dirty":project.dirty(), "templates":templates, "primitives":primitives
+    })
+}
+
+fn apply(
+    project: &mut Project,
+    scene: &Scene,
+    tool: &str,
+    args: &Value,
+    selection: &mut BTreeSet<String>,
+) -> Result<String> {
+    let diff = if tool == "nuanced_layout" {
+        let updates = args["updates"].as_array().context("Expected updates")?;
+        ensure!(
+            !updates.is_empty() && updates.len() <= 512,
+            "Expected 1–512 updates"
+        );
+        let mut next = project.layout.clone();
+        let mut lines = vec![];
+        for update in updates {
+            let key = field(update, "id")?;
+            ensure!(scene.boxes.contains_key(key), "No visible component {key}");
+            ensure!(
+                selection.insert(key.to_string()),
+                "Duplicate component {key}"
+            );
+            ensure!(
+                update.get("x").is_some()
+                    || update.get("y").is_some()
+                    || update.get("expanded").is_some(),
+                "Provide x and y, or expanded"
+            );
+            if update.get("x").is_some() || update.get("y").is_some() {
+                let coord = |name: &str| {
+                    update[name]
+                        .as_i64()
+                        .filter(|c| (-16000000..=16000000).contains(c))
+                        .map(|c| c as f32)
+                        .context("Use integer x and y within ±16000000")
+                };
+                let end = pt(coord("x")?, coord("y")?);
+                let start = scene.local(key);
+                if start != end {
+                    next.set_position(key.to_string(), start, end);
+                    lines.push(format!(
+                        "{key}   ({}, {}) → ({}, {})",
+                        start.x, start.y, end.x, end.y
+                    ));
+                }
+            }
+            if let Some(expanded) = update.get("expanded") {
+                let open = expanded.as_bool().context("Expected boolean expanded")?;
+                ensure!(
+                    !project.model.nodes[key].children.is_empty(),
+                    "Not a group: {key}"
+                );
+                if next.expanded.contains(key) != open {
+                    next.toggle(key);
+                    lines.push(format!(
+                        "{key}   {}",
+                        if open {
+                            "collapsed → expanded"
+                        } else {
+                            "expanded → collapsed"
+                        }
+                    ));
+                }
+            }
+        }
+        ensure!(!project.layout.same_authored(&next), "No layout change");
+        project.edit_layout(|l| *l = next)?;
+        lines.join("\n")
+    } else {
+        let key = field(args, "id")?.to_string();
+        let (edit, description) = match tool {
+            "nuanced_rename" => {
+                ensure!(parent(&key).is_empty(), "Open the owning template first");
+                let old = &project
+                    .model
+                    .nodes
+                    .get(&key)
+                    .context("Unknown component")?
+                    .label;
+                let label = field(args, "label")?.to_string();
+                ensure!(old != &label, "Label unchanged");
+                let diff = format!("{key}   {old} → {label}");
+                (
+                    ModelEdit::Label {
+                        component: key.clone(),
+                        label,
+                    },
+                    diff,
+                )
+            }
+            "nuanced_add" => {
+                let kind = field(args, "kind")?.to_string();
+                let edit = if let Some(template) = kind.strip_prefix('@') {
+                    ModelEdit::Add {
+                        key: key.clone(),
+                        template: Some(template.into()),
+                    }
+                } else {
+                    ModelEdit::Primitive {
+                        key: key.clone(),
+                        kind: kind.clone(),
+                    }
+                };
+                (edit, format!("+ {key}   {kind}"))
+            }
+            "nuanced_port" => {
+                let name = field(args, "name")?.to_owned();
+                let direction = field(args, "direction")?;
+                ensure!(
+                    matches!(direction, "input" | "output"),
+                    "Choose input or output"
+                );
+                let diff = format!("+ {direction}   {key}.{name}");
+                (
+                    ModelEdit::Port {
+                        component: key.clone(),
+                        name,
+                        output: direction == "output",
+                    },
+                    diff,
+                )
+            }
+            "nuanced_connect" => {
+                let from = field(args, "from")?.to_string();
+                let to = field(args, "to")?.to_string();
+                for port in [&from, &to] {
+                    selection.insert(
+                        port.split_once('.')
+                            .context("Expected component.port")?
+                            .0
+                            .to_string(),
+                    );
+                }
+                let diff = format!("+ {key}   {from} → {to}");
+                (
+                    ModelEdit::Connect {
+                        key: key.clone(),
+                        from,
+                        to,
+                    },
+                    diff,
+                )
+            }
+            _ => bail!("Unknown tool"),
+        };
+        if selection.is_empty() {
+            selection.insert(key);
+        }
+        project.edit_model(edit)?;
+        description
+    };
+    Ok(diff)
+}
+
+impl Editor {
+    fn inspect_agent(&self, id: u64) -> Value {
         let peers: Vec<_> = self
             .agents
             .peers
@@ -82,19 +256,12 @@ impl Editor {
             .map(|(key, p)| json!({"id":key,"name":p.name,"view":p.view,"selection":p.selection}))
             .collect();
         let user: BTreeSet<_> = self.group.iter().chain(self.selected.iter()).collect();
-        let templates: Vec<_> = self
-            .project
-            .names()
-            .into_iter()
-            .filter(|n| n.starts_with('@'))
-            .collect();
-        let primitives: Vec<_> = nuanced_core::PRIMITIVES.iter().map(|p| p.key).collect();
-        json!({
-            "view":self.project.name, "model":self.project.model_name(), "revision":self.agents.revision,
-            "agent":id, "participants":peers, "userSelection":user,
-            "flow":self.reader.as_ref().map(|r|r.name()), "components":components,
-            "connections":links, "dirty":self.project.dirty(), "templates":templates, "primitives":primitives
-        })
+        let mut result = inspect(&self.project, &self.scene, self.agents.revision);
+        result["participants"] = json!(peers);
+        result["userSelection"] = json!(user);
+        result["agent"] = json!(id);
+        result["flow"] = json!(self.reader.as_ref().map(|r| r.name()));
+        result
     }
 
     // r[impl agent.live]
@@ -142,157 +309,7 @@ impl Editor {
             "Finish the prompt, sketch, flow or inspector pick before editing"
         );
         let reason = field(args, "reason")?.to_owned();
-        let diff = if tool == "nuanced_layout" {
-            let updates = args["updates"].as_array().context("Expected updates")?;
-            ensure!(
-                !updates.is_empty() && updates.len() <= 512,
-                "Expected 1–512 updates"
-            );
-            let mut next = self.project.layout.clone();
-            let mut lines = vec![];
-            for update in updates {
-                let key = field(update, "id")?;
-                ensure!(
-                    self.scene.boxes.contains_key(key),
-                    "No visible component {key}"
-                );
-                ensure!(
-                    selection.insert(key.to_string()),
-                    "Duplicate component {key}"
-                );
-                ensure!(
-                    update.get("x").is_some()
-                        || update.get("y").is_some()
-                        || update.get("expanded").is_some(),
-                    "Provide x and y, or expanded"
-                );
-                if update.get("x").is_some() || update.get("y").is_some() {
-                    let coord = |name: &str| {
-                        update[name]
-                            .as_i64()
-                            .filter(|c| (-16000000..=16000000).contains(c))
-                            .map(|c| c as f32)
-                            .context("Use integer x and y within ±16000000")
-                    };
-                    let end = pt(coord("x")?, coord("y")?);
-                    let start = self.scene.local(key);
-                    if start != end {
-                        next.set_position(key.to_string(), start, end);
-                        lines.push(format!(
-                            "{key}   ({}, {}) → ({}, {})",
-                            start.x, start.y, end.x, end.y
-                        ));
-                    }
-                }
-                if let Some(expanded) = update.get("expanded") {
-                    let open = expanded.as_bool().context("Expected boolean expanded")?;
-                    ensure!(
-                        !self.project.model.nodes[key].children.is_empty(),
-                        "Not a group: {key}"
-                    );
-                    if next.expanded.contains(key) != open {
-                        next.toggle(key);
-                        lines.push(format!(
-                            "{key}   {}",
-                            if open {
-                                "collapsed → expanded"
-                            } else {
-                                "expanded → collapsed"
-                            }
-                        ));
-                    }
-                }
-            }
-            ensure!(
-                !self.project.layout.same_authored(&next),
-                "No layout change"
-            );
-            self.project.edit_layout(|l| *l = next)?;
-            lines.join("\n")
-        } else {
-            let key = field(args, "id")?.to_string();
-            let (edit, description) = match tool {
-                "nuanced_rename" => {
-                    ensure!(parent(&key).is_empty(), "Open the owning template first");
-                    let old = &self
-                        .project
-                        .model
-                        .nodes
-                        .get(&key)
-                        .context("Unknown component")?
-                        .label;
-                    let label = field(args, "label")?.to_string();
-                    ensure!(old != &label, "Label unchanged");
-                    let diff = format!("{key}   {old} → {label}");
-                    (
-                        ModelEdit::Label {
-                            component: key.clone(),
-                            label,
-                        },
-                        diff,
-                    )
-                }
-                "nuanced_add" => {
-                    let kind = field(args, "kind")?.to_string();
-                    let edit = if let Some(template) = kind.strip_prefix('@') {
-                        ModelEdit::Add {
-                            key: key.clone(),
-                            template: Some(template.into()),
-                        }
-                    } else {
-                        ModelEdit::Primitive {
-                            key: key.clone(),
-                            kind: kind.clone(),
-                        }
-                    };
-                    (edit, format!("+ {key}   {kind}"))
-                }
-                "nuanced_port" => {
-                    let name = field(args, "name")?.to_owned();
-                    let direction = field(args, "direction")?;
-                    ensure!(
-                        matches!(direction, "input" | "output"),
-                        "Choose input or output"
-                    );
-                    let diff = format!("+ {direction}   {key}.{name}");
-                    (
-                        ModelEdit::Port {
-                            component: key.clone(),
-                            name,
-                            output: direction == "output",
-                        },
-                        diff,
-                    )
-                }
-                "nuanced_connect" => {
-                    let from = field(args, "from")?.to_string();
-                    let to = field(args, "to")?.to_string();
-                    for port in [&from, &to] {
-                        selection.insert(
-                            port.split_once('.')
-                                .context("Expected component.port")?
-                                .0
-                                .to_string(),
-                        );
-                    }
-                    let diff = format!("+ {key}   {from} → {to}");
-                    (
-                        ModelEdit::Connect {
-                            key: key.clone(),
-                            from,
-                            to,
-                        },
-                        diff,
-                    )
-                }
-                _ => bail!("Unknown tool"),
-            };
-            if selection.is_empty() {
-                selection.insert(key);
-            }
-            self.project.edit_model(edit)?;
-            description
-        };
+        let diff = apply(&mut self.project, &self.scene, tool, args, &mut selection)?;
         let peer = self.agents.peers.get_mut(&id).unwrap();
         peer.selection = selection;
         peer.view = self.project.name.clone();
@@ -332,8 +349,30 @@ impl Editor {
             self.status = "Finish the current interaction before undoing an agent request".into();
             return;
         }
-        match self.project.undo_request(&change.receipt) {
-            Ok(()) => {
+        let undo = || -> Result<Project> {
+            #[cfg(unix)]
+            let edits = self.agents.chat.request(index)?;
+            #[cfg(not(unix))]
+            let edits = vec![index];
+            ensure!(
+                edits.iter().any(|&i| self
+                    .project
+                    .request_index(&self.agents.changes[i].receipt)
+                    .is_some()),
+                "Already undone"
+            );
+            let mut next = self.project.clone();
+            for i in edits.into_iter().rev() {
+                let receipt = &self.agents.changes[i].receipt;
+                if next.request_index(receipt).is_some() {
+                    next.undo_request(receipt)?;
+                }
+            }
+            Ok(next)
+        };
+        match undo() {
+            Ok(next) => {
+                self.project = next;
                 self.status = format!("Undid {} request #{}", change.author, index + 1);
                 self.rebuild_preserving_user();
             }

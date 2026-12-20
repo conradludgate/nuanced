@@ -113,33 +113,65 @@ on the clipboard. **Export diagram as SVG or PNG** takes a new path,
 relative to the launch directory or absolute. Both use current in-memory
 edits, layout, visibility and flow highlighting. Neither saves the model.
 
-### Connect a local agent
+### Standalone MCP server
 
-On Unix, open **Commands → Start agent access and copy MCP configuration**.
-Paste the copied server entry into your MCP client's local configuration
-and connect it. The entry launches the Nuanced binary with `--mcp` and
-a socket path for this window. You can also launch the editor with
-`--agents` to print the configuration to stderr. Each session has a new
-path. Keep it out of Git.
+Point your MCP client at a checkout using an absolute path. The desktop
+binary runs as a standalone stdio daemon in this mode. It needs no window,
+display or running editor. The client owns its lifetime.
 
-Try asking the agent to do this in an empty project.
+```json
+{
+  "mcpServers": {
+    "nuanced": {
+      "command": "/absolute/path/to/nuanced-desktop",
+      "args": ["--mcp", "/absolute/path/to/project", "--view", "overview"]
+    }
+  }
+}
+```
 
-> Add two services named web and api. Connect web.call to api.request.
-> Place them side by side in one layout edit, then render a PNG and
-> check that their labels are legible.
+Omit `--view` to use the project's default view. Start with
+`nuanced_inspect`. Pass the returned `view` and `revision` with edits and
+include a short `reason`. Each successful edit saves to disk immediately.
+If another process changes the project, inspect again before retrying.
+The [tool list](docs/design.md#agent-tools) includes SVG and PNG rendering.
 
-Edits appear immediately. Each client gets a numbered badge and a separate
-selection. **Commands → Agent activity and undo** shows each editing tool
-call, its reason and its changes. Choose a request in the original tab to
-undo it, even after the client leaves. A conflicting later edit blocks
-the entire undo. Resolve the conflict and retry. Activity lasts for the
-life of the window. Use **Save** to write the draft to disk.
+The old desktop `--agents` option and connection menu have been removed.
+Replace any previous `--mcp SOCKET` entry with the project configuration
+above. A standalone client cannot see the editor's unsaved work. Reopen
+the project to see external changes. Save checks for concurrent file edits.
 
-**Stop agent access** disconnects all clients for the window. Enable
-access only with clients and local processes you trust. Any process
-running as your user that can reach the private socket can read unsaved
-diagrams and make edits. A client may send that context to its provider.
-For a read-only integration, use the render stream below.
+### Desktop agent chat
+
+On Unix, configure a trusted, already authenticated ACP v1 agent that
+supports stdio MCP tools. Set the executable in the environment that
+launches Nuanced. Arguments are an optional JSON array.
+
+```sh
+export NUANCED_ACP=/absolute/path/to/acp-agent
+export NUANCED_ACP_ARGS='[]'
+nuanced-desktop /absolute/path/to/project
+```
+
+- Right-click a component and choose **Ask agent**, or select several
+  components and choose **Commands → Ask agent about selection**.
+- Press **Enter** to send or **Shift+Enter** for a new line. Try asking
+  “Align these components, then check the diagram for overlapping labels.”
+- Choose **Open chat** to continue inline work in the sidebar, or start
+  there with **Commands → Open agent chat**. **New agent** starts a
+  separate conversation on the next send. Numbered buttons switch agents.
+- Use **Cancel** to interrupt work. Changes already made stay visible.
+  Use **Undo request** to reverse a turn, including multiple tool calls.
+  Resolve any conflicting later changes in the original tab before retrying.
+- **Close** hides the panel. **Disconnect** ends the agent process.
+  The shared activity history lasts until the window closes.
+
+The editor supplies private tools for the active prompt. Changes made
+through these tools stay in memory until **Save**. The agent receives a
+selection and viewport summary on send and can inspect the draft. It may
+send data to its provider. Nuanced declines ACP requests for additional
+permissions. The configured executable runs with your normal OS access
+and may have its own tools. Use an agent and checkout you trust.
 
 #### Read-only render stream
 

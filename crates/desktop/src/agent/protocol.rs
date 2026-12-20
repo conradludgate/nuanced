@@ -3,13 +3,11 @@ use super::*;
 use base64::prelude::{BASE64_STANDARD, Engine as _};
 use std::io::{BufRead, Read, Write};
 
-pub enum Event {
-    Join(u64, String),
-    Call(u64, String, Value, async_channel::Sender<Result<Reply>>),
-    Leave(u64),
+pub enum Target {
+    Disk,
+    Draft,
 }
-
-fn tools() -> Value {
+fn tools(target: &Target) -> Value {
     let string = json!({"type":"string"});
     let tool = |name: &str, description: &str, mut props: Value, write: bool| {
         if write || name == "select" {
@@ -20,6 +18,15 @@ fn tools() -> Value {
             props["reason"] =
                 json!({"type":"string","description":"Brief explanation shown to the user"});
         }
+        let description = if write {
+            let effect = match target {
+                Target::Disk => "Saves immediately to project files.",
+                Target::Draft => "Updates the unsaved editor draft.",
+            };
+            format!("{description} {effect}")
+        } else {
+            description.to_string()
+        };
         let required = props.as_object().unwrap().keys().collect::<Vec<_>>();
         json!({"name":format!("nuanced_{name}"),"description":description,
        "inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}})
@@ -27,13 +34,13 @@ fn tools() -> Value {
     json!([
         tool(
             "inspect",
-            "Read the open draft, visible components, selections, templates and connections. Use its view and revision for edits. Inspect again after a stale revision.",
+            "Read the current view, visible components, selections, templates and connections. Use its view and revision for edits. Inspect again after a stale revision.",
             json!({}),
             false
         ),
         tool(
             "render",
-            "Render the active draft as SVG text or a PNG image.",
+            "Render the current view as SVG text or a PNG image.",
             json!({"format":{"type":"string","enum":["svg","png"]}}),
             false
         ),
@@ -45,7 +52,7 @@ fn tools() -> Value {
         ),
         tool(
             "layout",
-            "Move or expand visible components as one undoable edit. Supply x and y together in parent-local coordinates, expanded, or both.",
+            "Move or expand visible components as one edit. Supply x and y together in parent-local coordinates, expanded, or both.",
             json!({"updates":{"type":"array","minItems":1,"maxItems":512,"items":{"type":"object","properties":{"id":string,"x":{"type":"integer"},"y":{"type":"integer"},"expanded":{"type":"boolean"}},"required":["id"],"additionalProperties":false}}}),
             true
         ),
@@ -90,10 +97,10 @@ fn content(reply: Reply) -> Result<Value> {
 }
 
 pub fn serve(
+    target: Target,
     mut input: impl BufRead,
     mut output: impl Write,
-    id: u64,
-    tx: &async_channel::Sender<Event>,
+    mut call: impl FnMut(&str, &Value) -> Result<Reply>,
 ) -> Result<()> {
     let mut joined = false;
     let mut ready = false;
@@ -123,33 +130,23 @@ pub fn serve(
         } else {
             match method {
                 "initialize" if !joined => {
-                    let client = field(&params["clientInfo"], "name")
-                        .unwrap_or("MCP")
-                        .chars()
-                        .take(32)
-                        .collect::<String>();
-                    tx.send_blocking(Event::Join(id, format!("Agent {id} · {client}")))
-                        .map_err(|_| anyhow::anyhow!("Editor closed"))?;
                     joined = true;
                     response["result"] = json!({"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"nuanced","version":env!("CARGO_PKG_VERSION")}});
                 }
                 "ping" => response["result"] = json!({}),
                 _ if !ready => error(-32600, "Initialize first"),
-                "tools/list" => response["result"] = json!({"tools":tools()}),
+                "tools/list" => response["result"] = json!({"tools":tools(&target)}),
                 "tools/call"
                     if params["name"].is_string()
                         && (params.get("arguments").is_none()
                             || params["arguments"].is_object()) =>
                 {
-                    let (send, recv) = async_channel::bounded(1);
-                    tx.send_blocking(Event::Call(
-                        id,
-                        params["name"].as_str().unwrap().into(),
-                        params["arguments"].clone(),
-                        send,
-                    ))
-                    .map_err(|_| anyhow::anyhow!("Editor closed"))?;
-                    response["result"] = match recv.recv_blocking()?.and_then(content) {
+                    response["result"] = match call(
+                        params["name"].as_str().unwrap(),
+                        &params["arguments"],
+                    )
+                    .and_then(content)
+                    {
                         Ok(item) => json!({"content":[item]}),
                         Err(e) => {
                             json!({"isError":true,"content":[{"type":"text","text":format!("{e:#}")}]})

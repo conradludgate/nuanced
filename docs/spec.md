@@ -158,6 +158,12 @@ Saving a graphical edit MUST limit changes to the affected definitions and refer
 
 ## Working with an agent
 
+r[agent.daemon]
+An external MCP client MUST be able to launch a standalone process for a project, inspect and render a view and persist validated edits without a desktop session. It MUST reject edits based on stale project contents.
+
+r[agent.acp]
+The desktop MUST use ACP for agent conversations. Only the agent in a live session may receive that session's private diagram tools. The desktop MUST NOT advertise an external MCP endpoint. Diagram edits remain unsaved until the reader saves.
+
 r[agent.presence]
 The canvas MUST distinguish agents from human participants and show each agent's selection separately from the user's selection.
 
@@ -180,7 +186,7 @@ r[agent.live]
 By default, Nuanced MUST apply agent edits to the open diagram as they arrive without requiring per-edit approval or a manual reload.
 
 r[agent.undo]
-A user MUST be able to undo a selected agent request while preserving independent edits by any participant, even after the agent disconnects.
+A user MUST be able to undo a selected agent request (all its diagram edits as one unit) while preserving independent edits by any participant, even after the agent disconnects.
 
 r[agent.undo.conflict]
 If undo would overwrite a later edit or invalidate a dependent change, Nuanced MUST surface the conflict and preserve the affected work until the conflict is resolved.

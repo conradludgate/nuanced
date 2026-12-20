@@ -15,9 +15,7 @@ pub const HINT: &str = if cfg!(target_os = "macos") {
 #[derive(Clone, Copy)]
 enum Choice {
     #[cfg(unix)]
-    AgentAccess,
-    #[cfg(unix)]
-    AgentStop,
+    AgentChat(bool),
     AgentActivity,
     UndoAgent(usize),
     Port(usize),
@@ -377,18 +375,13 @@ impl Editor {
         self.structure_choices(&mut palette);
         #[cfg(unix)]
         {
-            if self.agents.server.is_some() {
+            palette
+                .commands
+                .push((Choice::AgentChat(false), "Open agent chat".into()));
+            if self.selected.is_some() || !self.group.is_empty() {
                 palette
                     .commands
-                    .push((Choice::AgentAccess, "Copy agent MCP configuration".into()));
-                palette
-                    .commands
-                    .push((Choice::AgentStop, "Stop agent access".into()));
-            } else {
-                palette.commands.push((
-                    Choice::AgentAccess,
-                    "Start agent access and copy MCP configuration".into(),
-                ));
+                    .push((Choice::AgentChat(true), "Ask agent about selection".into()));
             }
         }
         if !self.agents.changes.is_empty() {
@@ -432,19 +425,7 @@ impl Editor {
                 })
             }
             #[cfg(unix)]
-            Choice::AgentAccess => match self.start_agents(cx) {
-                Ok(config) => {
-                    cx.write_to_clipboard(ClipboardItem::new_string(config));
-                    self.status = "Agent access enabled · MCP configuration copied".into();
-                }
-                Err(e) => self.status = format!("Cannot start agent access: {e}"),
-            },
-            #[cfg(unix)]
-            Choice::AgentStop => {
-                self.agents.server.take();
-                self.agents.peers.clear();
-                self.status = "Agent access stopped".into();
-            }
+            Choice::AgentChat(inline) => self.open_chat(inline, w),
             Choice::AgentActivity => {
                 self.palette = Some(Palette {
                     title: "Agent activity · select a request to undo".into(),
@@ -454,23 +435,37 @@ impl Editor {
                         .iter()
                         .enumerate()
                         .rev()
-                        .map(|(i, c)| {
-                            (
+                        .filter_map(|(i, c)| {
+                            let single = [i];
+                            #[cfg(unix)]
+                            let (indices, question) =
+                                self.agents.chat.group(i).unwrap_or((&single, &c.reason));
+                            #[cfg(not(unix))]
+                            let (indices, question) = (&single, c.reason.as_str());
+                            if indices.first() != Some(&i) {
+                                return None;
+                            }
+                            let active = indices.iter().any(|&j| {
+                                self.project
+                                    .request_index(&self.agents.changes[j].receipt)
+                                    .is_some()
+                            });
+                            let action = if active { "Undo" } else { "Undone" };
+                            let diff = indices
+                                .iter()
+                                .map(|&j| self.agents.changes[j].diff.as_str())
+                                .collect::<Vec<_>>()
+                                .join("\n");
+                            Some((
                                 Choice::UndoAgent(i),
                                 format!(
-                                    "{} #{}   {}   ·   {}   ·   {}\n{}",
-                                    if self.project.request_index(&c.receipt).is_some() {
-                                        "Undo"
-                                    } else {
-                                        "Undone"
-                                    },
+                                    "{action} #{}   {}   ·   {}   ·   {}\n{diff}",
                                     i + 1,
                                     c.author,
                                     c.view,
-                                    c.reason,
-                                    c.diff
+                                    question
                                 ),
-                            )
+                            ))
                         })
                         .collect(),
                     ..Palette::empty()

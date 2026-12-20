@@ -340,6 +340,15 @@ pub fn write(path: &Path, doc: &str) -> Result<()> {
     Ok(())
 }
 
+pub fn diagram(project: &Project, scene: &Scene) -> String {
+    svg(
+        &project.model,
+        scene,
+        &scene.routes(&project.model),
+        Highlights::default(),
+    )
+}
+
 pub fn headless(
     project: &Project,
     path: &Path,

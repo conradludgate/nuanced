@@ -162,7 +162,7 @@ pub enum Entry {
     Model(usize),
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 struct Track {
     undo: Vec<Entry>,
     redo: Vec<Entry>,
@@ -178,7 +178,7 @@ impl Track {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Record<T> {
     owner: String,
     operation: T,
@@ -193,7 +193,7 @@ pub enum Revision<'a> {
     SaveOnly(&'a str),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct History<T> {
     tracks: BTreeMap<String, Track>,
     records: Vec<Record<T>>,

@@ -30,7 +30,7 @@ mod storage;
 mod visits;
 mod workspace;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Project {
     pub model: Arc<Model>,
     pub layout: Layout,
@@ -134,6 +134,14 @@ impl Project {
         })?;
         project.recovery = recovery;
         Ok(project)
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn same_sources(&self, other: &Self) -> bool {
+        self.files.text == other.files.text
     }
 
     pub fn recovery_paths(&self) -> &[PathBuf] {

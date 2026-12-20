@@ -44,8 +44,14 @@ impl TestTarget for Div {
 
 fn main() -> anyhow::Result<()> {
     #[cfg(unix)]
-    if std::env::args_os().nth(1).is_some_and(|a| a == "--mcp") {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == "--acp-tools")
+    {
         return agent::bridge();
+    }
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--mcp") {
+        return agent::daemon();
     }
     if std::env::args_os()
         .nth(1)
@@ -64,7 +70,7 @@ fn main() -> anyhow::Result<()> {
     --migration NAME[/CHECKPOINT]   Open historical review
     --allocations FILE Watch a provider's local rollout snapshot
     --export FILE      Write a new SVG or PNG without opening a window
-    --agents           Enable local MCP editing and print connection settings (Unix)
+    --mcp DIR [--view NAME]   Run a headless MCP server on stdin and stdout
     --render-stdio     Accept read-only render requests on stdin"
         );
         return Ok(());
@@ -75,8 +81,7 @@ fn main() -> anyhow::Result<()> {
         allocations,
         frame_focus,
         render_stdio,
-        #[cfg(unix)]
-        agents,
+
         options,
         folder,
         export,
@@ -111,16 +116,6 @@ fn main() -> anyhow::Result<()> {
             }
             if let Some(path) = allocations {
                 allocations::watch(path, cx);
-            }
-            #[cfg(unix)]
-            if agents {
-                match editor.start_agents(cx) {
-                    Ok(config) => eprintln!("{config}"),
-                    Err(e) => {
-                        editor.status = format!("Agent startup failed: {e}");
-                        eprintln!("{}", editor.status);
-                    }
-                }
             }
             if render_stdio {
                 export::serve(cx);
@@ -360,7 +355,7 @@ impl Editor {
         }
     }
     fn canvas_size(&self, w: &Window) -> XY {
-        let width = if self.library.open
+        let width: f32 = if self.library.open
             || self.layers.is_some()
             || self.inspect
             || self.reader.is_some()
@@ -370,6 +365,8 @@ impl Editor {
         } else {
             0.
         };
+        #[cfg(unix)]
+        let width = width.max(self.chat_width());
         let size = viewport(w);
         pt((size.x - width).max(1.), size.y)
     }
@@ -545,6 +542,13 @@ impl Editor {
         cx.notify();
         self.finish_relax();
         self.hovered_side = None;
+        #[cfg(unix)]
+        {
+            self.agents.chat.focused = false;
+            if self.chat_width() == 0. {
+                self.agents.chat.open = false;
+            }
+        }
         self.library.searching = false;
         let at = xy(e.position);
         if at.y <= 64. {
@@ -764,6 +768,12 @@ impl Editor {
             cx.notify();
             return;
         }
+        #[cfg(unix)]
+        if self.chat_key(&e.keystroke, w, cx) {
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         if self.library.filter_key(&e.keystroke) {
             cx.notify();
             return;
@@ -817,8 +827,12 @@ impl Render for Editor {
         {
             w.request_animation_frame();
         }
+        #[cfg(unix)]
+        if self.agents.chat.open || self.selected.is_some() || !self.group.is_empty() {
+            self.warm_context(w);
+        }
         let view = cx.entity();
-        div()
+        let root = div()
             .size_full()
             .track_focus(&self.focus)
             .on_modifiers_changed(cx.listener(|this, e: &ModifiersChangedEvent, _, cx| {
@@ -888,10 +902,14 @@ impl Render for Editor {
             .when_some(
                 self.reader.as_ref().filter(|_| self.layers.is_none()),
                 |root, r| root.child(r.panel(cx)),
-            )
-            .when_some(self.palette.as_ref(), |root, p| {
-                root.child(p.render(viewport(w), cx))
-            })
-            .into_any_element()
+            );
+        #[cfg(unix)]
+        let root = root.when(self.agents.chat.open, |root| {
+            root.child(self.chat_panel(w, cx))
+        });
+        root.when_some(self.palette.as_ref(), |root, p| {
+            root.child(p.render(viewport(w), cx))
+        })
+        .into_any_element()
     }
 }

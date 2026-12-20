@@ -34,32 +34,32 @@ Suppose an agent moves the pool and PgBouncer. Meanwhile, another agent changes 
 
 If the reader subsequently drags PgBouncer elsewhere, Nuanced refuses to undo the batch and explains why. It leaves both placements intact. Likewise, if an agent added a port that someone else has since wired up, undo preserves the port and its connection. The reader can resolve the dependency and retry.
 
-The desktop keeps a receipt for each editing tool call in the window's activity list. It checks the originating tab, the affected values and the validity of the resulting model, including references from other views and published flows. Successfully reversing a request moves its entry to the ordinary redo stack. A single conversation turn might still produce several such requests. Grouping by conversation turn is future work.
+The desktop keeps a receipt for each editing tool call and groups the receipts by ACP turn. Undo replays the remaining changes on a candidate project in reverse receipt order. It checks the originating tab, affected values and references from other views and published flows. Only a fully successful reversal replaces the draft. Ordinary redo still advances one edit at a time.
 
 ### Prepare context before a prompt
 
-As the viewport settles, Nuanced can prepare a local summary of the visible instances, connections, active flow and current selection. Selecting the pool could prioritise its connections to PgBouncer. Preparing context in the background should leave panning and editing responsive.
+The editor caches the selection, active flow, view, revision and a bounded sample of visible component IDs. It checks the cache against the viewport and selection again at submission. This work stays local while browsing. The agent can inspect the complete view through the tools.
 
-If the reader changes the selection or edits the diagram before sending the prompt, refresh the affected parts first. Local preparation need not transmit anything to an agent while the reader is browsing.
+### Agent tools
 
-### Connect an agent to the editor
+[Standalone MCP](../README.md#standalone-mcp-server) runs in its own process with one project and view per [stdio connection](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports). Every tool call reloads the project and checks its source contents against the previous snapshot. The process increments the revision on external changes and saves successful edits through the same KDL validation and publication path as the editor.
 
-Nuanced could act as an [Agent Client Protocol (ACP) client](https://agentclientprotocol.com/protocol/v1/prompt-turn) for the conversation. The reader starts a task from the selection, sees progress and can interrupt it. [ACP session setup](https://agentclientprotocol.com/protocol/v1/session-setup) lets the client supply a list of Model Context Protocol (MCP) servers to the agent.
+[Desktop chat](../README.md#desktop-agent-chat) uses [ACP prompt turns](https://agentclientprotocol.com/protocol/v1/prompt-turn). The editor launches a configured process per agent and passes a private tool bridge during [session setup](https://agentclientprotocol.com/protocol/v1/session-setup). Each session has a separate socket, random secret and selection. The editor accepts calls only during an active turn in its original view. Disconnecting revokes the bridge. Conversations and undo receipts remain local to the window.
 
-The [desktop integration](../README.md#connect-a-local-agent) exposes [MCP tools](https://modelcontextprotocol.io/specification/2025-06-18/server/tools) through a [stdio](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) bridge to a window-local Unix socket. It supports up to eight connections. Each gets a unique number alongside the client-supplied display name. Closing the window or stopping access revokes that socket.
+Both paths use the following [MCP tools](https://modelcontextprotocol.io/specification/2025-06-18/server/tools).
 
 | Tool | Behaviour |
 | --- | --- |
-| `nuanced_inspect` | Read the current tab, revision, visible components, ports, links, selections, active flow, primitive kinds and project templates. |
+| `nuanced_inspect` | Read the view, revision, components, ports, links, primitive kinds and project templates. The editor adds participant selections and active flow. |
 | `nuanced_select` | Set the caller's selection of visible component IDs. An empty list clears it. |
-| `nuanced_render` | Return the current diagram as SVG text or a PNG image, including unsaved edits. |
+| `nuanced_render` | Return the current diagram as SVG text or a PNG image. Editor renders include unsaved edits. |
 | `nuanced_add` | Add a primitive or a project template instance using its `@name`. |
 | `nuanced_rename` | Change a component label while retaining its ID. |
 | `nuanced_port` | Add a logical input or output. |
 | `nuanced_connect` | Name an edge and join two logical ports. |
 | `nuanced_layout` | Move, expand or collapse visible components together. Integer positions are preferences relative to each parent. Inspect the result to see how constraints affected placement. |
 
-Selections and edits require the view and revision from inspection. Every edit also carries a reason. The editor serialises changes on the UI thread, rejecting stale revisions and edits during gestures, physics, prompts or playback. After a rejection inspect again before retrying. Tools operate on the active draft only. The reader controls the camera, tab changes and saving. Migration review is outside this integration.
+Selections and edits require the view and revision from inspection. Every edit also carries a reason. The editor serialises changes on the UI thread, rejecting stale revisions and edits during gestures, physics, prompts or playback. After a rejection inspect again before retrying. Desktop tools operate on the active draft only. The reader controls the camera, tab changes and saving. Migration review is outside this integration.
 
 ### Future browser access
 
@@ -478,7 +478,6 @@ The extension would handle OpenTelemetry data and pass the mapped paths to Nuanc
 
 ### Editing and sharing
 
-- If only part of an agent request can be undone safely, should the editor undo that part immediately or keep the request intact until the reader resolves the conflict?
 - What happens when a file changes on disk while the editor has unsaved changes to the same definition?
 - Should shared layout links follow the latest revision or pin a specific commit? What should happen when the recipient has a different revision?
 - Where should a tool persist a newly generated instance UUID when only the layout is being edited? When a nested template is reused, how should references distinguish its children in each parent?

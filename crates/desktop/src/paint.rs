@@ -669,11 +669,8 @@ impl Editor {
         // r[impl agent.presence]
         // r[impl agent.identity]
         #[cfg(unix)]
-        if self.agents.server.is_some() && self.review.is_none() {
+        if !self.agents.peers.is_empty() && self.review.is_none() {
             let mut x = 12.;
-            if self.agents.peers.is_empty() {
-                b.text(pt(x, 72.), "MCP on", 12., TEAL, 80., true);
-            }
             let mut slots = BTreeMap::new();
             for (id, peer) in &self.agents.peers {
                 const COLORS: [u32; 8] = [

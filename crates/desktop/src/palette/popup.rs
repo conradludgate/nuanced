@@ -6,7 +6,11 @@ impl Editor {
     // r[impl creation.context]
     pub fn context_menu(&mut self, at: XY) {
         self.selected = self.scene.hit(self.camera.world(at)).map(str::to_owned);
-        if self.selected.is_some() {
+        if self
+            .selected
+            .as_ref()
+            .is_some_and(|key| !self.group.contains(key))
+        {
             self.group.clear();
         }
         self.status.clear();
@@ -63,6 +67,10 @@ impl Editor {
                 Choice::Editor(Library | SwitchEngine | Fit | Layers) if !node => return true,
                 Choice::Editor(Model(Command::Add)) if !node => "Add component",
                 Choice::Create(_) | Choice::Export(_) if !node => return true,
+                #[cfg(unix)]
+                Choice::AgentChat(true) if node => "Ask agent",
+                #[cfg(unix)]
+                Choice::AgentChat(false) if !node => "Agent chat",
                 Choice::References if node => "Code and docs",
                 _ => return false,
             };
