@@ -1,0 +1,37 @@
+nuanced "draft-1"
+layout expanded "Inside Nuanced" {
+    expand loader
+    expand physics
+    expand reader
+    expand session
+    expand geometry
+    expand writer
+    expand lookup
+    expand review
+
+    place files 0 76
+    place loader 254 0
+    place user 0 470
+    place physics 274 215
+    place physics.simulation 200 102
+    place commands 0 750
+    place reader 420 585
+    place session 924 268
+
+    place geometry 1800 146
+    place geometry.solve 200 94
+    place canvas 2610 159
+    place export 2588 302
+    place writer 1768 444
+    place writer.verify 200 100
+    place disk 2620 538
+
+    place lookup 286 856
+    place results 810 947
+    place procedure 1128 798
+    place run 1362 836
+    place checkpoints 1614 810
+    place provider 1586 962
+    place review 1876 760
+    place diff 2600 882
+}

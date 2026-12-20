@@ -199,6 +199,78 @@ mod tests {
         });
     }
 
+    // r[verify layout.physics]
+    #[test]
+    #[ignore = "requires headless GPU and fonts"]
+    fn expanded_walkthrough() -> anyhow::Result<()> {
+        let mut cx = HeadlessAppContext::with_platform(
+            gpui_platform::current_platform(true).text_system(),
+            std::sync::Arc::new(()),
+            gpui_platform::current_headless_renderer,
+        );
+        let mut project = Project::open("../../example/nuanced")?;
+        project.switch("expanded")?;
+        let win = cx.open_window(size(px(3000.), px(1320.)), |w, cx| {
+            cx.new(|cx| Editor::new(project, w, cx))
+        })?;
+        cx.run_until_parked();
+        cx.simulate_window_scale_factor_change(win.into(), 1.);
+        let out = std::path::Path::new("../../target/frames");
+        fs::create_dir_all(out)?;
+        let capture = |cx: &mut HeadlessAppContext, name: &str| -> anyhow::Result<()> {
+            cx.update_window(win.into(), |_, w, cx| w.draw(cx).clear(cx))?;
+            cx.capture_screenshot(win.into())?
+                .save(out.join(format!("nuanced-{name}.png")))?;
+            Ok(())
+        };
+        capture(&mut cx, "expanded")?;
+        let before = win.update(&mut cx, |v, w, _| {
+            let before = v.scene.clone();
+            assert_eq!(before.boxes.len(), v.project.model.nodes.len() - 1);
+            assert_eq!(before.links.len(), v.project.model.links.len());
+            v.action(Action::Physics, w);
+            let start = Instant::now();
+            v.advance_relax(120);
+            eprintln!("120 steps: {:?}", start.elapsed());
+            v.finish_relax();
+            eprintln!("{}", v.status);
+            for (middle, left, right) in [
+                ("physics.simulation", "physics.gesture", "physics.preview"),
+                ("geometry.solve", "geometry.seed", "geometry.router"),
+                ("writer.verify", "writer.patch", "writer.check"),
+            ] {
+                let offset = |s: &Scene| {
+                    (s.local(middle).y - (s.local(left).y + s.local(right).y) * 0.5).abs()
+                };
+                eprintln!(
+                    "{middle} offset: {} -> {}",
+                    offset(&before),
+                    offset(&v.scene)
+                );
+                assert!(
+                    offset(&v.scene) < offset(&before) * 0.25,
+                    "{middle} failed to align"
+                );
+            }
+            for (id, r) in &v.scene.boxes {
+                for (other, b) in &v.scene.boxes {
+                    if id < other && parent(id) == parent(other) {
+                        assert!(!r.conflicts(*b), "{id} overlaps {other}");
+                    }
+                }
+            }
+            assert_eq!(v.project.history_len(HistoryDirection::Undo), 1);
+            before
+        })?;
+        capture(&mut cx, "relaxed")?;
+        win.update(&mut cx, |v, w, _| {
+            v.action(Action::Undo, w);
+            assert_eq!(v.scene.boxes, before.boxes);
+            assert!(!v.project.dirty());
+        })?;
+        Ok(())
+    }
+
     // Capture the GPUI framebuffer at 24 fps with a deterministic input clock.
     #[test]
     #[ignore = "requires headless GPU and fonts"]

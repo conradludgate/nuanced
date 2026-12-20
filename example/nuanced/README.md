@@ -8,13 +8,14 @@ cargo run --locked -p nuanced-desktop -- example/nuanced --view editing --flow p
 
 Step from **Command palette** through **Flow playback** to **Live workspace**. Double-click **Scene layout** to expose the placement and routing steps. Toggle the reader's filter to watch the same projection change on screen.
 
-## Five ways into the model
+## Six ways into the model
 
 Open a layout from **Commands** or pass its name with `--view`. Use **Follow flow** or `--flow` for the walkthroughs.
 
 | View | Flows | What to watch |
 | --- | --- | --- |
 | `overview` | All flows | The workspace feeds both the scene and the save path. The lower rows cover discovery and migration review. |
+| `expanded` | All flows | All eight templates open together. Try relaxing the whole diagram. |
 | `frame` | `first-frame`, `export-image` | The same geometry reaches either the canvas or a file. |
 | `editing` | `playback`, `model-edit`, `relax`, `cancel`, `restore` | A preview can disappear before it reaches history. Undo starts from a recorded change. |
 | `saving` | `save-layout`, `conflict` | Compare a successful write with the stop at the disk check. |
@@ -23,6 +24,16 @@ Open a layout from **Commands** or pass its name with `--view`. Use **Follow flo
 Try selecting **Fixed steps** inside **Relax selection** and choosing **Code and docs**. Nuanced finds the corresponding [source guide](SOURCE.md) using the markers in that file. The guide links to the Rust implementation. The scanner stays inside this example directory.
 
 For a live experiment, leave the flow reader, Ctrl-click **Live workspace** and move **Undo history** in the template tab. Return to **editing** to see the change before saving. Undo in the template tab to restore the example.
+
+## Relax the full diagram
+
+```sh
+cargo run --release --locked -p nuanced-desktop -- example/nuanced --view expanded
+```
+
+With nothing selected, choose **Relax layout** in the palette for 120 simulation steps. Watch **Fixed steps**, **Placement** and **Round trip** move towards their neighbours. Their starting offsets belong only to this view. **Undo** restores the whole diagram in one step.
+
+To capture both states with the headless GPUI renderer, run `cargo test --release --locked -p nuanced-desktop expanded_walkthrough -- --ignored --nocapture`. The screenshots land in `target/frames/nuanced-expanded.png` and `target/frames/nuanced-relaxed.png`.
 
 ## How to read the arrows
 
