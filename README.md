@@ -1,10 +1,25 @@
 # Nuanced
 
-Nuanced is a native architecture diagram editor for exploring systems at different levels of detail. Follow a request across nested components and inspect failure paths. Compare migration checkpoints without editing the live model.
+Nuanced is a native architecture diagram editor. Build a model from reusable components, arrange different views of the same system and export diagrams for slides or documentation. Follow a request across nested components and inspect failure paths. Compare migration checkpoints without editing the live model.
 
 Imagine following a purchase from Checkout to Payments. Zoom into Payments to see how the router chooses a processor. Step through a migration to see the new processor take over while the rest of the diagram stays in place.
 
 The goal is to keep the architecture model in Git so teams can share component definitions and arrange their own views of the same system.
+
+## Create a diagram
+
+Start with a new or empty directory. On NixOS enter `nix-shell` first.
+
+```sh
+cargo run --locked -p nuanced-desktop -- --new shop
+```
+
+1. Drag **Browser** from **Shapes** onto the canvas. Double-click it to type a new display label and press Enter.
+2. Under **Built-in**, drag in **HTTP service** and **Pooled Postgres**. Drag from the browser’s output dot to the service’s input and name the connection. Connect the service to Postgres the same way.
+3. Choose **Commands → Duplicate current view**, name it `storage` and expand Postgres there. **Save all documents** writes both views and the shared model.
+4. Choose **Export diagram as SVG or PNG**, select the slide size or transparent background and enter a new filename. For a quick paste into a slide, choose **Copy diagram as transparent PNG**.
+
+Use **New project** to start another project in a new window or **Open component library** to reopen the panel. The [library guide](docs/model-editing.md#component-library) covers project templates and imports from local folders.
 
 ## Explore Nuanced itself
 
@@ -79,6 +94,12 @@ to select a layout or `--flow NAME` to highlight a request.
 ```sh
 cargo run --locked -p nuanced-desktop -- example/neon/format --export study.svg
 cargo run --locked -p nuanced-desktop -- example/neon/format --flow pooled --export pooled.png
+```
+
+For a slide, pass `--size 1920x1080`. Either dimension can be 1–4096 pixels. The diagram is centred with padding to preserve its proportions. Combine `--dark` and `--transparent` for a diagram that sits on a dark slide without a page background.
+
+```sh
+cargo run --locked -p nuanced-desktop -- shop --view storage --export storage.png --size 1920x1080 --transparent
 ```
 
 Exports include the entire visible graph, including routed connections.

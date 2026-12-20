@@ -1,5 +1,7 @@
 mod export;
+mod library;
 mod relax;
+mod symbol;
 use gpui::{prelude::*, *};
 use nuanced_core::{Camera, Layered, Layout, LayoutEngine, Point as XY, Scene, parent, pt};
 use nuanced_kdl::{ModelEdit, Project};
@@ -46,6 +48,11 @@ fn main() -> anyhow::Result<()> {
     {
         println!(
             "Nuanced [PROJECT] [OPTIONS]
+    --new DIR          Create an empty project and open its overview
+    --library DIR      Browse local templates
+    --size WxH         Fit export to these dimensions (up to 4096 per side)
+    --transparent      Export without a page background
+    --dark             Export for a dark slide
     --view NAME        Open a named view
     --link URL         Open a local layout link
     --flow NAME        Follow a flow or instance.example
@@ -62,11 +69,13 @@ fn main() -> anyhow::Result<()> {
         allocations,
         frame_focus,
         render_stdio,
+        options,
+        folder,
         export,
         flow,
     } = sharing::startup()?;
     if let Some(path) = export {
-        return export::headless(&project, &path, flow.as_deref());
+        return export::headless(&project, &path, flow.as_deref(), options);
     }
     let flow = flow.as_deref().map(|key| project.flow(key)).transpose()?;
     gpui_platform::application().run(move |cx| {
@@ -76,58 +85,73 @@ fn main() -> anyhow::Result<()> {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(1280.), px(780.)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Nuanced".into()),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-            move |w, cx| {
-                let editor = cx.new(|cx| {
-                    let mut editor = Editor::new(project, w, cx);
-                    if let Some((name,key))=migration {
-                        editor.open_checkpoint(&name,key.as_deref(),w);
-                    }else if let Some(flow)=flow{
-                        editor.start_flow(flow);
-                        editor.rebuild();
-                        editor.action(Action::Fit,w);
-                    }else if frame_focus {
-                        editor.frame_focus(w);
-                    } else if editor.project.recovery_paths().is_empty(){
-                        editor.open_reference(w);
-                    }
-                    if let Some(path)=allocations{allocations::watch(path,cx);}
-                    if render_stdio {export::serve(cx);}
-                    editor
-                });
-                if std::env::var_os("NUANCED_MEASURE_PAN").is_some() {
-                    measure_pan(w, editor.clone(), Vec::new());
-                }
-                let view = editor.downgrade();
-                w.on_window_should_close(cx, move |_, cx| {
-                    view.update(cx, |v, cx| {
-                        const WARN: &str =
-                            "Unsaved changes   ·   Save documents and publish sketches or close again to discard";
-                        if (!v.project.dirty() && !v.sketches.values().any(|s|!s.steps.is_empty())) || v.status == WARN {
-                            return true;
-                        }
-                        v.status = WARN.into();
-                        cx.notify();
-                        false
-                    })
-                    .unwrap_or(true)
-                });
-                editor
-            },
-        )
-        .detach_and_log_err(cx);
+        open_editor(cx, move |w, cx| {
+            let mut editor = Editor::new(project, w, cx);
+            if let Some(lib) = folder {
+                editor.set_folder(lib, w);
+            }
+            if let Some((name, key)) = migration {
+                editor.open_checkpoint(&name, key.as_deref(), w);
+            } else if let Some(flow) = flow {
+                editor.start_flow(flow);
+                editor.rebuild();
+                editor.action(Action::Fit, w);
+            } else if frame_focus {
+                editor.frame_focus(w);
+            } else if editor.project.recovery_paths().is_empty() {
+                editor.open_reference(w);
+            }
+            if let Some(path) = allocations {
+                allocations::watch(path, cx);
+            }
+            if render_stdio {
+                export::serve(cx);
+            }
+            editor
+        });
         cx.activate(true);
     });
     Ok(())
+}
+
+fn open_editor(
+    cx: &mut App,
+    init: impl FnOnce(&mut Window, &mut Context<Editor>) -> Editor + 'static,
+) {
+    let bounds = Bounds::centered(None, size(px(1280.), px(780.)), cx);
+    cx.open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(TitlebarOptions {
+                title: Some("Nuanced".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+        move |w, cx| {
+            let editor = cx.new(|cx| init(w, cx));
+            if std::env::var_os("NUANCED_MEASURE_PAN").is_some() {
+                measure_pan(w, editor.clone(), Vec::new());
+            }
+            let view = editor.downgrade();
+            w.on_window_should_close(cx, move |_, cx| {
+                view.update(cx, |v, cx| {
+                    const WARN: &str =
+                        "Unsaved changes   ·   Save documents and publish sketches or close again to discard";
+                    let clean = !v.project.dirty() && v.sketches.values().all(|s| s.steps.is_empty());
+                    if clean || v.status == WARN {
+                        return true;
+                    }
+                    v.status = WARN.into();
+                    cx.notify();
+                    false
+                })
+                .unwrap_or(true)
+            });
+            editor
+        },
+    )
+    .detach_and_log_err(cx);
 }
 
 /// Optional desktop probe. Measures frame callback intervals, including
@@ -171,6 +195,7 @@ fn viewport(w: &Window) -> XY {
 }
 
 enum Gesture {
+    Insert(library::Item, XY, XY),
     Marquee(XY, XY),
     Connect(connect::Drag),
     Pan {
@@ -206,6 +231,7 @@ struct Editor {
     group: BTreeSet<String>,
     feed: Option<Result<nuanced_kdl::Allocations, String>>,
     inspect: bool,
+    library: library::Panel,
     layers: Option<layers::Panel>,
     reader: Option<flows::Reader>,
     review: Option<review::Review>,
@@ -225,6 +251,7 @@ enum Action {
     Sketch(sketch::Command),
     Visibility(visibility::Visibility),
     Inspect,
+    Library,
     Layers,
     Model(model::Command),
     Physics,
@@ -273,6 +300,7 @@ impl Editor {
         let routes = scene.routes(&project.model);
         let camera = Camera::fit(routes.bounds, viewport(w));
         Self {
+            library: library::Panel::new(project.model.nodes[""].children.is_empty()),
             tabs: vec![project.name.clone()],
             dirty_instances: project.dirty_instances(),
             resolved,
@@ -306,12 +334,16 @@ impl Editor {
         }
     }
     fn canvas_size(&self, w: &Window) -> XY {
-        let width =
-            if self.layers.is_some() || self.inspect || self.reader.is_some() || self.sketching {
-                inspector::WIDTH
-            } else {
-                0.
-            };
+        let width = if self.library.open
+            || self.layers.is_some()
+            || self.inspect
+            || self.reader.is_some()
+            || self.sketching
+        {
+            inspector::WIDTH
+        } else {
+            0.
+        };
         let size = viewport(w);
         pt((size.x - width).max(1.), size.y)
     }
@@ -325,6 +357,7 @@ impl Editor {
         self.routes.take();
         self.transition = None;
         self.resolved = self.project.resolved();
+        self.library.refresh_project(&self.project);
         self.filter_flow();
         self.refresh_sketch();
         self.dirty_instances = self.project.dirty_instances();
@@ -369,7 +402,18 @@ impl Editor {
         }
         self.status.clear();
         self.picking = None;
+        if matches!(
+            a,
+            Action::Layers
+                | Action::Inspect
+                | Action::Flow(_)
+                | Action::Sketch(_)
+                | Action::Review(_)
+        ) {
+            self.library.open = false;
+        }
         match a {
+            Action::Library => self.toggle_library(w),
             Action::Back | Action::Forward => self.navigate(matches!(a, Action::Back), w),
             Action::CloseTab => {
                 let current = self.project.name.clone();
@@ -468,6 +512,7 @@ impl Editor {
         }
         cx.notify();
         self.finish_relax();
+        self.library.searching = false;
         let at = xy(e.position);
         if at.y <= 64. {
             if e.button != MouseButton::Left {
@@ -529,6 +574,22 @@ impl Editor {
                 && (e.click_count == 2 || (p.x > r.end().x - 32. && p.y < r.pos.y + 36.))
             {
                 self.action(Action::ToggleGroup, w);
+            } else if e.click_count == 2
+                && parent(&id).is_empty()
+                && self.reader.is_none()
+                && !self.sketching
+            {
+                let mut palette = palette::Palette::prompt(
+                    model::Command::Label,
+                    self.project.model.nodes[&id].label.clone(),
+                );
+                let pos = self.camera.screen(r.pos) + pt(6., 20.) * self.camera.scale;
+                let size = self.canvas_size(w);
+                palette.inline = Some(pt(
+                    pos.x.min(size.x - 226.).max(4.),
+                    pos.y.min(size.y - 90.).max(64.),
+                ));
+                self.palette = Some(palette);
             } else {
                 self.before_drag = Some(self.scene.clone());
                 self.gesture = Some(Gesture::Move {
@@ -548,12 +609,17 @@ impl Editor {
     fn motion(&mut self, p: XY) {
         if !matches!(
             self.gesture,
-            None | Some(Gesture::Pan { .. } | Gesture::Connect(_) | Gesture::Marquee(..))
+            None | Some(
+                Gesture::Insert(..)
+                    | Gesture::Pan { .. }
+                    | Gesture::Connect(_)
+                    | Gesture::Marquee(..)
+            )
         ) {
             self.routes.take();
         }
-        match &self.gesture {
-            Some(Gesture::Marquee(at, _)) => self.gesture = Some(Gesture::Marquee(*at, p)),
+        match &mut self.gesture {
+            Some(Gesture::Insert(_, _, cursor) | Gesture::Marquee(_, cursor)) => *cursor = p,
             Some(Gesture::Connect(_)) => self.update_connection(p),
             Some(Gesture::Pan { at, origin, .. }) => self.camera.origin = *origin + (p - *at),
             Some(Gesture::Move { id, at, start }) => {
@@ -575,7 +641,7 @@ impl Editor {
                     self.resolved.anchors.get(port).copied()
                 } else {
                     let r = self.scene.boxes[&port.node];
-                    let f = ((start_y + dy - r.pos.y) / r.size.y).clamp(0., 1.);
+                    let f = ((*start_y + dy - r.pos.y) / r.size.y).clamp(0., 1.);
                     Some((f * 100.).round() / 100.)
                 };
                 if self.scene.anchors.get(port).copied() != value {
@@ -600,7 +666,7 @@ impl Editor {
         }
     }
     // r[impl layout.human]
-    fn up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn up(&mut self, e: &MouseUpEvent, w: &mut Window, cx: &mut Context<Self>) {
         let button = match &self.gesture {
             Some(Gesture::Pan { button, .. }) => *button,
             Some(_) => MouseButton::Left,
@@ -612,6 +678,7 @@ impl Editor {
         self.motion(xy(e.position));
         let before = self.before_drag.take();
         match self.gesture.take() {
+            Some(Gesture::Insert(item, start, p)) => self.drop_item(item, start, p, w),
             Some(Gesture::Marquee(a, b)) => self.select_region(a, b),
             Some(Gesture::Connect(drag)) => self.finish_connection(drag),
             Some(Gesture::Anchor(port, ..)) => {
@@ -649,6 +716,10 @@ impl Editor {
         if self.palette.is_some() {
             self.palette_key(&e.keystroke, w, cx);
             cx.stop_propagation();
+            cx.notify();
+            return;
+        }
+        if self.library.filter_key(&e.keystroke) {
             cx.notify();
             return;
         }
@@ -754,6 +825,7 @@ impl Render for Editor {
                 .size_full(),
             )
             .child(self.tab_bar(w, cx))
+            .when(self.library.open, |root| root.child(self.library_panel(cx)))
             .when(self.inspect, |root| root.child(self.inspector(cx)))
             .when(self.sketching, |root| root.child(self.sketch_panel(cx)))
             .when_some(self.layers.as_ref(), |root, l| {

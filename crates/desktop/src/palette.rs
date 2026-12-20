@@ -20,8 +20,11 @@ enum Choice {
     FollowLink,
     Catalogue,
     Consumers,
-    Export,
+    Export(export::Options),
+    NewProject,
+    Folder,
     CopySvg,
+    CopyPng,
     Create(bool),
     Visit(usize),
     Procedure(usize),
@@ -39,7 +42,9 @@ enum Prompt {
     View(bool),
     Endpoint(usize, bool),
     Edge,
-    Export,
+    Export(export::Options),
+    NewProject,
+    Folder,
     Model(Command),
     Publish,
     Checkpoint,
@@ -57,7 +62,13 @@ impl Prompt {
             }
             Self::View(_) => "New view name. Save the new tab to create view-<name>.kdl.",
             Self::Edge => "Name this connection. Enter to add it or Escape to cancel.",
-            Self::Export => "New .svg or .png path, relative to the launch directory or absolute",
+            Self::NewProject => {
+                "Path to a new or empty directory. Enter creates the project in a new window."
+            }
+            Self::Folder => "Path to a directory of KDL templates",
+            Self::Export(_) => {
+                "New .svg or .png path, relative to the launch directory or absolute"
+            }
             Self::Model(command) => command.hint(),
             Self::Checkpoint => {
                 "Migration and checkpoint keys, e.g. rollout before. Enter writes to disk."
@@ -68,6 +79,7 @@ impl Prompt {
 }
 
 pub struct Palette {
+    pub inline: Option<XY>,
     query: String,
     prompt: Option<Prompt>,
     endpoints: Option<(String, String)>,
@@ -257,8 +269,23 @@ impl Editor {
                 .into_iter()
                 .map(|(a, s)| (Choice::Editor(a), s))
                 .chain([
-                    (Choice::Export, "Export diagram as SVG or PNG".into()),
+                    (
+                        Choice::Export(Default::default()),
+                        "Export diagram as SVG or PNG".into(),
+                    ),
+                    (Choice::NewProject, "New project in a new window".into()),
+                    (
+                        Choice::Editor(Action::Library),
+                        if self.library.open {
+                            "Close component library"
+                        } else {
+                            "Open component library"
+                        }
+                        .into(),
+                    ),
+                    (Choice::Folder, "Add library folder".into()),
                     (Choice::CopySvg, "Copy diagram as SVG".into()),
+                    (Choice::CopyPng, "Copy diagram as transparent PNG".into()),
                     (Choice::CopyLink, "Copy layout link".into()),
                     (Choice::FollowLink, "Open layout link from clipboard".into()),
                 ])
@@ -337,6 +364,13 @@ impl Editor {
         self.structure_choices(&mut palette);
         palette
     }
+    pub fn folder_prompt(&mut self) {
+        self.palette = Some(Palette {
+            prompt: Some(Prompt::Folder),
+            title: "Add library folder".into(),
+            ..Palette::empty()
+        });
+    }
     pub fn show_model_prompt(&mut self, command: Command) {
         if let Some(menu) = self.palette.take() {
             let title = menu.command_title(command);
@@ -376,13 +410,22 @@ impl Editor {
                     }
                 }
             }
+            Choice::CopyPng => self.copy_png(cx),
             Choice::CopySvg => {
                 cx.write_to_clipboard(ClipboardItem::new_string(self.render_svg()));
                 self.status = "Copied diagram as SVG".into();
             }
-            Choice::Export => {
+            Choice::NewProject => {
                 self.palette = Some(Palette {
-                    prompt: Some(Prompt::Export),
+                    prompt: Some(Prompt::NewProject),
+                    title: "New project".into(),
+                    ..Palette::empty()
+                })
+            }
+            Choice::Folder => self.folder_prompt(),
+            Choice::Export(options) => {
+                self.palette = Some(Palette {
+                    prompt: Some(Prompt::Export(options)),
                     title: "Export current diagram".into(),
                     ..Palette::empty()
                 })
@@ -447,6 +490,26 @@ impl Editor {
         };
         match key.key.as_str() {
             "escape" => self.palette = None,
+            "v" if (key.modifiers.control || key.modifiers.platform)
+                && matches!(
+                    p.prompt,
+                    Some(
+                        Prompt::NewProject
+                            | Prompt::Folder
+                            | Prompt::Export(_)
+                            | Prompt::Model(Command::Label)
+                    )
+                ) =>
+            {
+                if let Some(text) = cx.read_from_clipboard().and_then(|i| i.text()) {
+                    p.query.extend(
+                        text.chars()
+                            .take_while(|c| !c.is_control())
+                            .take(4096usize.saturating_sub(p.query.len())),
+                    );
+                    p.error.clear();
+                }
+            }
             "enter" if p.prompt.is_some() => {
                 let command = p.prompt.unwrap();
                 let text = p.query.clone();
@@ -504,7 +567,12 @@ impl Editor {
                                 self.status = "Connection added   ·   Save to write changes".into();
                             })
                     }
-                    Prompt::Export => self.export_image(text.trim(), cx),
+                    Prompt::Export(options) => self.export_image(text.trim(), options, cx),
+                    Prompt::NewProject => Project::create(text.trim())
+                        .map(|project| open_editor(cx, move |w, cx| Editor::new(project, w, cx))),
+                    Prompt::Folder => {
+                        nuanced_kdl::Library::open(text.trim()).map(|lib| self.set_folder(lib, w))
+                    }
                     Prompt::Model(command) => self.submit_model(command, &text, w),
                     Prompt::Checkpoint => {
                         let words = text.split_whitespace().collect::<Vec<_>>();
@@ -549,7 +617,17 @@ impl Editor {
                     "space" => p.query.push(' '),
                     _ => {
                         let text = key.key_char.as_deref().unwrap_or(&key.key);
-                        if text.chars().count() != 1 || p.query.len() >= 180 {
+                        if text.chars().count() != 1
+                            || p.query.len()
+                                >= if matches!(
+                                    p.prompt,
+                                    Some(Prompt::NewProject | Prompt::Folder | Prompt::Export(_))
+                                ) {
+                                    4096
+                                } else {
+                                    180
+                                }
+                        {
                             return;
                         }
                         p.query.push_str(text);
@@ -597,6 +675,7 @@ impl Palette {
     }
     fn empty() -> Self {
         Self {
+            inline: None,
             query: String::new(),
             selected: 0,
             prompt: None,
@@ -620,6 +699,48 @@ impl Palette {
     }
 
     pub fn render(&self, cx: &mut Context<Editor>) -> impl IntoElement + use<> {
+        if let Some(at) = self.inline {
+            let label = if self.query.is_empty() {
+                self.title.clone()
+            } else {
+                format!("{}│", self.query)
+            };
+            return div()
+                .absolute()
+                .inset_0()
+                .occlude()
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(at.y))
+                        .left(px(at.x))
+                        .w(px(220.))
+                        .rounded_md()
+                        .shadow_lg()
+                        .bg(white())
+                        .border_1()
+                        .border_color(rgb(0x007d72))
+                        .p_2()
+                        .text_size(px(14.))
+                        .text_color(rgb(0x15273b))
+                        .child(
+                            div()
+                                .truncate()
+                                .when(self.query.is_empty(), |d| d.text_color(rgb(0x586b83)))
+                                .child(label),
+                        )
+                        .when(!self.error.is_empty(), |d| d.child(self.error.clone()))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|v, _, _, cx| {
+                        cx.stop_propagation();
+                        v.palette = None;
+                        cx.notify();
+                    }),
+                );
+        }
         let mut panel = div()
             .w_full()
             .max_w(px(if self.references.is_empty() {
@@ -679,6 +800,57 @@ impl Palette {
                             .child("Esc"),
                     ),
             );
+        if let Some(Prompt::Export(options)) = self.prompt {
+            let mut row = div().flex().gap_2().px_3().py_2().text_size(px(12.));
+            for (label, active, next) in [
+                (
+                    "1920 × 1080",
+                    options.size.is_some(),
+                    export::Options {
+                        size: options.size.is_none().then_some((1920, 1080)),
+                        ..options
+                    },
+                ),
+                (
+                    "Transparent",
+                    options.transparent,
+                    export::Options {
+                        transparent: !options.transparent,
+                        ..options
+                    },
+                ),
+                (
+                    "Dark",
+                    options.dark,
+                    export::Options {
+                        dark: !options.dark,
+                        ..options
+                    },
+                ),
+            ] {
+                row = row.child(
+                    div()
+                        .cursor_pointer()
+                        .rounded_md()
+                        .px_2()
+                        .py_1()
+                        .bg(rgb(0xe8eef5))
+                        .when(active, |d| d.bg(rgb(0x086e69)).text_color(white()))
+                        .child(label)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |v, _, _, cx| {
+                                cx.stop_propagation();
+                                if let Some(p) = v.palette.as_mut() {
+                                    p.prompt = Some(Prompt::Export(next));
+                                }
+                                cx.notify();
+                            }),
+                        ),
+                );
+            }
+            panel = panel.child(row);
+        }
         if let Some(command) = self.prompt {
             panel = panel
                 .child(div().px_3().py_2().child(command.hint()))

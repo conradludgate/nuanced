@@ -25,6 +25,8 @@ fn decode(input: &str) -> Result<String> {
 }
 
 pub struct Startup {
+    pub options: export::Options,
+    pub folder: Option<nuanced_kdl::Library>,
     pub project: Project,
     pub allocations: Option<std::path::PathBuf>,
     pub frame_focus: bool,
@@ -40,14 +42,18 @@ pub fn startup() -> Result<Startup> {
 }
 fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Startup> {
     let mut args = args.peekable();
+    let create = args.next_if(|s| s == "--new").is_some();
     let path = if args
         .peek()
         .is_some_and(|s| !s.to_string_lossy().starts_with("--"))
     {
         args.next().unwrap()
     } else {
+        ensure!(!create, "Expected a new project directory");
         "example/neon/format".into()
     };
+    let mut options = export::Options::default();
+    let mut folder = None;
     let mut allocations = None;
     let mut migration = None;
     let mut view = None;
@@ -55,6 +61,14 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Startup> {
     let mut flow = None;
     let mut render_stdio = false;
     while let Some(option) = args.next() {
+        if option == "--transparent" && !options.transparent {
+            options.transparent = true;
+            continue;
+        }
+        if option == "--dark" && !options.dark {
+            options.dark = true;
+            continue;
+        }
         if option == "--render-stdio" && !render_stdio {
             render_stdio = true;
             continue;
@@ -62,6 +76,10 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Startup> {
         let value = args.next().context("Expected a value after option")?;
         let string = || value.to_str().context("Expected UTF-8 option value");
         match option.to_str() {
+            Some("--size") if options.size.is_none() => options.set_size(string()?)?,
+            Some("--library") if folder.is_none() => {
+                folder = Some(nuanced_kdl::Library::open(value)?)
+            }
             Some("--view") if view.is_none() => view = Some(string()?.to_owned()),
             Some("--link") if view.is_none() => view = Some(decode(string()?)?),
             Some("--allocations") if allocations.is_none() => {
@@ -81,7 +99,27 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Startup> {
         (!render_stdio && allocations.is_none()) || export.is_none(),
         "Live options need a desktop window"
     );
-    let mut project = Project::open(path)?;
+    ensure!(
+        options == export::Options::default() || export.is_some(),
+        "Presentation options require --export"
+    );
+    ensure!(
+        folder.is_none() || export.is_none(),
+        "Library requires a window"
+    );
+    let mut project = if create {
+        ensure!(
+            flow.is_none()
+                && view.is_none()
+                && migration.is_none()
+                && export.is_none()
+                && allocations.is_none(),
+            "Use --new with an empty project"
+        );
+        Project::create(path)?
+    } else {
+        Project::open(path)?
+    };
     if let Some(name) = &view {
         project
             .switch(name)
@@ -103,6 +141,8 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Startup> {
         })
         .transpose()?;
     Ok(Startup {
+        options,
+        folder,
         migration,
         allocations,
         project,
@@ -196,6 +236,25 @@ mod launch_tests {
     fn args(s: &str) -> impl Iterator<Item = std::ffi::OsString> + '_ {
         s.split_whitespace().map(Into::into)
     }
+    #[test]
+    fn blank_project_and_slide_arguments() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("new");
+        let path = path.to_str().unwrap();
+        assert!(parse(args("--new")).is_err());
+        assert!(parse(args(&format!("--new {path} --dark"))).is_err());
+        assert!(!std::path::Path::new(path).exists());
+        let app = parse(args(&format!("--new {path} --library ../kdl/library"))).unwrap();
+        assert!(app.folder.is_some());
+        assert_eq!(app.project.name, "overview");
+        let app = parse(args(&format!(
+            "{path} --export slide.png --size 1920x1080 --dark --transparent"
+        )))
+        .unwrap();
+        assert_eq!(app.options.size, Some((1920, 1080)));
+        assert!(app.options.dark && app.options.transparent);
+    }
+
     #[test]
     fn explicit_checkpoint_and_incompatible_options() {
         let root = "../../example/rollout";

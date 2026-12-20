@@ -1,0 +1,17 @@
+nuanced "draft-1"
+template-layout postgres {
+    place backend 24 64
+    place log 216 64
+}
+template-layout pooled-postgres {
+    place pool 24 64
+    place db 216 64
+}
+template-layout http-service {
+    place router 24 64
+    place handler 216 64
+}
+template-layout job-pipeline {
+    place queue 24 64
+    place worker 216 64
+}

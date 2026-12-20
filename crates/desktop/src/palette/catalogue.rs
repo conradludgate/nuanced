@@ -60,6 +60,7 @@ impl Editor {
                 outputs,
                 location,
                 consumers,
+                ..
             } in entries
             {
                 let title = label

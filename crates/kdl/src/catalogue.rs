@@ -20,6 +20,7 @@ pub struct Consumer {
 pub struct Template {
     pub name: String,
     pub label: Option<String>,
+    pub shape: Option<String>,
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,
     pub location: Location,
@@ -118,6 +119,7 @@ impl Project {
                     name: name.into(),
                     location,
                     label: def.label.clone(),
+                    shape: def.shape.clone(),
                     inputs: def.inputs.clone(),
                     outputs: def.outputs.clone(),
                     consumers: uses.remove(name).unwrap_or_default(),

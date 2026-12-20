@@ -1,0 +1,52 @@
+nuanced "draft-1"
+template postgres label="PostgreSQL" shape=database {
+    in sql
+    out wal
+    component backend "Backend" shape=service { in sql; out change }
+    component log "Write-ahead log" shape=database { in change; out wal }
+    wire self.sql backend.sql
+    edge append backend.change log.change
+    wire log.wal self.wal
+
+    example write "Write to PostgreSQL" {
+        enter sql
+        step append
+        stop "WAL appended"
+    }
+}
+
+template pooled-postgres label="Pooled Postgres" shape=database {
+    in sql
+    out wal
+    component pool "PgBouncer" shape=gateway { in client; out server }
+    component db template=postgres
+    wire self.sql pool.client
+    edge acquire pool.server db.sql
+    wire db.wal self.wal
+}
+
+template http-service label="HTTP service" shape=service {
+    in http
+    out query
+    component router "Router" shape=gateway { in request; out dispatch }
+    component handler "Handler" shape=function { in handle; out query }
+    wire self.http router.request
+    edge invoke router.dispatch handler.handle
+    wire handler.query self.query
+
+    example lookup "Handle an HTTP request" {
+        enter http
+        step invoke
+        leave query
+    }
+}
+
+template job-pipeline label="Job pipeline" shape=queue {
+    in publish
+    out result
+    component queue "Queue" shape=queue { in publish; out work }
+    component worker "Worker" shape=service { in consume; out result }
+    wire self.publish queue.publish
+    edge deliver queue.work worker.consume
+    wire worker.result self.result
+}

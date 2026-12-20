@@ -47,8 +47,31 @@ fn text(svg: &mut String, at: XY, label: &str, width: f32, size: f32, ink: u32) 
 mod live;
 pub use live::serve;
 
+// r[impl creation.presentation]
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub struct Options {
+    pub size: Option<(u32, u32)>,
+    pub dark: bool,
+    pub transparent: bool,
+}
+impl Options {
+    pub fn set_size(&mut self, value: &str) -> Result<()> {
+        let (x, y) = value
+            .split_once(['x', '×'])
+            .context("Expected WIDTHxHEIGHT")?;
+        let (x, y) = (x.parse()?, y.parse()?);
+        ensure!(
+            (1..=4096).contains(&x) && (1..=4096).contains(&y),
+            "Each side must be 1–4096 pixels"
+        );
+        self.size = Some((x, y));
+        Ok(())
+    }
+}
+
 #[derive(Default)]
 struct Highlights<'a> {
+    options: Options,
     reader: Option<&'a flows::Reader>,
     editor: Option<&'a Editor>,
     review: Option<&'a review::Review>,
@@ -59,24 +82,49 @@ fn svg(model: &Model, scene: &Scene, routes: &Routes, highlights: Highlights<'_>
         reader,
         editor,
         review,
+        options,
     } = highlights;
     let comparison = review.and_then(|r| r.comparison.as_ref());
     let bounds = routes.bounds;
-    let origin = bounds.pos - pt(28., 28.);
-    let w = (bounds.size.x + 56.).ceil();
-    let h = (bounds.size.y + 56.).ceil();
+    let mut origin = bounds.pos - pt(28., 28.);
+    let mut w = (bounds.size.x + 56.).ceil();
+    let mut h = (bounds.size.y + 56.).ceil();
+    let (width, height) = options.size.unwrap_or((w as u32, h as u32));
+    if options.size.is_some() {
+        let scale = (w / width as f32).max(h / height as f32);
+        let framed = pt(width as f32, height as f32) * scale;
+        origin = origin - (framed - pt(w, h)) * 0.5;
+        w = framed.x;
+        h = framed.y;
+    }
     let mut doc = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="{} {} {w} {h}" font-family="DejaVu Sans, sans-serif">
-<rect x="{}" y="{}" width="{w}" height="{h}" fill="#f5f7fa"/>
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{} {} {w} {h}" font-family="DejaVu Sans, sans-serif">
 "##,
-        origin.x, origin.y, origin.x, origin.y
+        origin.x, origin.y
     );
+    if !options.transparent {
+        let page = if options.dark { "101c2b" } else { "f5f7fa" };
+        writeln!(
+            doc,
+            r##"<rect x="{}" y="{}" width="{w}" height="{h}" fill="#{page}"/>"##,
+            origin.x, origin.y
+        )
+        .unwrap();
+    }
     for id in &scene.order {
         let node = &model.nodes[id];
         let r = scene.boxes[id];
         let dim = reader.is_some_and(|r| r.dim(id));
         let open = node.children.iter().any(|k| scene.boxes.contains_key(k));
-        let bg = if dim {
+        let bg = if options.dark {
+            if dim {
+                "1b2b3d"
+            } else if open {
+                "20344a"
+            } else {
+                "283f58"
+            }
+        } else if dim {
             "eff3f7"
         } else if open {
             "e7eef7"
@@ -91,17 +139,34 @@ fn svg(model: &Model, scene: &Scene, routes: &Routes, highlights: Highlights<'_>
             key_label = format!("{mark} {key}");
             fill = format!("{color:06x}");
         }
-        let ink = if dim { 0x8a9bae } else { 0x15273b };
+        let dark = options.dark && fill == bg;
+        let ink = if dim {
+            0x8a9bae
+        } else if dark {
+            0xf4f8ff
+        } else {
+            0x15273b
+        };
         writeln!(doc,r##"<g data-component="{}"><title>{}</title><rect x="{}" y="{}" width="{}" height="{}" rx="10" fill="#{fill}" stroke="#a4b6ca"/>"##,escape(id),escape(&node.label),r.pos.x,r.pos.y,r.size.x,r.size.y).unwrap();
+        let offset = if let Some(shape) = &node.shape {
+            symbol::get(shape).svg(
+                &mut doc,
+                r.pos + pt(10., if open { 12. } else { 20. }),
+                dim || dark,
+            );
+            30.
+        } else {
+            0.
+        };
         text(
             &mut doc,
-            r.pos + pt(12., 19.),
+            r.pos + pt(12. + offset, 19.),
             &key_label,
-            r.size.x - 24.,
+            r.size.x - 24. - offset,
             11.,
-            0x586b83,
+            if dark { 0xb4cae2 } else { 0x586b83 },
         );
-        let width = r.size.x - 24.;
+        let width = r.size.x - 24. - offset;
         let split = node
             .label
             .match_indices(' ')
@@ -112,7 +177,7 @@ fn svg(model: &Model, scene: &Scene, routes: &Routes, highlights: Highlights<'_>
         {
             text(
                 &mut doc,
-                r.pos + pt(12., 36.),
+                r.pos + pt(12. + offset, 36.),
                 &node.label[..i],
                 width,
                 13.,
@@ -120,14 +185,21 @@ fn svg(model: &Model, scene: &Scene, routes: &Routes, highlights: Highlights<'_>
             );
             text(
                 &mut doc,
-                r.pos + pt(12., 51.),
+                r.pos + pt(12. + offset, 51.),
                 &node.label[i + 1..],
                 width,
                 13.,
                 ink,
             );
         } else {
-            text(&mut doc, r.pos + pt(12., 40.), &node.label, width, 14., ink);
+            text(
+                &mut doc,
+                r.pos + pt(12. + offset, 40.),
+                &node.label,
+                width,
+                14.,
+                ink,
+            );
         }
         doc.push_str("</g>\n");
     }
@@ -152,6 +224,13 @@ fn svg(model: &Model, scene: &Scene, routes: &Routes, highlights: Highlights<'_>
             color
         } else {
             reader.map_or_else(|| paint::tint(name), |r| r.color(link.index))
+        };
+        // Lift the link and its label together on a dark surface.
+        let color = if options.dark {
+            let half = (color >> 1) & 0x7f7f7f;
+            half + 0x808080
+        } else {
+            color
         };
         let points = &link.points;
         if points.len() < 2 {
@@ -261,7 +340,12 @@ pub fn write(path: &Path, doc: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn headless(project: &Project, path: &Path, flow: Option<&str>) -> Result<()> {
+pub fn headless(
+    project: &Project,
+    path: &Path,
+    flow: Option<&str>,
+    options: Options,
+) -> Result<()> {
     let scene = Layered.arrange(&project.model, &project.resolved());
     let routes = scene.routes(&project.model);
     let mut reader = flow
@@ -282,6 +366,7 @@ pub fn headless(project: &Project, path: &Path, flow: Option<&str>) -> Result<()
             &routes,
             Highlights {
                 reader: reader.as_ref(),
+                options,
                 ..Default::default()
             },
         ),
@@ -302,15 +387,15 @@ mod tests {
         })
         .unwrap();
         let path = dir.path().join("one.svg");
-        headless(&p, &path, Some("proxy-b.direct")).unwrap();
+        headless(&p, &path, Some("proxy-b.direct"), Options::default()).unwrap();
         let encoded = std::fs::read_to_string(&path).unwrap();
         assert!(encoded.contains("A &lt;tag&gt; &amp; B"));
         assert!(encoded.contains("#c94d11"));
         assert!(!encoded.contains("proxy-b.connector"));
-        assert!(headless(&p, &path, None).is_err());
+        assert!(headless(&p, &path, None, Options::default()).is_err());
         assert_eq!(encoded, std::fs::read_to_string(&path).unwrap());
         let out = dir.path().join("two.png");
-        headless(&p, &out, None).unwrap();
+        headless(&p, &out, None, Options::default()).unwrap();
         let raster = image::open(&out).unwrap();
         assert!(raster.width() > 1000 && raster.height() > 200);
         assert!(p.dirty());

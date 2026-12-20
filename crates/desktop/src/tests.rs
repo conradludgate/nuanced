@@ -140,6 +140,7 @@ fn snapshots() -> anyhow::Result<()> {
     fs::create_dir_all(out)?;
     let mut differences = vec![];
     for name in [
+        "creation",
         "expanded",
         "layers",
         "allocation",
@@ -156,15 +157,20 @@ fn snapshots() -> anyhow::Result<()> {
         "workspace",
         "model",
     ] {
-        let mut project = Project::open(if name == "allocation" {
-            "../../example/rollout"
-        } else if name == "runbook" {
-            "../../example/operations"
-        } else if matches!(name, "constraints" | "reflow" | "workspace" | "model") {
-            "../../example/reactive"
+        let dir = tempfile::tempdir()?;
+        let mut project = if name == "creation" {
+            created_project(dir.path())?
         } else {
-            STUDY
-        })?;
+            Project::open(if name == "allocation" {
+                "../../example/rollout"
+            } else if name == "runbook" {
+                "../../example/operations"
+            } else if matches!(name, "constraints" | "reflow" | "workspace" | "model") {
+                "../../example/reactive"
+            } else {
+                STUDY
+            })?
+        };
         match name {
             "collapsed" => project.layout = Layout::default(),
             "moved" => project.layout.places.get_mut(ID).unwrap().x = 410.,
@@ -259,6 +265,9 @@ fn snapshots() -> anyhow::Result<()> {
                 if name == "layers" {
                     editor.selected = Some("proxy-a.connector".into());
                     editor.action(Action::Layers, w);
+                }
+                if name == "creation" {
+                    editor.action(Action::Library, w);
                 }
                 if name == "catalogue" {
                     editor.catalogue(false);
@@ -1802,4 +1811,115 @@ layout review {
         assert_eq!(v.project.layout.places.len(), 3);
         assert!(v.project.model.nodes["proxy"].template.is_none());
     });
+}
+
+// r[verify creation.place]
+// r[verify creation.library]
+#[gpui::test]
+fn library_drop(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = Project::create(dir.path()).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    cx.run_until_parked();
+    let start = xy(click_target(cx, "library-client"));
+    drag(cx, start, pt(240., 300.));
+    view.read_with(cx, |v, _| {
+        let at = v
+            .camera
+            .screen(v.project.layout.places["client"] + pt(82., 32.));
+        assert!((at.x - 240.).abs() < 1. && (at.y - 300.).abs() < 1.);
+    });
+    cx.simulate_event(MouseDownEvent {
+        position: pixel(pt(240., 300.)),
+        button: MouseButton::Left,
+        click_count: 2,
+        ..Default::default()
+    });
+    cx.simulate_mouse_up(
+        pixel(pt(240., 300.)),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    keys(cx, "s h o p enter");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.project.model.nodes["client"].label, "shop")
+    });
+    let tab = click_target(cx, "source-Built-in");
+    cx.simulate_click(tab, Modifiers::default());
+    cx.run_until_parked();
+    let start = xy(click_target(cx, "library-http-service"));
+    drag(cx, start, pt(620., 300.));
+    view.read_with(cx, |v, _| {
+        assert!(
+            v.project.model.nodes.contains_key("http-service.router"),
+            "{}",
+            v.status
+        )
+    });
+    keys(cx, "ctrl-z");
+    view.read_with(cx, |v, _| {
+        assert!(!v.project.model.nodes.contains_key("http-service"));
+        assert!(v.project.model.nodes.contains_key("client"));
+    });
+}
+
+fn created_project(root: &std::path::Path) -> anyhow::Result<Project> {
+    let mut p = Project::create(root)?;
+    let library = nuanced_kdl::Library::builtin()?;
+    p.insert_at(
+        ModelEdit::Primitive {
+            key: "web".into(),
+            kind: "browser".into(),
+        },
+        pt(0., 110.),
+        None,
+    )?;
+    for (key, name, x) in [
+        ("api", "http-service", 260.),
+        ("orders", "pooled-postgres", 570.),
+    ] {
+        p.insert_at(
+            ModelEdit::Add {
+                key: key.into(),
+                template: Some(name.into()),
+            },
+            pt(x, 110.),
+            Some(&library),
+        )?;
+    }
+    for (key, from, to) in [
+        ("request", "web.http", "api.http"),
+        ("query", "api.query", "orders.sql"),
+    ] {
+        p.edit_model(ModelEdit::Connect {
+            key: key.into(),
+            from: from.into(),
+            to: to.into(),
+        })?;
+    }
+    Ok(p)
+}
+
+// r[verify creation.presentation]
+#[test]
+fn slide_export() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let p = created_project(dir.path())?;
+    let mut options = export::Options {
+        transparent: true,
+        dark: true,
+        ..Default::default()
+    };
+    assert!(options.set_size("4097x100").is_err());
+    options.set_size("1920x1080")?;
+    let file = dir.path().join("slide.svg");
+    export::headless(&p, &file, None, options)?;
+    let doc = fs::read_to_string(file)?;
+    assert!(doc.contains("stroke-linejoin=\"round\"") && doc.contains("#283f58"));
+    let png = image::load_from_memory(&export::png(&doc)?)?.into_rgba8();
+    assert_eq!(png.dimensions(), (1920, 1080));
+    assert_eq!(png.get_pixel(0, 0)[3], 0);
+    assert!(png.pixels().any(|p| p[3] == 255));
+    Ok(())
 }

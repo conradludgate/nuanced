@@ -2,6 +2,31 @@
 
 [Review](../example/reactive/diagram.kdl) and [Overview](../example/reactive/overview.kdl) reference the same [region model](../example/reactive/system.kdl). Open the project with `cargo run --locked -p nuanced-desktop -- example/reactive`. Use a disposable copy for save experiments.
 
+## Component library
+
+Choose **Open component library** in Commands. Blank projects open it automatically. Filter by name or port, then drag to place an item or click to add it near the centre. The active tab determines where the new declaration lives. To add a child to a template, Ctrl-click an instance to open its tab first.
+
+| Source | What a drop creates |
+| --- | --- |
+| Shapes | An inline component with a symbol, a label and suggested ports. Edit each copy independently. |
+| Built-in | A reference to HTTP service, PostgreSQL, Pooled Postgres or Job pipeline. Expand the group to inspect its internal connections. |
+| Project | A reference to an existing definition in the current project, including unsaved templates. |
+| Folder | A reference to a local copy of a template from a directory you choose. |
+
+**Add library folder** reads a directory of draft-1 KDL files recursively. You can also pass `--library DIR` when opening or creating a project. The editor reads template definitions and template layouts. Keep the definitions they depend on in the same directory tree. Reopen the folder to refresh the list. The folder selection lasts for the window session.
+
+On first use, built-in and folder templates bring along their dependencies, examples and layout defaults. For example, dropping Pooled Postgres stages both `pooled-postgres` and `postgres`. Save writes the new `.template.kdl` and `.layout.kdl` files in the project root. A matching project definition keeps its local layout. If a definition differs, choose the Project entry to use your version or give the incoming template a distinct name. Future edits stay in the project and the source folder can be removed.
+
+A drop creates a unique local key such as `service-2`. Double-click a top-level leaf to replace its display label or use **Change display label** on a selected group. Other views see the component immediately and arrange it independently. One Undo reverses the drop and its placement.
+
+These are ordinary declarations. The optional `shape` property chooses the symbol. The ports remain explicit and editable.
+
+```kdl
+component web "Storefront" shape=client { out http }
+component api template=http-service
+edge request web.http api.http
+```
+
 ## Change one proxy
 
 1. Select the header of Proxy B. In **Commands**, choose **Fork template for proxy-b**. Type `green` and press Enter.

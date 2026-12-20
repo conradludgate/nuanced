@@ -1,5 +1,7 @@
 //! Framework-independent resolved graph and editor geometry.
 use std::collections::{BTreeMap, BTreeSet};
+mod primitives;
+pub use primitives::*;
 mod catalog;
 mod flow;
 pub use catalog::*;
@@ -23,6 +25,7 @@ pub use layout::*;
 // r[impl component.instances]
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 pub struct Node {
+    pub shape: Option<String>,
     pub label: String,
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,

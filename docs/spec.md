@@ -315,6 +315,23 @@ A team MUST be able to reference another team's component in its architecture mo
 r[catalogue.consumers]
 A user MUST be able to locate the model definitions and files that directly reference a component without requiring traffic data or team ownership information.
 
+## Creating and presenting diagrams
+
+r[creation.blank]
+A user MUST be able to start a local project with an empty model and an independent view without overwriting existing work.
+
+r[creation.primitives]
+The component library MUST offer editable inline primitives with a visual symbol and suggested logical ports, alongside reusable templates with internal structure. Both MUST use ordinary project declarations.
+
+r[creation.library]
+A user MUST be able to choose a project template by reference or import a built-in or local directory template with the definitions and layout defaults it depends on. Imported definitions MUST be editable locally, survive reopening without the source and never overwrite conflicting definitions.
+
+r[creation.place]
+A user MUST be able to drop a library item at a canvas position, name it, connect its ports, and undo insertion together with its initial placement. Model changes MUST reach other views without copying view coordinates.
+
+r[creation.presentation]
+SVG and PNG exports MUST preserve the component symbols and support transparent backgrounds and slide-sized output. Exporting MUST leave the model and its views unchanged.
+
 ## Proposal — attributes and metadata
 
 r[component.attributes]

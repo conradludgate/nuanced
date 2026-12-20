@@ -19,6 +19,8 @@ pub use catalogue::{Consumer, Location, Template};
 mod editing;
 mod flows;
 pub use nuanced_core::ModelEdit;
+mod library;
+pub use library::Library;
 mod layouts;
 mod migrations;
 mod procedures;
@@ -202,6 +204,7 @@ impl Project {
         }
         for (t, (path, n)) in templates {
             let mut def = definition(body(n).iter().map(|child| (path, child)).collect())?;
+            def.shape = shape(n)?;
             def.label = n
                 .get("label")
                 .and_then(|v| v.as_string())
@@ -270,6 +273,17 @@ impl Project {
 
 // Only decode source syntax here. Graph expansion and reference validation
 // belong to the same core used for live edits.
+fn shape(n: &KdlNode) -> Result<Option<String>> {
+    n.get("shape")
+        .map(|value| {
+            value
+                .as_string()
+                .context("Expected a shape name")
+                .map(str::to_owned)
+        })
+        .transpose()
+}
+
 fn definition<'a>(defs: Vec<Def<'a>>) -> Result<Definition> {
     let mut def = Definition::default();
     for (path, n) in defs {
@@ -311,7 +325,9 @@ fn definition<'a>(defs: Vec<Def<'a>>) -> Result<Definition> {
                     }
                 }
                 let inline = if template.is_none() {
-                    definition(body(n).iter().map(|child| (path, child)).collect())?
+                    let mut def = definition(body(n).iter().map(|child| (path, child)).collect())?;
+                    def.shape = shape(n)?;
+                    def
                 } else {
                     Definition::default()
                 };

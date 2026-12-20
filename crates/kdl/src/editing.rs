@@ -8,7 +8,8 @@ type Documents = BTreeMap<PathBuf, String>;
 #[derive(Debug, Clone)]
 pub(crate) struct Change {
     fork: Option<(Arc<Definition>, Box<Layout>)>,
-    promotion: Option<Arc<LayoutChange>>,
+    layout_change: Option<Arc<LayoutChange>>,
+    imports: Option<Box<library::Imports>>,
     scope: String,
     edit: ModelEdit,
     created: Documents,
@@ -170,6 +171,22 @@ impl Change {
 
     fn addition(&self) -> Option<String> {
         Some(match &self.edit {
+            ModelEdit::Primitive { key, kind } => {
+                let preset = primitive(kind)?;
+                let mut declarations = vec![];
+                for (name, ports) in [("in", preset.inputs), ("out", preset.outputs)] {
+                    if !ports.is_empty() {
+                        declarations.push(format!("{} {}", name, ports.join(" ")));
+                    }
+                }
+                format!(
+                    "component {} {} shape={} {{ {} }}",
+                    token(key),
+                    token(preset.label),
+                    preset.shape,
+                    declarations.join("; ")
+                )
+            }
             ModelEdit::Add { key, template } => {
                 let suffix = template
                     .as_ref()
@@ -257,6 +274,12 @@ impl Change {
                     }
                 }
                 text.replace_range(start..end, &replacement);
+                // The symbol now belongs to the new template.
+                if let Some(shape) = node.entry("shape") {
+                    let span = shape.span();
+                    let start = text[..span.offset()].trim_end_matches([' ', '\t']).len();
+                    text.replace_range(start..span.offset() + span.len(), "");
+                }
             }
             ModelEdit::Fork { template, .. } => {
                 let e = n
@@ -272,6 +295,7 @@ impl Change {
                 // the batch even if it concerns the same component.
                 let mut lines = vec![self.addition().unwrap()];
                 while let Some(next) = remaining.peek()
+                    && next.created.is_empty()
                     && next.scope == self.scope
                     && next.declaration() == component
                     && let Some(line) = next.addition()
@@ -381,7 +405,12 @@ impl Project {
             children
                 .nodes_mut()
                 .retain(|n| n.name().value() != "attributes");
-            let definition = format!("template {} {{{children}}}", token(template));
+            let shape = self.model.nodes[component]
+                .shape
+                .as_ref()
+                .map(|s| format!(" shape={}", token(s)))
+                .unwrap_or_default();
+            let definition = format!("template {}{shape} {{{children}}}", token(template));
             let _: KdlDocument = definition
                 .parse()
                 .context("Cannot extract this declaration")?;
@@ -427,7 +456,16 @@ impl Project {
     // r[impl authoring.graphical]
     // r[impl model.edit]
     // r[impl model.template.edit]
-    pub fn edit_model(&mut self, mut edit: ModelEdit) -> Result<()> {
+    pub fn edit_model(&mut self, edit: ModelEdit) -> Result<()> {
+        self.apply_edit(edit, None, Default::default())
+    }
+
+    pub(crate) fn apply_edit(
+        &mut self,
+        mut edit: ModelEdit,
+        at: Option<Point>,
+        mut imports: library::Imports,
+    ) -> Result<()> {
         // Accept one KDL scalar. Only its canonical spelling reaches the
         // replay log so input cannot introduce additional declarations.
         if let ModelEdit::Attribute {
@@ -446,10 +484,17 @@ impl Project {
             *value = field.get(0).unwrap().to_string();
         }
         let scope = self.model_name().to_string();
-        let next = self
-            .catalog
-            .edited(&scope, &edit)
-            .map_err(anyhow::Error::msg)?;
+        let imported;
+        let base = if imports.definitions.is_empty() {
+            &self.catalog
+        } else {
+            imported = self
+                .catalog
+                .with_templates(&imports.definitions)
+                .map_err(anyhow::Error::msg)?;
+            &imported
+        };
+        let next = base.edited(&scope, &edit).map_err(anyhow::Error::msg)?;
         let models = next.views(&self.bindings).map_err(anyhow::Error::msg)?;
         // With loose declarations the final component owns the model.
         // Removing it would leave the checkout impossible to reopen.
@@ -484,8 +529,15 @@ impl Project {
             }
         }
         let mut fork = None;
-        let mut created = Documents::new();
-        let mut promotion = None;
+        let mut created = std::mem::take(&mut imports.files);
+        let mut layout_change = None;
+        if let (Some(at), ModelEdit::Add { key, .. } | ModelEdit::Primitive { key, .. }) =
+            (at, &edit)
+        {
+            let mut layout = self.layout.clone();
+            layout.places.insert(key.clone(), at);
+            layout_change = LayoutChange::between(&self.layout, &layout).map(Arc::new);
+        }
         // r[impl model.extract]
         if let ModelEdit::Extract {
             component,
@@ -504,7 +556,7 @@ impl Project {
                 let mut remaining = self.layout.clone();
                 let defaults = remaining.take_internal(component);
                 self.check_layout(&remaining)?;
-                promotion = LayoutChange::between(&self.layout, &remaining).map(Arc::new);
+                layout_change = LayoutChange::between(&self.layout, &remaining).map(Arc::new);
                 defaults
             };
             defaults.defaults.clear();
@@ -515,9 +567,6 @@ impl Project {
                 "save the previous fork removal first"
             );
             self.history.forget_empty_track(&key);
-            if let Some(delta) = &promotion {
-                delta.apply(&mut self.layout, Direction::Redo);
-            }
             fork = Some((
                 next.definition(&key).unwrap().clone(),
                 Box::new(defaults.clone()),
@@ -526,6 +575,14 @@ impl Project {
                 .insert(format!("@{template}"), defaults.clone());
             self.others.insert(format!("@{template}"), defaults);
         }
+        for (key, l) in &imports.layouts {
+            self.history.forget_empty_track(key);
+            self.originals.insert(key.clone(), l.clone());
+            self.others.insert(key.clone(), l.clone());
+        }
+        if let Some(delta) = &layout_change {
+            delta.apply(&mut self.layout, Direction::Redo);
+        }
         self.model = models[&self.name].clone();
         self.catalog = next;
         self.models = models;
@@ -533,7 +590,8 @@ impl Project {
             &self.name,
             Change {
                 fork,
-                promotion,
+                layout_change,
+                imports: (!imports.definitions.is_empty()).then(|| Box::new(imports)),
                 scope,
                 edit,
                 created,
@@ -546,6 +604,12 @@ impl Project {
     pub(crate) fn catalog_for(&self, revision: Revision<'_>) -> Result<Catalog> {
         self.changes(revision)
             .try_fold(self.initial_catalog.clone(), |catalog, c| {
+                let catalog = match &c.imports {
+                    Some(imports) => catalog
+                        .with_templates(&imports.definitions)
+                        .map_err(anyhow::Error::msg)?,
+                    None => catalog,
+                };
                 catalog
                     .edited_with_snapshot(
                         &c.scope,
@@ -634,39 +698,50 @@ impl Project {
                 let change = self.history.operation(*i);
                 let next = self.catalog_for(Revision::Toggle(*i))?;
                 let models = next.views(&self.bindings).map_err(anyhow::Error::msg)?;
-                let mut fork = None;
+                let mut created = BTreeMap::new();
+                if let Some(imports) = &change.imports {
+                    created.extend(imports.layouts.iter().map(|(k, v)| (k.clone(), v)));
+                }
                 if let ModelEdit::Extract { template, .. } | ModelEdit::Fork { template, .. } =
                     &change.edit
                 {
-                    let key = format!("@{template}");
-                    let layout = change.fork.as_ref().unwrap().1.as_ref();
-                    if dir == Direction::Undo {
+                    created.insert(
+                        format!("@{template}"),
+                        change.fork.as_ref().unwrap().1.as_ref(),
+                    );
+                }
+                if dir == Direction::Undo {
+                    for (key, layout) in &created {
                         ensure!(
-                            !self.is_dirty(&key)
-                                && self.history.stack(&key, Direction::Undo).is_empty()
-                                && self.document(&key).same_authored(layout),
+                            !self.is_dirty(key)
+                                && self.history.stack(key, Direction::Undo).is_empty()
+                                && self.document(key).same_authored(layout),
                             "undo edits in {key} and save them first"
                         );
                     }
-                    fork = Some((key, layout));
                 }
                 // Check dormant tabs too. A redo may bring back a template
                 // that is not yet in the open document map.
-                let promoted = change.promotion.as_ref().map(|delta| {
+                let adjusted = change.layout_change.as_ref().map(|delta| {
                     let mut layout = self.layout.clone();
                     delta.apply(&mut layout, dir);
                     layout
                 });
-                let lookup = |name: &str| match &fork {
-                    _ if name == self.name => promoted.as_ref().unwrap_or(&self.layout),
-                    Some((key, l)) if key == name => *l,
-                    _ => self.document(name),
+                let lookup = |name: &str| {
+                    if name == self.name {
+                        adjusted.as_ref().unwrap_or(&self.layout)
+                    } else {
+                        created
+                            .get(name)
+                            .copied()
+                            .unwrap_or_else(|| self.document(name))
+                    }
                 };
-                for key in self.originals.keys().chain(
-                    fork.iter()
-                        .filter(|_| dir == Direction::Redo)
-                        .map(|(key, _)| key),
-                ) {
+                for key in self
+                    .originals
+                    .keys()
+                    .chain(created.keys().filter(|_| dir == Direction::Redo))
+                {
                     let Some(model) = models.get(key) else {
                         continue;
                     };
@@ -678,10 +753,10 @@ impl Project {
                         .map_err(anyhow::Error::msg)
                         .with_context(|| format!("Layout {key}"))?;
                 }
-                if let Some(layout) = promoted {
+                if let Some(layout) = adjusted {
                     self.layout = layout;
                 }
-                if let Some((key, l)) = fork {
+                for (key, l) in created {
                     if dir == Direction::Undo {
                         self.others.remove(&key);
                         self.originals.remove(&key);

@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Definition {
+    pub shape: Option<String>,
     pub label: Option<String>,
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,
@@ -101,6 +102,27 @@ impl Catalog {
         Ok(next)
     }
 
+    pub fn with_templates(
+        &self,
+        imports: &BTreeMap<String, Arc<Definition>>,
+    ) -> Result<Self, String> {
+        let mut next = self.clone();
+        for (name, definition) in imports {
+            if !name.starts_with('@')
+                || next
+                    .definitions
+                    .insert(name.clone(), definition.clone())
+                    .is_some()
+            {
+                return Err(format!("Duplicate template {name}"));
+            }
+        }
+        for name in imports.keys() {
+            next.rebuild(name)?;
+        }
+        Ok(next)
+    }
+
     pub fn same_graphs(&self, other: &Self) -> bool {
         self.graphs == other.graphs
     }
@@ -192,6 +214,7 @@ impl Catalog {
             graph.nodes.insert(
                 id.clone(),
                 Node {
+                    shape: body.shape.clone(),
                     label: c
                         .label
                         .as_ref()
@@ -267,6 +290,10 @@ impl Definition {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ModelEdit {
+    Primitive {
+        key: String,
+        kind: String,
+    },
     Reconnect {
         key: String,
         from: String,
@@ -393,6 +420,11 @@ impl Catalog {
                 .ok_or_else(|| format!("unknown model {scope}"))?,
         );
         match edit {
+            ModelEdit::Primitive { key, kind } => {
+                valid_key(key)?;
+                let preset = primitive(kind).ok_or("Unknown primitive")?;
+                def.components.push(preset.component(key));
+            }
             ModelEdit::Add { key, template } => {
                 valid_key(key)?;
                 def.components.push(Component {

@@ -5,6 +5,9 @@ use std::io::{BufRead, Read, Write};
 
 impl Editor {
     pub fn render_svg(&self) -> String {
+        self.render_with(Options::default())
+    }
+    pub fn render_with(&self, options: Options) -> String {
         if let Some(r) = &self.review {
             let endpoint = r.overlay_opacity() < 0.5;
             let (model, frame) = if endpoint { r.endpoint() } else { r.frame() };
@@ -13,6 +16,7 @@ impl Editor {
                 &frame.scene,
                 &frame.routes,
                 Highlights {
+                    options,
                     review: (!endpoint).then_some(r),
                     ..Default::default()
                 },
@@ -23,13 +27,44 @@ impl Editor {
             &self.scene,
             self.routes(),
             Highlights {
+                options,
                 reader: self.reader.as_ref(),
                 editor: Some(self),
                 review: None,
             },
         )
     }
-    pub fn export_image(&mut self, path: &str, cx: &mut Context<Self>) -> Result<()> {
+    pub fn copy_png(&mut self, cx: &mut Context<Self>) {
+        let doc = self.render_with(Options {
+            transparent: true,
+            ..Default::default()
+        });
+        let task = cx.background_executor().spawn(async move { png(&doc) });
+        self.status = "Rendering PNG…".into();
+        cx.spawn(async move |view, cx| {
+            let result = task.await;
+            let _ = view.update(cx, |v, cx| {
+                v.status = match result {
+                    Ok(bytes) => {
+                        cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(
+                            ImageFormat::Png,
+                            bytes,
+                        )));
+                        "Copied diagram as transparent PNG".into()
+                    }
+                    Err(e) => format!("Copy failed · {e:#}"),
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+    pub fn export_image(
+        &mut self,
+        path: &str,
+        options: Options,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         let file = std::path::PathBuf::from(path);
         ensure!(
             matches!(
@@ -39,7 +74,7 @@ impl Editor {
             "Choose a new .png or .svg file"
         );
         ensure!(!file.exists(), "File already exists");
-        let doc = self.render_svg();
+        let doc = self.render_with(options);
         self.status = format!("Exporting {path}");
         let job = cx.background_executor().spawn(async move {
             match write(&file, &doc) {

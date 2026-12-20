@@ -290,7 +290,11 @@ impl Editor {
                 } else if self.project.name.starts_with('@') {
                     "This template has no internal components."
                 } else {
-                    "Empty model   ·   Search for Add component in Commands"
+                    if self.library.open {
+                        "Drag a component here to get started"
+                    } else {
+                        "Empty model   ·   Open component library in Commands"
+                    }
                 },
                 15.,
                 SUB,
@@ -530,7 +534,21 @@ impl Editor {
                 // available on hover in the status bar.
                 // Keep a wide group's title in view while panning along its children.
                 let left = if open { pos.x.max(0.) } else { pos.x };
-                let width = (r.size.x - if expandable { 48. } else { 16. }) * z - (left - pos.x);
+                let offset = if z >= 0.55
+                    && let Some(shape) = &n.shape
+                {
+                    symbol::get(shape).paint(
+                        b.w,
+                        pos + pt(10., if open { 12. } else { 20. }) * z,
+                        z,
+                        dim,
+                    );
+                    30.
+                } else {
+                    0.
+                };
+                let width =
+                    (r.size.x - offset - if expandable { 48. } else { 16. }) * z - (left - pos.x);
                 let height = if open { 48. * z } else { r.size.y * z };
                 if width >= 14. && height >= 12. {
                     let key = id.rsplit('.').next().unwrap();
@@ -574,16 +592,36 @@ impl Editor {
                     b.w.paint_path(path, rgb(0x087eaf));
                 }
             }
-            let width = (r.size.x - if expandable { 48. } else { 22. }) * z;
+            let offset = if z >= 0.55
+                && let Some(shape) = &n.shape
+            {
+                symbol::get(shape).paint(
+                    b.w,
+                    pos + pt(10., if open { 12. } else { 20. }) * z,
+                    z,
+                    dim,
+                );
+                30.
+            } else {
+                0.
+            };
+            let width = (r.size.x - offset - if expandable { 48. } else { 22. }) * z;
             let key = id.rsplit('.').next().unwrap();
             if z >= 0.55 {
                 let key_width = width - 17. * (u8::from(dirty) + u8::from(navigable)) as f32;
                 if key_width > 10. {
-                    b.text(pos + pt(12., 8.) * z, key, 11. * z, SUB, key_width, false);
+                    b.text(
+                        pos + pt(12. + offset, 8.) * z,
+                        key,
+                        11. * z,
+                        SUB,
+                        key_width,
+                        false,
+                    );
                 }
             }
             b.text(
-                pos + pt(12., if z < 0.55 { 12. } else { 26. }) * z,
+                pos + pt(12. + offset, if z < 0.55 { 12. } else { 26. }) * z,
                 &n.label,
                 (14. * z).max(9.),
                 ink,
@@ -617,6 +655,12 @@ impl Editor {
                     );
                 }
             }
+        }
+        if let Some(Gesture::Insert(item, _, cursor)) = &self.gesture {
+            let pos = *cursor - pt(82., 32.);
+            b.rect(pos, pt(164., 64.), 10., WHITE, TEAL);
+            symbol::get(&item.shape).paint(b.w, pos + pt(10., 20.), 1., false);
+            b.text(pos + pt(42., 22.), &item.label, 13., TEAL, 114., true);
         }
         if let Some(Gesture::Marquee(a, c)) = self.gesture {
             let u = pt(a.x, c.y);
