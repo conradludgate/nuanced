@@ -19,6 +19,7 @@ mod flows;
 pub use nuanced_core::ModelEdit;
 mod layouts;
 mod migrations;
+mod procedures;
 mod save;
 mod storage;
 mod workspace;
@@ -184,7 +185,7 @@ impl Project {
                         }
                     }
                     "template-layout" => {}
-                    "migration" | "flow" | "canonical" => {}
+                    "procedure" | "migration" | "flow" | "canonical" => {}
                     _ => bail!("{}: unknown declaration {}", path.display(), n.name()),
                 }
             }

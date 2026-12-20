@@ -19,6 +19,11 @@ impl Project {
                 }
             }
         }
+        for name in self.procedure_names() {
+            if let Err(e) = self.roles(&name) {
+                issues.push(format!("Procedure {name} · {e:#}"));
+            }
+        }
         for name in self.migration_names() {
             match self.migration(&name) {
                 Err(e) => issues.push(format!("Migration {name} · {e:#}")),

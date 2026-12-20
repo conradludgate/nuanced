@@ -1,0 +1,26 @@
+nuanced draft-1
+// A fictional transfer of a single read route. Bind two storage nodes.
+procedure handoff {
+    role retiring
+    role destination
+    checkpoint before "Serving on the retiring node" {
+        component router "Read router" { out one }
+        component retiring { in read; attributes accepting=#true }
+        component destination { in read }
+        edge fetch router.one retiring.read
+    }
+    checkpoint drained "Serving at the destination" {
+        component router "Read router" { out one }
+        component retiring { in read; attributes accepting=#false }
+        component destination { in read }
+        edge fetch router.one destination.read
+    }
+    checkpoint retired "Old node removed" target=#true {
+        component router "Read router" { out one }
+        component destination { in read }
+        edge fetch router.one destination.read
+    }
+    flow read { step fetch }
+    path success { visit before; visit drained; visit retired }
+    path rollback { visit before; visit drained; visit before "Return to original node" }
+}

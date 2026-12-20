@@ -33,3 +33,21 @@ The reviewer resolves it at each visit, so the endpoint can change. If a
 step is unavailable, the reviewer reports that for the selected checkpoint.
 Use the text files to edit paths, runs and flow definitions. The reviewer
 does not execute operations or change a recorded run.
+
+## Reuse the handoff procedure
+
+Choose **Start run of handoff**, type `first a b` and press Enter. The
+editor writes `migration-first.kdl` and opens it for review. The first
+read goes to A. After the transfer, the read goes to B. Escape, then
+try `second b c` to rehearse a different transfer.
+
+[The procedure](handoff.kdl) declares its roles in argument order.
+Choose distinct top-level components with the required ports. Their
+keys, labels and persistent IDs are bound once. The procedure defines
+the modelled subset of the initial state, changes to attributes, routes,
+checkpoints and possible paths. Fixed components stay as written.
+
+A run is a standalone migration document. Its snapshots and diffs remain
+available after the procedure changes. Add a `run` itinerary to that file
+to record actual visits. Starting a run performs no infrastructure actions,
+promotes no checkpoint and leaves other editor drafts unsaved.

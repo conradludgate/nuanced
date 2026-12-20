@@ -23,6 +23,7 @@ enum Choice {
     Export,
     CopySvg,
     Create(bool),
+    Procedure(usize),
     CheckFlows,
     Structure(structure::Operation),
     References,
@@ -32,6 +33,7 @@ enum Choice {
 
 #[derive(Clone, Copy)]
 enum Prompt {
+    Run(usize),
     View(bool),
     Endpoint(usize, bool),
     Edge,
@@ -45,6 +47,9 @@ impl Prompt {
         match self {
             Self::Endpoint(_, true) => "New output, e.g. proxy-b.session",
             Self::Endpoint(_, false) => "New input, e.g. db.direct",
+            Self::Run(_) => {
+                "Enter a new run key and one component per role. Writes a new migration file."
+            }
             Self::View(_) => "New view name. Save the new tab to create view-<name>.kdl.",
             Self::Edge => "Name this connection. Enter to add it or Escape to cancel.",
             Self::Export => "New .svg or .png path, relative to the launch directory or absolute",
@@ -318,6 +323,13 @@ impl Editor {
             }
             .into(),
         ));
+        if !self.project.name.starts_with('@') {
+            for (i, name) in self.project.procedure_names().into_iter().enumerate() {
+                palette
+                    .commands
+                    .push((Choice::Procedure(i), format!("Start run of {name}")));
+            }
+        }
         self.structure_choices(&mut palette);
         palette
     }
@@ -389,6 +401,19 @@ impl Editor {
                     ..Palette::empty()
                 })
             }
+            Choice::Procedure(i) => {
+                let name = &self.project.procedure_names()[i];
+                match self.project.roles(name) {
+                    Ok(roles) => {
+                        self.palette = Some(Palette {
+                            title: format!("{name}   ·   run key, {}", roles.join(", ")),
+                            prompt: Some(Prompt::Run(i)),
+                            ..Palette::empty()
+                        })
+                    }
+                    Err(e) => self.status = format!("{e:#}"),
+                }
+            }
             Choice::CheckFlows => self.check_flows(),
             Choice::References => self.find_references(cx),
             Choice::CopyReference(i) => self.copy_reference(i, cx),
@@ -414,6 +439,22 @@ impl Editor {
                 let command = p.prompt.unwrap();
                 let text = p.query.clone();
                 let result = match command {
+                    Prompt::Run(i) => {
+                        let mut words = text.split_whitespace();
+                        let name = words.next().unwrap_or_default();
+                        let procedure = &self.project.procedure_names()[i];
+                        self.project
+                            .start_run(procedure, name, &words.collect::<Vec<_>>())
+                            .map(|_| {
+                                let index = self
+                                    .project
+                                    .migration_names()
+                                    .iter()
+                                    .position(|n| n == name)
+                                    .unwrap();
+                                self.review_action(review::Command::Open(index), w);
+                            })
+                    }
                     Prompt::View(duplicate) => {
                         let name = text.trim();
                         self.project.create_view(name, duplicate).map(|()| {

@@ -1648,3 +1648,34 @@ fn layers_reveal_and_hide_nested_items_during_flow_review(cx: &mut TestAppContex
         assert!(!v.project.dirty());
     });
 }
+
+// r[verify migration.run]
+#[gpui::test]
+fn start_a_run_and_inspect_the_bound_destinations(cx: &mut TestAppContext) {
+    let d = tempfile::tempdir().unwrap();
+    for file in ["cluster.kdl", "handoff.kdl"] {
+        fs::copy(
+            format!("../../example/operations/{file}"),
+            d.path().join(file),
+        )
+        .unwrap();
+    }
+    let p = Project::open(d.path()).unwrap();
+    let (v, cx) = cx.add_window_view(|w, cx| Editor::new(p, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    keys(
+        cx,
+        "ctrl-shift-p s t a r t space r u n enter d e m o space b space d enter",
+    );
+    v.read_with(cx, |v, _| {
+        let r = v.review.as_ref().unwrap();
+        assert_eq!(r.name, "demo");
+        assert_eq!(r.frame().0.links[0].to.node, "b");
+    });
+    let target = click_target(cx, "review-Next");
+    cx.simulate_click(target, Modifiers::default());
+    v.read_with(cx, |v, _| {
+        assert_eq!(v.review.as_ref().unwrap().frame().0.links[0].to.node, "d")
+    });
+    assert!(d.path().join("migration-demo.kdl").exists());
+}

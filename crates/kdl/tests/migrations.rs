@@ -321,3 +321,49 @@ fn linear_promotion_is_pinned_across_new_checkpoints() {
     assert_eq!(fs::read_to_string(path).unwrap(), format!("{base}\r\n"));
     assert!(Project::open(d.path()).unwrap().canonical().is_none());
 }
+
+// r[verify migration.procedure]
+// r[verify migration.run]
+#[test]
+fn separate_rehearsals_bind_roles_and_keep_their_own_snapshots() {
+    let d = tempfile::tempdir().unwrap();
+    for file in ["cluster.kdl", "handoff.kdl"] {
+        fs::copy(
+            format!("../../example/operations/{file}"),
+            d.path().join(file),
+        )
+        .unwrap();
+    }
+    let mut project = Project::open(d.path()).unwrap();
+    assert_eq!(
+        project.roles("handoff").unwrap(),
+        ["retiring", "destination"]
+    );
+    for ids in [&["a", "a"][..], &["router", "a"], &["q", "b"], &["a"]] {
+        assert!(project.start_run("handoff", "invalid", ids).is_err());
+        assert!(!d.path().join("migration-invalid.kdl").exists());
+    }
+    let first = project.start_run("handoff", "first", &["a", "b"]).unwrap();
+    let before = fs::read(&first).unwrap();
+    project.start_run("handoff", "second", &["b", "c"]).unwrap();
+    assert!(project.start_run("handoff", "first", &["c", "d"]).is_err());
+    assert_eq!(fs::read(first).unwrap(), before);
+    assert_eq!(
+        fs::read(d.path().join("handoff.kdl")).unwrap(),
+        fs::read("../../example/operations/handoff.kdl").unwrap()
+    );
+    let saved = Project::open(d.path()).unwrap();
+    assert!(saved.issues().is_empty());
+    for (key, from, to) in [("first", "a", "b"), ("second", "b", "c")] {
+        let m = saved.migration(key).unwrap();
+        assert_eq!(m.paths.len(), 2);
+        let stages = &m.checkpoints;
+        assert_eq!(stages[0].model.links[0].to.node, from);
+        assert_eq!(stages[1].model.links[0].to.node, to);
+        assert_eq!(
+            stages[0].model.nodes[from].label,
+            project.model.nodes[from].label
+        );
+        assert_eq!(stages[1].compare(&stages[2]).nodes[from], Removed);
+    }
+}
