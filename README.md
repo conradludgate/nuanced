@@ -90,7 +90,11 @@ new route bypasses the bridge.
 
 The viewer matches scoped keys and checks labels, ports, attributes and
 connections. It reserves space for all checkpoints. The comparison draws
-the previous destination of a modified connection in red. Escape returns
+the previous destination of a modified connection in red. Choose **Play transition**
+to move from the source through the combined diff to the destination.
+Drag the bottom timeline to pause at any point, then **Resume** or
+**Show diff**. This illustrates the change between two snapshots. The
+timeline does not measure rollout progress. Escape returns
 to the editor with its existing selection and undo history. Stepping through review never promotes a checkpoint.
 
 ### Promote a checkpoint

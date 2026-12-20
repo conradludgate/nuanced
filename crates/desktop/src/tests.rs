@@ -143,6 +143,7 @@ fn snapshots() -> anyhow::Result<()> {
         "expanded",
         "flow",
         "migration",
+        "transition",
         "runbook",
         "catalogue",
         "collapsed",
@@ -228,9 +229,16 @@ fn snapshots() -> anyhow::Result<()> {
                         editor.review_action(cmd, w);
                     }
                 }
-                if name == "migration" {
+                if matches!(name, "migration" | "transition") {
                     editor.review_action(review::Command::Open(0), w);
                     editor.review_action(review::Command::Compare, w);
+                    if name == "transition" {
+                        editor.review.as_mut().unwrap().seek_at(
+                            pt(316., 762.),
+                            pt(1280., 780.),
+                            true,
+                        );
+                    }
                 }
                 if name == "flow" {
                     editor.action(Action::Flow(flows::Command::Open(0)), w);
@@ -1199,6 +1207,16 @@ fn checkpoint_review_preserves_live_edits_and_history(cx: &mut TestAppContext) {
         assert_eq!(c.frame.routes.links.len(), 3);
         assert_eq!(c.previous.len(), 1);
         assert!(c.frame.scene.boxes.contains_key("bridge"));
+    });
+    drag(cx, pt(100., 762.), pt(910., 762.));
+    view.read_with(cx, |v, _| {
+        let r = v.review.as_ref().unwrap();
+        assert_eq!(r.progress(), Some(0.75));
+        assert!(!r.endpoint().0.nodes.contains_key("bridge"));
+    });
+    click(cx, "Show diff");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.review.as_ref().unwrap().progress(), None)
     });
     click(cx, "End comparison");
     click(cx, "1    bridge");

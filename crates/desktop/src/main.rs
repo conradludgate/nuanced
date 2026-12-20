@@ -607,7 +607,10 @@ impl Render for Editor {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         tests::begin_frame(w, cx);
-        if self.review.is_some() {
+        if let Some(review) = &mut self.review {
+            if review.tick() {
+                w.request_animation_frame();
+            }
             return self.review_panel(cx).into_any_element();
         }
         if let Some((_, start)) = &self.transition {

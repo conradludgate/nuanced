@@ -702,22 +702,35 @@ impl Editor {
     }
 }
 
-pub fn review(r: &review::Review, w: &mut Window, cx: &mut App) {
+#[derive(Clone, Copy, PartialEq)]
+pub enum Pass {
+    All,
+    Geometry,
+    Labels,
+}
+
+pub fn review(r: &review::Review, w: &mut Window, cx: &mut App, endpoint: bool, pass: Pass) {
+    let geometry = pass != Pass::Labels;
+    let labels = pass != Pass::Geometry;
     let size = viewport(w);
     let mut b = Brush { w, cx };
-    b.rect(pt(0., 0.), size, 0., PAPER, PAPER);
-    let (model, frame) = r.frame();
+    if geometry {
+        b.rect(pt(0., 0.), size, 0., PAPER, PAPER);
+    }
+    let (model, frame) = if endpoint { r.endpoint() } else { r.frame() };
     let cam = r.camera;
     let z = cam.scale;
-    let diff = r.comparison.as_ref().map(|c| &c.diff);
+    let diff = r.comparison.as_ref().filter(|_| !endpoint).map(|c| &c.diff);
     for id in &frame.scene.order {
         let rect = frame.scene.boxes[id];
         let node = &model.nodes[id];
         let (symbol, color, bg) = review::style(diff.and_then(|d| d.nodes.get(id).copied()));
         let p = cam.screen(rect.pos);
         let extent = rect.size * z;
-        b.rect(p, extent, 9. * z, bg, color);
-        if z >= 0.4 {
+        if geometry {
+            b.rect(p, extent, 9. * z, bg, color);
+        }
+        if labels && z >= 0.4 {
             b.text(
                 p + pt(12., 8.) * z,
                 &format!("{symbol} {id}"),
@@ -738,10 +751,10 @@ pub fn review(r: &review::Review, w: &mut Window, cx: &mut App) {
     }
     for link in &frame.routes.links {
         let e = &model.links[link.index];
-        let old = r
-            .comparison
-            .as_ref()
-            .is_some_and(|c| c.previous.contains(&link.index));
+        let old = !endpoint
+            && r.comparison
+                .as_ref()
+                .is_some_and(|c| c.previous.contains(&link.index));
         let kind = if old {
             Some(nuanced_core::migration::Change::Removed)
         } else {
@@ -752,18 +765,20 @@ pub fn review(r: &review::Review, w: &mut Window, cx: &mut App) {
             color = if included { TEAL } else { 0xbfcbd8 };
         }
         let route: Vec<_> = link.points.iter().map(|&p| cam.screen(p)).collect();
-        b.connection(
-            &route,
-            color,
-            !frame.scene.boundary(&e.to),
-            link.smooth,
-            link.branch,
-            None,
-        );
-        for p in [route[0], *route.last().unwrap()] {
-            b.rect(p - pt(4., 4.), pt(8., 8.), 4., color, WHITE);
+        if geometry {
+            b.connection(
+                &route,
+                color,
+                !frame.scene.boundary(&e.to),
+                link.smooth,
+                link.branch,
+                None,
+            );
+            for p in [route[0], *route.last().unwrap()] {
+                b.rect(p - pt(4., 4.), pt(8., 8.), 4., color, WHITE);
+            }
         }
-        if let nuanced_core::LinkId::Edge(name) = e.id() {
+        if labels && let nuanced_core::LinkId::Edge(name) = e.id() {
             let label = if old {
                 format!("old {name}")
             } else {
@@ -797,7 +812,28 @@ pub fn review(r: &review::Review, w: &mut Window, cx: &mut App) {
             }
         }
     }
+    if !labels {
+        return;
+    }
     b.rect(pt(0., size.y - 36.), pt(size.x, 36.), 0., WHITE, WHITE);
+    if r.comparison.is_some() {
+        let length = review::Review::timeline_length(size);
+        let p = r.progress().unwrap_or(0.5);
+        let x = review::MARGIN;
+        let y = size.y - 18.;
+        b.rect(pt(x, y - 2.), pt(length, 4.), 2., 0xd6dfe8, 0xd6dfe8);
+        b.rect(pt(x, y - 2.), pt(length * p, 4.), 2., TEAL, TEAL);
+        b.rect(
+            pt(x + length * p - 7., y - 7.),
+            pt(14., 14.),
+            7.,
+            TEAL,
+            WHITE,
+        );
+        b.text(pt(18., y - 9.), "Before", 12., SUB, 72., true);
+        b.text(pt(x + length + 14., y - 9.), "After", 12., SUB, 72., true);
+        return;
+    }
     b.text(
         pt(20., size.y - 26.),
         "Read only   ·   Right-drag to pan   ·   Scroll to zoom   ·   Escape to return",

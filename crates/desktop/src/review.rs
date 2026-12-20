@@ -6,6 +6,8 @@ use nuanced_core::{
     migration::{Change, Comparison, Frame, Migration, Plan},
 };
 
+mod transition;
+pub use transition::MARGIN;
 pub const WIDTH: f32 = 348.;
 pub struct Review {
     pub migration: Migration,
@@ -23,6 +25,7 @@ pub struct Review {
     source: Option<usize>,
     pub comparison: Option<Comparison>,
     pub camera: Camera,
+    transition: transition::Transition,
     pan: Option<(XY, XY)>,
 }
 
@@ -40,6 +43,8 @@ pub enum Command {
     Select(usize),
     Path(usize),
     Flow(usize),
+    Play,
+    Static,
     Compare,
 }
 
@@ -87,6 +92,7 @@ impl Review {
     fn select(&mut self, position: usize) {
         self.confirming = false;
         self.message = None;
+        self.transition = Default::default();
         self.position = position;
         self.scroll.scroll_to_item(position);
         self.current = self.migration.paths[self.path].visits[position].checkpoint;
@@ -310,6 +316,7 @@ impl Editor {
                             source: None,
                             comparison: None,
                             camera: self.camera,
+                            transition: Default::default(),
                             pan: None,
                         };
                         r.select(0);
@@ -325,6 +332,8 @@ impl Editor {
                 let count = r.migration.paths[r.path].visits.len();
                 match cmd {
                     Command::Fit => r.fit(w),
+                    Command::Play => r.transition.toggle(std::time::Instant::now()),
+                    Command::Static => r.transition = Default::default(),
                     Command::Confirm => {
                         r.confirming = true;
                         r.message = None;
@@ -359,6 +368,7 @@ impl Editor {
                         r.confirming = false;
                         r.message = None;
                         if r.source.take().is_some() {
+                            r.transition = Default::default();
                             r.comparison = None;
                             r.origin = None;
                             r.resolve_request();
@@ -381,6 +391,27 @@ impl Editor {
     pub fn review_panel(&self, cx: &mut Context<Editor>) -> impl IntoElement + use<> {
         let r = self.review.as_ref().unwrap();
         let view = cx.entity();
+        let layer = |endpoint, pass| {
+            let view = view.clone();
+            canvas(
+                |_, _, _| (),
+                move |_, _, w, cx| {
+                    view.update(cx, |v, cx| {
+                        if let Some(r) = &v.review {
+                            paint::review(r, w, cx, endpoint, pass)
+                        }
+                    })
+                },
+            )
+            .size_full()
+        };
+        let opacity = r.overlay_opacity();
+        let blending = opacity > 0. && opacity < 1.;
+        let pass = if blending {
+            paint::Pass::Geometry
+        } else {
+            paint::Pass::All
+        };
         let mut list = div()
             .id("checkpoints")
             .max_h(px(254.))
@@ -509,7 +540,38 @@ impl Editor {
                     }
                 }),
             )
-            .on_mouse_move(cx.listener(|v, e: &MouseMoveEvent, _, cx| {
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|v, e: &MouseDownEvent, w, cx| {
+                    if let Some(r) = &mut v.review
+                        && r.seek_at(xy(e.position), viewport(w), true)
+                    {
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|v, _, _, _| {
+                    if let Some(r) = &mut v.review {
+                        r.transition.dragging = false;
+                    }
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|v, _, _, _| {
+                    if let Some(r) = &mut v.review {
+                        r.transition.dragging = false;
+                    }
+                }),
+            )
+            .on_mouse_move(cx.listener(|v, e: &MouseMoveEvent, w, cx| {
+                if let Some(r) = &mut v.review
+                    && r.seek_at(xy(e.position), viewport(w), false)
+                {
+                    cx.notify();
+                }
                 if let Some(r) = &mut v.review
                     && let Some((at, start)) = r.pan
                 {
@@ -540,19 +602,28 @@ impl Editor {
                     cx.notify();
                 }
             }))
-            .child(
-                canvas(
-                    |_, _, _| (),
-                    move |_, _, w, cx| {
-                        view.update(cx, |v, cx| {
-                            if let Some(r) = &v.review {
-                                paint::review(r, w, cx)
-                            }
-                        })
-                    },
+            .when(opacity < 1., |d| d.child(layer(true, pass)))
+            .when(opacity > 0., |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top_0()
+                        .size_full()
+                        .opacity(opacity)
+                        .child(layer(false, pass)),
                 )
-                .size_full(),
-            )
+            })
+            .when(blending, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top_0()
+                        .size_full()
+                        .child(layer(opacity < 0.5, paint::Pass::Labels)),
+                )
+            })
             .child(panel)
             .child(
                 div()
@@ -573,6 +644,7 @@ impl Editor {
                             .text_color(white())
                             .child("Nuanced    /    Migration review"),
                     )
+                    .when(r.comparison.is_some(), |d| d.child(r.controls(cx)))
                     .child(button("Fit", Command::Fit, cx))
                     .child(button("Close", Command::Close, cx)),
             )
