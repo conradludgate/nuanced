@@ -46,6 +46,10 @@ Select the command, type its arguments and press Enter. Escape cancels the promp
 | Remove attribute | `shard` | Remove one field while retaining the instance ID and its other metadata. |
 | Add input port / Add output port | `write` | Add a port to the selected inline component. |
 | Connect ports | `events client.a audit.write` | Add a named edge from an output to a sibling input. |
+| Change source / destination of an edge | `db.direct` | Select either endpoint, choose the edge and type the new endpoint. The key stays stable. |
+| Disconnect edge | Select either endpoint | Remove a named edge. Undo restores it. |
+| Remove component from model | Select a declaration | Remove an unused leaf or template instance. It must have no dependent connections or layout references. |
+| Check all request flows | — | Report invalid top-level flows across the project, including models outside the current view. |
 | Add template input / Add template output | `probe` | Declare a boundary port in a template tab. |
 | Wire template port | `self.probe pool.open` | Connect that input to an internal input. An output wire runs from a child output to `self.port`. |
 | Fork template | `green` | Copy the selected template and retarget this declaration. |
@@ -76,9 +80,15 @@ Older projects with loose top-level components and edges still work. A layout wi
 
 **Save** writes the active tab's structural edits and layout changes. A different view can display those structural edits and remain clean. **Save all** also includes pending changes from other tabs. If a connection uses an unsaved port from another tab or a tab edits a new fork, save the prerequisite first or use Save all. The editor reparses the candidate and checks disk contents before publishing. Failed edits and saves preserve the previous draft.
 
-Undo and redo follow the originating tab across saves. Saving an undo writes the reversal and keeps redo available until a new edit in that tab. Reopening the project starts a fresh history. Delete, stable-key renaming and extraction are future work. Use KDL for those edits and reopen the project.
+Undo and redo follow the originating tab across saves. Saving an undo writes the reversal and keeps redo available until a new edit in that tab. Reopening the project starts a fresh history. Stable-key renaming and extraction are future work. Use KDL for those edits and reopen the project.
 
-Tracey tracks this work under `model.views`, `model.edit`, `model.template.edit` and `model.fork`.
+Tracey tracks this work under `model.views`, `model.edit`, `model.template.edit`, `model.fork`, `model.reconnect` and `model.remove`.
+
+Structural changes can leave a saved flow incomplete. After reconnecting or
+removing an edge, check the status line and run **Check all request flows**.
+Edit the affected flow in KDL or undo the change. Saving does not rewrite
+flow steps. Template paths and examples that refer directly to a local
+edge must be updated before it can be disconnected.
 
 ## Browse the local catalogue
 

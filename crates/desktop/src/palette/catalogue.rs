@@ -2,6 +2,7 @@ use super::*;
 use nuanced_kdl::{Consumer, Location, Template};
 
 pub(super) enum Target {
+    Diagnostic(String),
     Component(String),
     Template(String),
     Use(Consumer),
@@ -134,6 +135,7 @@ impl Editor {
 
     pub(super) fn visit(&mut self, target: Target, w: &Window) {
         match target {
+            Target::Diagnostic(issue) => self.status = issue,
             Target::Component(id) => {
                 let node = &self.project.model.nodes[&id];
                 let mut detail = id.clone();
@@ -165,7 +167,7 @@ impl Editor {
 }
 
 impl Palette {
-    fn add_target(&mut self, label: String, target: Target) {
+    pub(super) fn add_target(&mut self, label: String, target: Target) {
         self.commands
             .push((Choice::Target(self.targets.len()), label));
         self.targets.push(target);

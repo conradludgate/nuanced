@@ -37,12 +37,80 @@ impl Project {
             let k = key(n)?;
             ensure!(defs.insert(k, n).is_none(), "duplicate flow {k}");
         }
+        Resolver {
+            model: &self.model,
+            catalog: &self.catalog,
+        }
+        .resolve(name, &defs)
+    }
+
+    /// Validate every declared request, including models without an open
+    /// view. An unfinished flow can be diagnosed without preventing edits.
+    pub fn flow_issues(&self) -> Vec<String> {
+        let mut grouped = BTreeMap::<&str, BTreeMap<&str, &KdlNode>>::new();
+        let mut issues = vec![];
+        for (path, doc) in &self.files.syntax {
+            for node in doc.nodes().iter().filter(|n| n.name().value() == "flow") {
+                let Some(scope) = node.get("model").map_or(Some(""), |v| v.as_string()) else {
+                    issues.push(format!("{} · invalid flow model", path.display()));
+                    continue;
+                };
+                let Ok(name) = key(node) else {
+                    issues.push(format!("{} · invalid flow key", path.display()));
+                    continue;
+                };
+                if grouped
+                    .entry(scope)
+                    .or_default()
+                    .insert(name, node)
+                    .is_some()
+                {
+                    issues.push(format!("Duplicate flow {scope}/{name}"));
+                }
+            }
+        }
+        for (scope, defs) in grouped {
+            let Some(model) = self
+                .catalog
+                .graph(scope)
+                .filter(|_| !scope.starts_with('@'))
+            else {
+                issues.push(format!(
+                    "Unknown model {scope} for flows {}",
+                    defs.keys().copied().collect::<Vec<_>>().join(", ")
+                ));
+                continue;
+            };
+            let resolver = Resolver {
+                model,
+                catalog: &self.catalog,
+            };
+            for name in defs.keys() {
+                if let Err(error) = resolver.resolve(name, &defs) {
+                    let key = if scope.is_empty() {
+                        name.to_string()
+                    } else {
+                        format!("{scope}/{name}")
+                    };
+                    issues.push(format!("Flow {key} · {error:#}"));
+                }
+            }
+        }
+        issues
+    }
+}
+struct Resolver<'a> {
+    model: &'a Model,
+    catalog: &'a Catalog,
+}
+impl Resolver<'_> {
+    fn resolve(&self, name: &str, defs: &BTreeMap<&str, &KdlNode>) -> Result<Flow> {
         let n = defs
             .get(name)
             .with_context(|| format!("unknown flow {name}"))?;
         let mut stop = None;
         let mut steps = Vec::new();
-        self.expand_flow(name, &defs, &mut Vec::new(), &mut steps, &mut stop)?;
+        self.expand_flow(name, defs, &mut Vec::new(), &mut steps, &mut stop)?;
         Ok(Flow {
             name: name.into(),
             title: n.get(1).and_then(|v| v.as_string()).unwrap_or(name).into(),

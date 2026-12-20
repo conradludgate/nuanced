@@ -1505,3 +1505,34 @@ fn drag_ports_in_either_direction_then_name_or_cancel(cx: &mut TestAppContext) {
     assert_eq!(Project::open(d.path()).unwrap().model.links.len(), 1);
     v.read_with(cx, |v, _| assert!(v.project.model.links.is_empty()));
 }
+
+// r[verify model.reconnect]
+// r[verify model.remove]
+#[gpui::test]
+fn change_destination_then_diagnose_a_broken_request(cx: &mut TestAppContext) {
+    let p = Project::open(STUDY).unwrap();
+    let (v, cx) = cx.add_window_view(|w, cx| Editor::new(p, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    v.update(cx, |v, _| v.selected = Some("proxy-a".into()));
+    keys(
+        cx,
+        "ctrl-shift-p d e s t i n a t i o n space s e s s i o n enter d b . d i r e c t enter",
+    );
+    v.read_with(cx, |v, _| {
+        assert_eq!(v.project.flow_issues().len(), 1);
+        assert!(v.status.contains("pooled"), "{}", v.status);
+    });
+    keys(cx, "ctrl-shift-p c h e c k space a l l space r e q enter");
+    v.read_with(cx, |v, _| assert!(v.palette.is_some()));
+    keys(cx, "escape ctrl-z");
+    v.read_with(cx, |v, _| assert!(v.project.flow_issues().is_empty()));
+    keys(
+        cx,
+        "ctrl-shift-p d i s c o n n e c t space s e s s i o n enter",
+    );
+    v.read_with(cx, |v, _| {
+        assert!(v.project.flow("pooled").is_err(), "{}", v.status)
+    });
+    keys(cx, "ctrl-z");
+    v.read_with(cx, |v, _| assert!(!v.project.dirty()));
+}

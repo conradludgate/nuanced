@@ -2,6 +2,7 @@ use super::*;
 use model::Command;
 mod catalogue;
 mod references;
+mod structure;
 
 pub const HINT: &str = if cfg!(target_os = "macos") {
     "Cmd+Shift+P for commands"
@@ -21,6 +22,8 @@ enum Choice {
     Consumers,
     Export,
     CopySvg,
+    CheckFlows,
+    Structure(structure::Operation),
     References,
     CopyReference(usize),
     Target(usize),
@@ -28,6 +31,7 @@ enum Choice {
 
 #[derive(Clone, Copy)]
 enum Prompt {
+    Endpoint(usize, bool),
     Edge,
     Export,
     Model(Command),
@@ -37,6 +41,8 @@ enum Prompt {
 impl Prompt {
     fn hint(self) -> &'static str {
         match self {
+            Self::Endpoint(_, true) => "New output, e.g. proxy-b.session",
+            Self::Endpoint(_, false) => "New input, e.g. db.direct",
             Self::Edge => "Name this connection. Enter to add it or Escape to cancel.",
             Self::Export => "New .svg or .png path, relative to the launch directory or absolute",
             Self::Model(command) => command.hint(),
@@ -288,6 +294,7 @@ impl Editor {
                 .commands
                 .push((Choice::Checkpoint, "Record migration checkpoint".into()));
         }
+        self.structure_choices(&mut palette);
         palette
     }
     pub fn show_model_prompt(&mut self, command: Command) {
@@ -345,6 +352,8 @@ impl Editor {
             Choice::Catalogue | Choice::Consumers => {
                 self.catalogue(matches!(choice, Choice::Consumers))
             }
+            Choice::Structure(operation) => self.structure(operation),
+            Choice::CheckFlows => self.check_flows(),
             Choice::References => self.find_references(cx),
             Choice::CopyReference(i) => self.copy_reference(i, cx),
             Choice::Target(i) => {
@@ -369,6 +378,7 @@ impl Editor {
                 let command = p.prompt.unwrap();
                 let text = p.query.clone();
                 let result = match command {
+                    Prompt::Endpoint(i, out) => self.retarget(i, out, text.trim()),
                     Prompt::Edge => {
                         let (from, to) = p.endpoints.as_ref().unwrap().clone();
                         let key = text.trim().to_string();
