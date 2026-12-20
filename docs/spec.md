@@ -132,6 +132,9 @@ Authors MUST be able to add an inline component or template instance, edit a dis
 r[model.extract]
 An author SHOULD be able to move an inline component's interface and internal structure into a new template. The selected declaration MUST retain its key, identity, metadata, label and external connections. Undo MUST restore the inline definition.
 
+r[model.extract.layout]
+Extracting an inline component MUST move the active document’s authored descendant placements and priorities, internal constraints, nested constraint overrides, child port anchors and internal route guides into the new template layout. References MUST be relative to the new template. The originating instance and subsequent instances MUST inherit these defaults. Extraction MUST preserve the instance’s own placement, boundary anchors, external relationships, expansion, visibility and focus in the original document and leave other layouts’ authored choices intact. Generated geometry and inherited defaults MUST NOT be copied. Undo and redo MUST move the model and layout together in one operation, including across saves.
+
 r[model.reconnect]
 An author SHOULD be able to change the endpoints of a named edge while keeping the edge key and preserving unrelated source text. Invalid endpoints MUST leave the draft unchanged.
 

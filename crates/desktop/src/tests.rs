@@ -1752,3 +1752,54 @@ fn changing_allocation_snapshot_repaints_without_moving_routes(cx: &mut TestAppC
         });
     }
 }
+
+// r[verify model.extract.layout]
+#[gpui::test]
+fn extract_preserves_canvas_and_moves_placement_into_template_tab(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("model.kdl"),
+        r#"nuanced draft-1
+component proxy {
+    component auth { out accepted }
+    component pool { in open }
+    edge forward auth.accepted pool.open
+}
+layout review {
+    expand proxy
+    place proxy 140 100
+    place proxy.auth 24 68
+    place proxy.pool 270 68
+}
+"#,
+    )
+    .unwrap();
+    let project = Project::open(dir.path()).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    let before = view.update(cx, |v, _| {
+        v.selected = Some("proxy".into());
+        v.scene.boxes.clone()
+    });
+    keys(cx, "ctrl-shift-p e x t r a c t enter g a t e enter");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.scene.boxes, before);
+        assert_eq!(v.project.layout.places.len(), 1);
+        assert!(v.project.layout.expanded.contains("proxy"));
+    });
+    keys(
+        cx,
+        "ctrl-s ctrl-shift-p e d i t space t e m p l a t e space g a t e enter",
+    );
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.project.name, "@gate");
+        assert_eq!(v.project.layout.places["auth"], pt(24., 68.));
+        assert_eq!(v.project.layout.places["pool"], pt(270., 68.));
+    });
+    keys(cx, "ctrl-shift-p g o space b a c k enter ctrl-z");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.scene.boxes, before);
+        assert_eq!(v.project.layout.places.len(), 3);
+        assert!(v.project.model.nodes["proxy"].template.is_none());
+    });
+}

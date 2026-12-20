@@ -149,3 +149,45 @@ impl Layout {
         self.places.insert(id, pos);
     }
 }
+
+impl Layout {
+    /// Split off only authored geometry inside a component. Placements
+    /// already use parent-relative units, even several levels down.
+    // r[impl model.extract.layout]
+    pub fn take_internal(&mut self, component: &str) -> Self {
+        let prefix = format!("{component}.");
+        let inside = |id: &str| id.starts_with(&prefix);
+        let local = |id: &str| id[prefix.len()..].to_owned();
+        let mut result = Self::default();
+        for (id, place) in self.places.extract_if(.., |id, _| inside(id)) {
+            if let Some(rank) = self.priority.remove(&id) {
+                result.priority.insert(local(&id), rank);
+            }
+            result.places.insert(local(&id), place);
+        }
+        // Rule names belong to the document. Only their endpoints are paths.
+        for (name, mut rule) in self
+            .rules
+            .extract_if(.., |_, r| inside(&r.a) && inside(&r.b))
+        {
+            rule.a = local(&rule.a);
+            rule.b = local(&rule.b);
+            result.rules.insert(name, rule);
+        }
+        for (id, patch) in self.overrides.extract_if(.., |id, _| inside(id)) {
+            result.overrides.insert(local(&id), patch);
+        }
+        for (mut port, fraction) in self.anchors.extract_if(.., |p, _| inside(&p.node)) {
+            port.node = local(&port.node);
+            result.anchors.insert(port, fraction);
+        }
+        for (id, mut guide) in self
+            .routes
+            .extract_if(.., |key, g| inside(key) && inside(&g.obstacle))
+        {
+            guide.obstacle = local(&guide.obstacle);
+            result.routes.insert(local(&id), guide);
+        }
+        result
+    }
+}

@@ -841,3 +841,173 @@ layout primary model=region { expand worker; place worker.child 12 50 }
     p.save().unwrap();
     assert_eq!(fs::read_to_string(file).unwrap(), generated);
 }
+
+// r[verify model.extract.layout]
+#[test]
+fn extract_promotes_only_authored_internal_layout_as_one_edit() {
+    use nuanced_core::{Direction::*, LinkId, Port};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = r#"nuanced draft-1
+template worker {
+    component parser
+    component cache
+}
+template-layout worker {
+    place parser 25 65
+    right-of spacing cache parser gap=32
+}
+model region {
+    component app {out send}
+    component proxy {
+        in request
+        component auth {in request; out session}
+        component pool {in session}
+        component helper template=worker
+        wire self.request auth.request
+        edge open auth.session pool.session
+    }
+    component proxy2
+    edge call app.send proxy.request
+}
+layout study model=region {
+    expand proxy
+    expand proxy.helper
+    hide proxy.helper.cache
+    hide-edge proxy.open
+    focus proxy.auth
+    place proxy 310 100
+    place proxy2 500 500
+    place proxy.auth 20 60 priority-x=5
+    right-of outside proxy app gap=45
+    right-of inside proxy.pool proxy.auth gap=40
+    pin helper-pin proxy.helper 200 240
+    override proxy.helper spacing gap=77
+    anchor proxy.request 0.4
+    anchor proxy.auth.request 0.3
+    route proxy.open below=proxy.helper gap=20
+    route call above=proxy2 gap=10
+}
+"#;
+    let path = root.join("model.kdl");
+    fs::write(&path, source).unwrap();
+    let other = "nuanced draft-1\nlayout overview model=region { place proxy.auth 101 99 }\n";
+    fs::write(root.join("other.kdl"), other).unwrap();
+    let mut p = Project::open(root).unwrap();
+    p.edit_layout(|l| {
+        l.places.insert("proxy.pool".into(), pt(300., 80.));
+    })
+    .unwrap();
+    let before = p.layout.clone();
+    let extract = Extract {
+        component: "proxy".into(),
+        template: "gateway".into(),
+    };
+    p.edit_model(extract.clone()).unwrap();
+    assert_eq!(p.history_len(Undo), 2);
+    assert_eq!(p.layout.expanded, before.expanded);
+    assert_eq!(p.layout.hidden, before.hidden);
+    assert!(
+        p.layout
+            .hidden_links
+            .contains(&LinkId::Edge("proxy.open".into()))
+    );
+    assert_eq!(p.layout.focus, before.focus);
+    assert_eq!(p.layout.places.len(), 2);
+    assert_eq!(p.layout.places["proxy"], pt(310., 100.));
+    assert_eq!(p.layout.rules.len(), 1);
+    assert_eq!(p.layout.rules["outside"], before.rules["outside"]);
+    assert_eq!(p.layout.routes.len(), 1);
+    assert_eq!(p.layout.routes["call"], before.routes["call"]);
+    assert!(p.layout.overrides.is_empty());
+    assert!(p.layout.priority.is_empty());
+    assert_eq!(p.layout.anchors.len(), 1);
+    assert_eq!(
+        p.layout.anchors[&Port {
+            node: "proxy".into(),
+            name: "request".into(),
+            output: false
+        }],
+        0.4
+    );
+    let resolved = p.resolved();
+    assert_eq!(resolved.anchors, before.anchors);
+    assert_eq!(resolved.routes, before.routes);
+    assert_eq!(resolved.priority["proxy.auth"], [5, 0]);
+    assert_eq!(resolved.places["proxy.pool"], pt(300., 80.));
+    assert_eq!(resolved.effective()["proxy.inside"], before.rules["inside"]);
+    assert_eq!(resolved.effective()["proxy.helper.spacing"].gap, 77);
+    p.switch("@gateway").unwrap();
+    assert_eq!(p.layout.places.len(), 2);
+    assert_eq!(p.layout.places["auth"], pt(20., 60.));
+    assert_eq!(p.layout.rules["helper-pin"].a, "helper");
+    assert_eq!(p.layout.routes["open"].obstacle, "helper");
+    assert_eq!(p.resolved().places["helper.parser"], pt(25., 65.));
+    assert!(
+        p.layout.expanded.is_empty() && p.layout.hidden.is_empty() && p.layout.focus.is_empty()
+    );
+    p.switch("overview").unwrap();
+    assert_eq!(p.resolved().places["proxy.auth"], pt(101., 99.));
+    assert!(!p.is_dirty("overview"));
+    p.switch("study").unwrap();
+    p.save().unwrap();
+    let file = root.join("gateway.layout.kdl");
+    let content = fs::read_to_string(&file).unwrap();
+    assert!(content.contains("place auth 20 60 priority-x=5"));
+    assert!(content.contains("override helper spacing gap=77"));
+    assert!(!content.contains("proxy.") && !content.contains("place helper.parser"));
+    assert_eq!(fs::read_to_string(root.join("other.kdl")).unwrap(), other);
+    let mut saved = Project::open(root).unwrap();
+    assert_eq!(saved.resolved(), resolved);
+    saved
+        .edit_model(Add {
+            key: "another".into(),
+            template: Some("gateway".into()),
+        })
+        .unwrap();
+    assert_eq!(saved.resolved().places["another.pool"], pt(300., 80.));
+    assert_eq!(
+        saved.resolved().effective()["another.helper.spacing"].gap,
+        77
+    );
+    saved.switch("@gateway").unwrap();
+    saved
+        .edit_layout(|l| {
+            l.places.insert("pool".into(), pt(345., 80.));
+        })
+        .unwrap();
+    saved.switch("study").unwrap();
+    assert_eq!(saved.resolved().places["proxy.pool"], pt(345., 80.));
+    p.step_history(Undo).unwrap();
+    assert_eq!(p.layout, before);
+    p.step_history(Undo).unwrap();
+    p.save().unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    assert!(!file.exists());
+    p.step_history(Redo).unwrap();
+    p.step_history(Redo).unwrap();
+    assert_eq!(p.resolved(), resolved);
+    p.save().unwrap();
+    assert_eq!(fs::read_to_string(file).unwrap(), content);
+}
+
+// r[verify model.extract.layout]
+#[test]
+fn conflicting_layout_filename_leaves_extraction_and_history_untouched() {
+    use nuanced_core::Direction::Undo;
+    let d = tempfile::tempdir().unwrap();
+    fs::write(d.path().join("service.layout.kdl"),"nuanced draft-1\ncomponent worker {component child}\nlayout view {place worker.child 24 60}\n").unwrap();
+    let mut p = Project::open(d.path()).unwrap();
+    let before = p.layout.clone();
+    let err = p
+        .edit_model(Extract {
+            component: "worker".into(),
+            template: "service".into(),
+        })
+        .unwrap_err();
+    assert!(err.to_string().contains("already exists"));
+    assert_eq!(p.layout, before);
+    assert!(p.model.nodes["worker"].template.is_none());
+    assert_eq!(p.history_len(Undo), 0);
+    assert!(!p.dirty());
+}

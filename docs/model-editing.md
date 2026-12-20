@@ -20,11 +20,21 @@ A fork takes a snapshot of the template definition and its current authored defa
 
 Select an inline component, run **Extract template** and give it a new
 template name. The template appears immediately in the catalogue.
-Use **Add template instance** to reuse it. Placements in the original
-view stay there. Ctrl-click the first instance to author shared defaults
-in the template tab. Save the originating tab to create the new
-`<name>.template.kdl` file beside its declaration, or use **Save all
-documents** to include a new layout or other pending changes.
+Use **Add template instance** to reuse it. The editor moves the current
+view’s internal placements, drag priorities, constraints, nested overrides,
+child port anchors and routing guides into shared defaults. For example,
+`place proxy-a.auth 20 60` becomes `place auth 20 60` in the new template
+layout. Unplaced children still use generated positions. Defaults from
+nested templates continue to update live.
+
+The instance’s outer position, boundary anchors and external connections
+stay in place. Expansion, hidden items and focus stay local to each view.
+Other views keep their explicit choices. Ctrl-click the instance to edit
+shared defaults, or drag a child in a view to override its position there.
+
+Save the originating tab to create `<name>.template.kdl` and, when there
+are internal layout choices, `<name>.layout.kdl` beside the declaration.
+Undo restores the inline structure and its original layout together.
 
 ## Change every instance
 
@@ -93,7 +103,7 @@ Older projects with loose top-level components and edges still work. A layout wi
 
 Undo and redo follow the originating tab across saves. Saving an undo writes the reversal and keeps redo available until a new edit in that tab. Reopening the project starts a fresh history. Use KDL for stable-key renaming and reopen the project.
 
-Tracey tracks this work under `model.views`, `model.edit`, `model.template.edit`, `model.fork`, `model.reconnect` `model.remove` and `model.extract`.
+Tracey tracks this work under `model.views`, `model.edit`, `model.template.edit`, `model.fork`, `model.reconnect`, `model.remove`, `model.extract` and `model.extract.layout`.
 
 Structural changes can leave a saved flow incomplete. After reconnecting or
 removing an edge, check the status line and run **Check all request flows**.

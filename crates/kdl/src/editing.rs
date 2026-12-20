@@ -8,6 +8,7 @@ type Documents = BTreeMap<PathBuf, String>;
 #[derive(Debug, Clone)]
 pub(crate) struct Change {
     fork: Option<(Arc<Definition>, Box<Layout>)>,
+    promotion: Option<Arc<LayoutChange>>,
     scope: String,
     edit: ModelEdit,
     created: Documents,
@@ -348,7 +349,7 @@ impl Project {
     }
 
     // r[impl model.fork]
-    fn fork_files(&self, component: &str, template: &str) -> Result<Documents> {
+    fn fork_files(&self, component: &str, template: &str, layout: &Layout) -> Result<Documents> {
         ensure!(
             !template.is_empty()
                 && template
@@ -360,57 +361,37 @@ impl Project {
             !self.models.contains_key(&format!("@{template}")),
             "template already exists"
         );
-        if self.model.nodes[component].template.is_none() {
-            let files = self.replay(Revision::Current)?;
+        let files = self.replay(Revision::Current)?;
+        let (path, definition) = if let Some(t) = &self.model.nodes[component].template {
+            let (path, n) = locate(&files, &format!("@{t}"), None)?;
+            let n = n.unwrap();
+            let text = &files.text[&path];
+            let span = n.span();
+            let name = value_range(text, n.entry(0).unwrap())?;
+            let mut definition = text[span.offset()..span.offset() + span.len()].to_string();
+            drop_copied_ids(&n, span.offset(), &mut definition);
+            definition.replace_range(
+                name.start - span.offset()..name.end - span.offset(),
+                &token(template),
+            );
+            (path, definition)
+        } else {
             let (path, node) = locate(&files, self.model_name(), Some(("component", component)))?;
-            let node = node.unwrap();
-            let mut children = node.children().cloned().unwrap_or_default();
+            let mut children = node.unwrap().children().cloned().unwrap_or_default();
             children
                 .nodes_mut()
                 .retain(|n| n.name().value() != "attributes");
-            let file = path
-                .parent()
-                .unwrap()
-                .join(format!("{template}.template.kdl"));
-            let definition = format!(
-                "nuanced draft-1\ntemplate {} {{{children}}}\n",
-                token(template)
-            );
-            ensure!(
-                !files.text.contains_key(&file),
-                "{} already exists",
-                file.display()
-            );
+            let definition = format!("template {} {{{children}}}", token(template));
             let _: KdlDocument = definition
                 .parse()
                 .context("Cannot extract this declaration")?;
-            return Ok(BTreeMap::from([(file, definition)]));
-        }
-        let t = self
-            .model
-            .nodes
-            .get(component)
-            .and_then(|n| n.template.as_ref())
-            .context("select a template instance")?;
-        let source = format!("@{t}");
-        let files = self.replay(Revision::Current)?;
-        let (path, n) = locate(&files, &source, None)?;
-        let n = n.unwrap();
-        let text = &files.text[&path];
-        let span = n.span();
-        let name = value_range(text, n.entry(0).unwrap())?;
-        let mut definition = text[span.offset()..span.offset() + span.len()].to_string();
-        drop_copied_ids(&n, span.offset(), &mut definition);
-        definition.replace_range(
-            name.start - span.offset()..name.end - span.offset(),
-            &token(template),
-        );
+            (path, definition)
+        };
         let dir = path.parent().unwrap();
         let mut created = BTreeMap::from([(
             dir.join(format!("{template}.template.kdl")),
             format!("nuanced \"draft-1\"\n{definition}\n"),
         )]);
-        let layout = self.document(&source);
         let mut lines: Vec<_> = save::records(layout)?.into_values().collect();
         if !layout.focus.is_empty() {
             lines.push(format!(
@@ -504,6 +485,7 @@ impl Project {
         }
         let mut fork = None;
         let mut created = Documents::new();
+        let mut promotion = None;
         // r[impl model.extract]
         if let ModelEdit::Extract {
             component,
@@ -516,19 +498,26 @@ impl Project {
         {
             // A fork must also snapshot source-only declarations such as
             // attributes and paths. Ordinary edits do not touch KDL here.
-            created = self.fork_files(component, template)?;
+            let mut defaults = if let Some(source) = &self.model.nodes[component].template {
+                self.document(&format!("@{source}")).clone()
+            } else {
+                let mut remaining = self.layout.clone();
+                let defaults = remaining.take_internal(component);
+                self.check_layout(&remaining)?;
+                promotion = LayoutChange::between(&self.layout, &remaining).map(Arc::new);
+                defaults
+            };
+            defaults.defaults.clear();
+            created = self.fork_files(component, template, &defaults)?;
             let key = format!("@{template}");
             ensure!(
                 !self.files.text.keys().any(|p| created.contains_key(p)),
                 "save the previous fork removal first"
             );
             self.history.forget_empty_track(&key);
-            let mut defaults = self.model.nodes[component]
-                .template
-                .as_ref()
-                .map(|source| self.document(&format!("@{source}")).clone())
-                .unwrap_or_default();
-            defaults.defaults.clear();
+            if let Some(delta) = &promotion {
+                delta.apply(&mut self.layout, Direction::Redo);
+            }
             fork = Some((
                 next.definition(&key).unwrap().clone(),
                 Box::new(defaults.clone()),
@@ -544,6 +533,7 @@ impl Project {
             &self.name,
             Change {
                 fork,
+                promotion,
                 scope,
                 edit,
                 created,
@@ -662,7 +652,13 @@ impl Project {
                 }
                 // Check dormant tabs too. A redo may bring back a template
                 // that is not yet in the open document map.
+                let promoted = change.promotion.as_ref().map(|delta| {
+                    let mut layout = self.layout.clone();
+                    delta.apply(&mut layout, dir);
+                    layout
+                });
                 let lookup = |name: &str| match &fork {
+                    _ if name == self.name => promoted.as_ref().unwrap_or(&self.layout),
                     Some((key, l)) if key == name => *l,
                     _ => self.document(name),
                 };
@@ -681,6 +677,9 @@ impl Project {
                         })
                         .map_err(anyhow::Error::msg)
                         .with_context(|| format!("Layout {key}"))?;
+                }
+                if let Some(layout) = promoted {
+                    self.layout = layout;
                 }
                 if let Some((key, l)) = fork {
                     if dir == Direction::Undo {
