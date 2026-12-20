@@ -367,3 +367,30 @@ fn separate_rehearsals_bind_roles_and_keep_their_own_snapshots() {
         assert_eq!(stages[1].compare(&stages[2]).nodes[from], Removed);
     }
 }
+
+// r[verify runbook.history]
+#[test]
+fn recording_retries_and_rollback_preserves_linear_targets() {
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("test.kdl");
+    fs::write(&file,"nuanced draft-1\ncomponent x\nmigration demo {checkpoint start {component x}; checkpoint end {component y}}\n").unwrap();
+    let mut p = Project::open(d.path()).unwrap();
+    for (key, outcome) in [
+        ("start", ""),
+        ("start", "failed twice"),
+        ("end", "success"),
+        ("start", "rolled back"),
+    ] {
+        p.record_visit("demo", "actual", key, outcome).unwrap();
+    }
+    p.record_visit("demo", "other", "start", "new attempt")
+        .unwrap();
+    assert!(p.record_visit("demo", "actual", "missing", "oops").is_err());
+    let m = Project::open(d.path()).unwrap().migration("demo").unwrap();
+    assert!(m.checkpoints[1].target);
+    assert!(!m.paths[0].recorded);
+    assert_eq!(m.paths[1].visits.len(), 4);
+    assert_eq!(m.paths[1].visits[1].outcome, "failed twice");
+    assert_eq!(m.paths[1].visits[3].checkpoint, 0);
+    assert_eq!(m.paths[2].visits.len(), 1);
+}

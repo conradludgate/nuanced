@@ -119,7 +119,8 @@ impl Project {
         }
         // Linear migrations end at the last checkpoint unless the author
         // specifies targets. A runbook may end in failure or rollback.
-        if paths.is_empty()
+        let linear = paths.iter().all(|p| p.recorded);
+        if linear
             && !body(n)
                 .iter()
                 .any(|stage| stage.name().value() == "checkpoint" && stage.get("target").is_some())
@@ -127,23 +128,26 @@ impl Project {
             checkpoints.last_mut().unwrap().target = true;
         }
         // Keep snapshots outside a named path accessible for direct review.
-        if paths.is_empty()
+        if linear
             || (0..checkpoints.len()).any(|i| {
                 !paths
                     .iter()
                     .any(|p| p.visits.iter().any(|v| v.checkpoint == i))
             })
         {
-            paths.push(Itinerary {
-                key: "All checkpoints".into(),
-                recorded: false,
-                visits: (0..checkpoints.len())
-                    .map(|checkpoint| Visit {
-                        checkpoint,
-                        outcome: String::new(),
-                    })
-                    .collect(),
-            });
+            paths.insert(
+                if linear { 0 } else { paths.len() },
+                Itinerary {
+                    key: "All checkpoints".into(),
+                    recorded: false,
+                    visits: (0..checkpoints.len())
+                        .map(|checkpoint| Visit {
+                            checkpoint,
+                            outcome: String::new(),
+                        })
+                        .collect(),
+                },
+            );
         }
         Ok(Migration {
             paths,

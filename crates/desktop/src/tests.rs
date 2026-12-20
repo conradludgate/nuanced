@@ -1678,4 +1678,14 @@ fn start_a_run_and_inspect_the_bound_destinations(cx: &mut TestAppContext) {
         assert_eq!(v.review.as_ref().unwrap().frame().0.links[0].to.node, "d")
     });
     assert!(d.path().join("migration-demo.kdl").exists());
+    keys(
+        cx,
+        "escape ctrl-shift-p r e c o r d space v i s i t enter a c t u a l space d r a i n e d space r e t r y enter",
+    );
+    v.read_with(cx, |v, _| {
+        let r = v.review.as_ref().unwrap();
+        assert_eq!(r.migration.paths[r.path].key, "actual");
+        assert_eq!(r.migration.paths[r.path].visits[0].outcome, "retry");
+        assert_eq!(r.frame().0.links[0].to.node, "d");
+    });
 }

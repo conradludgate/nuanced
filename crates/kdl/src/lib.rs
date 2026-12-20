@@ -22,6 +22,7 @@ mod migrations;
 mod procedures;
 mod save;
 mod storage;
+mod visits;
 mod workspace;
 
 #[derive(Debug)]

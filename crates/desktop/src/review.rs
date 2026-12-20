@@ -89,6 +89,17 @@ impl Review {
         let size = viewport(w);
         self.camera = Camera::fit(self.plan.bounds, pt((size.x - WIDTH).max(1.), size.y));
     }
+    pub fn last_visit(&mut self, run: &str) {
+        if let Some(index) = self
+            .migration
+            .paths
+            .iter()
+            .position(|p| p.recorded && p.key == run)
+        {
+            self.path = index;
+            self.select(self.migration.paths[index].visits.len() - 1);
+        }
+    }
     fn select(&mut self, position: usize) {
         self.confirming = false;
         self.message = None;

@@ -23,6 +23,7 @@ enum Choice {
     Export,
     CopySvg,
     Create(bool),
+    Visit(usize),
     Procedure(usize),
     CheckFlows,
     Structure(structure::Operation),
@@ -33,6 +34,7 @@ enum Choice {
 
 #[derive(Clone, Copy)]
 enum Prompt {
+    Visit(usize),
     Run(usize),
     View(bool),
     Endpoint(usize, bool),
@@ -47,6 +49,9 @@ impl Prompt {
         match self {
             Self::Endpoint(_, true) => "New output, e.g. proxy-b.session",
             Self::Endpoint(_, false) => "New input, e.g. db.direct",
+            Self::Visit(_) => {
+                "Run key, checkpoint key and optional outcome. Enter appends to disk."
+            }
             Self::Run(_) => {
                 "Enter a new run key and one component per role. Writes a new migration file."
             }
@@ -330,6 +335,11 @@ impl Editor {
                     .push((Choice::Procedure(i), format!("Start run of {name}")));
             }
         }
+        for (i, name) in self.project.migration_names().into_iter().enumerate() {
+            palette
+                .commands
+                .push((Choice::Visit(i), format!("Record visit in {name}")));
+        }
         self.structure_choices(&mut palette);
         palette
     }
@@ -401,6 +411,14 @@ impl Editor {
                     ..Palette::empty()
                 })
             }
+            Choice::Visit(i) => {
+                let name = &self.project.migration_names()[i];
+                self.palette = Some(Palette {
+                    title: format!("Append visit   ·   {name}"),
+                    prompt: Some(Prompt::Visit(i)),
+                    ..Palette::empty()
+                })
+            }
             Choice::Procedure(i) => {
                 let name = &self.project.procedure_names()[i];
                 match self.project.roles(name) {
@@ -439,6 +457,21 @@ impl Editor {
                 let command = p.prompt.unwrap();
                 let text = p.query.clone();
                 let result = match command {
+                    Prompt::Visit(i) => {
+                        let mut parts = text.split_whitespace();
+                        let run = parts.next().unwrap_or_default();
+                        let checkpoint = parts.next().unwrap_or_default();
+                        let outcome = parts.collect::<Vec<_>>().join(" ");
+                        let migration = &self.project.migration_names()[i];
+                        self.project
+                            .record_visit(migration, run, checkpoint, &outcome)
+                            .map(|()| {
+                                self.review_action(review::Command::Open(i), w);
+                                if let Some(review) = &mut self.review {
+                                    review.last_visit(run);
+                                }
+                            })
+                    }
                     Prompt::Run(i) => {
                         let mut words = text.split_whitespace();
                         let name = words.next().unwrap_or_default();

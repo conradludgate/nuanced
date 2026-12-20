@@ -51,3 +51,22 @@ A run is a standalone migration document. Its snapshots and diffs remain
 available after the procedure changes. Add a `run` itinerary to that file
 to record actual visits. Starting a run performs no infrastructure actions,
 promotes no checkpoint and leaves other editor drafts unsaved.
+
+## Record a visit
+
+After starting `first`, return to the diagram with Escape. Choose
+**Record visit in first** and enter `actual before Transfer started`.
+This creates the recorded itinerary `actual` inside that migration file
+and opens the new visit. Repeat the command to append visits.
+
+```text
+actual before Destination unavailable
+actual before Retrying transfer
+actual drained Retry succeeded
+actual before Rolled back
+```
+
+The first two words are the itinerary and checkpoint keys. The remaining
+text is the outcome. Recording writes immediately and checks that the
+previous visits are unchanged. Browsing, comparing and switching paths
+remain read-only.
