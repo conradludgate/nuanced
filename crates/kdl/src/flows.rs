@@ -116,14 +116,7 @@ impl Project {
     pub fn publish_flow(&mut self, name: &str, steps: &[String]) -> Result<PathBuf> {
         use save::token;
         ensure!(!self.name.starts_with('@'), "publish from a model view");
-        ensure!(
-            !name.is_empty()
-                && name != "self"
-                && name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')),
-            "use letters, numbers, hyphens or underscores for the flow name"
-        );
+        save::artifact_name(name)?;
         ensure!(
             !self.flow_names().iter().any(|k| k == name),
             "flow {name} already exists"
@@ -147,29 +140,30 @@ impl Project {
             text.push_str(&format!("    step {}\n", token(step)));
         }
         text.push_str("}\n");
-        let mut files = self.files.as_ref().clone();
-        files.replace(path.clone(), text.clone())?;
-        let mut baseline = self.initial_files.as_ref().clone();
-        baseline.replace(path.clone(), text)?;
-        let mut saved = Self::load(&self.root, files.clone())?;
-        saved.switch(&self.name)?;
-        let flow = saved
-            .flow(name)
-            .context("Save the model dependencies before publishing")?;
-        ensure!(
-            live.len() == flow.steps.len()
-                && live.iter().zip(&flow.steps).all(|(a, b)| {
-                    self.model.links[a.edge] == saved.model.links[b.edge]
-                        && a.wires
-                            .iter()
-                            .map(|&i| &self.model.links[i])
-                            .eq(b.wires.iter().map(|&i| &saved.model.links[i]))
-                }),
-            "Save the changed connections before publishing"
-        );
-        storage::publish(&self.root, &self.files.text, &files.text)?;
-        self.files = Arc::new(files);
-        self.initial_files = Arc::new(baseline);
+        let view = self.name.clone();
+        let model = self.model.clone();
+        self.publish_document(
+            &path,
+            |_| Ok(text.clone()),
+            |saved| {
+                saved.switch(&view)?;
+                let flow = saved
+                    .flow(name)
+                    .context("Save the model dependencies before publishing")?;
+                ensure!(
+                    live.len() == flow.steps.len()
+                        && live.iter().zip(&flow.steps).all(|(a, b)| {
+                            model.links[a.edge] == saved.model.links[b.edge]
+                                && a.wires
+                                    .iter()
+                                    .map(|&i| &model.links[i])
+                                    .eq(b.wires.iter().map(|&i| &saved.model.links[i]))
+                        }),
+                    "Save the changed connections before publishing"
+                );
+                Ok(())
+            },
+        )?;
         Ok(path)
     }
 }

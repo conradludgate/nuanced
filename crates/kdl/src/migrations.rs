@@ -61,3 +61,166 @@ impl Project {
         })
     }
 }
+
+use save::token;
+use std::fmt::Write;
+
+/// Flatten template instances into self-contained inline declarations.
+/// No later template revision is needed to open this graph.
+fn snapshot(model: &Model, key: &str) -> String {
+    let mut links = BTreeMap::<&str, Vec<&Link>>::new();
+    for e in &model.links {
+        links.entry(&e.scope).or_default().push(e);
+    }
+    fn emit(
+        out: &mut String,
+        m: &Model,
+        links: &BTreeMap<&str, Vec<&Link>>,
+        scope: &str,
+        indent: &str,
+    ) {
+        let n = &m.nodes[scope];
+        if !n.attributes.is_empty() {
+            write!(out, "{indent}attributes").unwrap();
+            for (k, v) in &n.attributes {
+                write!(out, " {}={v}", token(k)).unwrap();
+            }
+            out.push('\n');
+        }
+        for (kind, ports) in [("in", &n.inputs), ("out", &n.outputs)] {
+            if ports.is_empty() {
+                continue;
+            }
+            write!(out, "{indent}{kind}").unwrap();
+            for p in ports {
+                write!(out, " {}", token(p)).unwrap();
+            }
+            out.push('\n');
+        }
+        for id in &n.children {
+            let node = &m.nodes[id];
+            let key = id.rsplit('.').next().unwrap();
+            write!(out, "{indent}component {}", token(key)).unwrap();
+            if node.label != key {
+                write!(out, " {}", token(&node.label)).unwrap();
+            }
+            if let Some(identity) = &node.persistent_id {
+                write!(out, " id={}", token(identity)).unwrap();
+            }
+            let mut inner = String::new();
+            emit(&mut inner, m, links, id, &format!("{indent}    "));
+            if inner.is_empty() {
+                out.push('\n')
+            } else {
+                writeln!(out, " {{\n{inner}{indent}}}").unwrap();
+            }
+        }
+        for e in links.get(scope).into_iter().flatten() {
+            let endpoint = |p: &Port| {
+                let id = if p.node == scope {
+                    "self"
+                } else {
+                    p.node.rsplit('.').next().unwrap()
+                };
+                token(&child(id, &p.name))
+            };
+            let kind = if e.from.node == scope || e.to.node == scope {
+                "wire".into()
+            } else {
+                format!("edge {}", token(e.name.rsplit('.').next().unwrap()))
+            };
+            writeln!(
+                out,
+                "{indent}{kind} {} {}",
+                endpoint(&e.from),
+                endpoint(&e.to)
+            )
+            .unwrap();
+        }
+    }
+    let mut out = format!("checkpoint {} {{\n", token(key));
+    emit(&mut out, model, &links, "", "    ");
+    out.push('}');
+    out
+}
+
+impl Project {
+    // r[impl migration.checkpoints]
+    pub fn record_checkpoint(&mut self, name: &str, key_name: &str) -> Result<PathBuf> {
+        ensure!(!self.name.starts_with('@'), "capture from a model view");
+        save::artifact_name(name)?;
+        save::artifact_name(key_name)?;
+        let path = self
+            .migrations()
+            .find(|(_, n)| key(n).ok() == Some(name))
+            .map(|(path, _)| path.to_owned());
+        let existing = path.is_some();
+        let path = path.unwrap_or_else(|| self.root.join(format!("migration-{name}.kdl")));
+        let entry = snapshot(&self.model, key_name);
+        let model_name = self.model_name().to_owned();
+        let mut expected = self.model.as_ref().clone();
+        for node in expected.nodes.values_mut() {
+            node.template = None;
+        }
+        self.publish_document(
+            &path,
+            |files| {
+                if !existing {
+                    ensure!(
+                        !files.text.contains_key(&path),
+                        "{} already exists",
+                        path.display()
+                    );
+                    let binding = if model_name.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" model={}", token(&model_name))
+                    };
+                    return Ok(format!(
+                        "nuanced \"draft-1\"\nmigration {}{binding} {{\n    {}\n}}\n",
+                        token(name),
+                        entry.replace('\n', "\n    ")
+                    ));
+                }
+                let doc = files
+                    .syntax
+                    .get(&path)
+                    .context("missing migration source")?;
+                let n = doc
+                    .nodes()
+                    .iter()
+                    .find(|n| n.name().value() == "migration" && key(n).ok() == Some(name))
+                    .context("missing migration")?;
+                if let Some(v) = n.get("model") {
+                    ensure!(
+                        v.as_string() == Some(model_name.as_str()),
+                        "migration belongs to another model"
+                    );
+                }
+                ensure!(
+                    !body(n).iter().any(|s| key(s).ok() == Some(key_name)),
+                    "checkpoint {key_name} already exists"
+                );
+                let mut text = files.text[&path].clone();
+                let mut edits = vec![];
+                save::append(&text, n, vec![entry.clone()], &mut edits)?;
+                for (range, value) in edits {
+                    text.replace_range(range, &value);
+                }
+                Ok(text)
+            },
+            |saved| {
+                let migration = saved.migration(name)?;
+                ensure!(
+                    migration
+                        .checkpoints
+                        .last()
+                        .is_some_and(|c| c.key == key_name && *c.model == expected),
+                    "checkpoint did not round trip"
+                );
+                Ok(())
+            },
+        )?;
+        Ok(path)
+    }
+}

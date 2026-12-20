@@ -1204,3 +1204,40 @@ fn checkpoint_review_preserves_live_edits_and_history(cx: &mut TestAppContext) {
     keys(cx, "ctrl-z");
     view.read_with(cx, |v, _| assert!(!v.project.dirty()));
 }
+
+// r[verify migration.checkpoints]
+#[gpui::test]
+fn record_and_review_from_palette(cx: &mut TestAppContext) {
+    let d = tempfile::tempdir().unwrap();
+    fs::write(
+        d.path().join("main.kdl"),
+        "nuanced draft-1\ncomponent a\nlayout view\n",
+    )
+    .unwrap();
+    let project = Project::open(d.path()).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Editor::new(project, w, cx));
+    keys(
+        cx,
+        "ctrl-shift-p r e c o r d enter t e s t space o n e enter",
+    );
+    keys(cx, "ctrl-shift-p a d d space c o m p enter b enter");
+    keys(
+        cx,
+        "ctrl-shift-p r e c o r d enter t e s t space t w o enter",
+    );
+    keys(cx, "ctrl-shift-p r e v i e w space m i g enter");
+    view.read_with(cx, |v, _| {
+        let stages = &v.review.as_ref().unwrap().migration.checkpoints;
+        assert_eq!(stages.len(), 2);
+        assert!(!stages[0].model.nodes.contains_key("b"));
+        assert!(stages[1].model.nodes.contains_key("b"));
+        assert!(v.project.dirty());
+    });
+    assert!(
+        !Project::open(d.path())
+            .unwrap()
+            .model
+            .nodes
+            .contains_key("b")
+    );
+}

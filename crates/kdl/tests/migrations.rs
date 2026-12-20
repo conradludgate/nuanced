@@ -85,3 +85,78 @@ migration drain {
         assert!(!stage.scene.boxes.contains_key("active"));
     }
 }
+
+// r[verify migration.checkpoints]
+#[test]
+fn capture_live_template_instances_without_saving_or_rewriting_earlier_snapshots() {
+    use nuanced_core::{Direction, ModelEdit};
+    let d = tempfile::tempdir().unwrap();
+    for e in fs::read_dir("../../example/neon/format").unwrap() {
+        let e = e.unwrap();
+        if e.path().extension().is_some_and(|v| v == "kdl") {
+            fs::copy(e.path(), d.path().join(e.file_name())).unwrap();
+        }
+    }
+    let mut p = Project::open(d.path()).unwrap();
+    let path = p.record_checkpoint("rollout", "before").unwrap();
+    let before = fs::read_to_string(&path).unwrap();
+    assert!(!before.contains("template="));
+    assert!(before.contains("inst_01h2xcejqtf2nbrexx3vqjhp41"));
+    assert!(p.record_checkpoint("rollout", "before").is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), before);
+    p.switch("@proxy").unwrap();
+    p.edit_model(ModelEdit::Label {
+        component: "access".into(),
+        label: "New auth".into(),
+    })
+    .unwrap();
+    p.switch("connections").unwrap();
+    p.record_checkpoint("rollout", "after").unwrap();
+    assert!(p.dirty());
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .starts_with(before.strip_suffix("}\n").unwrap())
+    );
+    p.switch("@proxy").unwrap();
+    p.step_history(Direction::Undo).unwrap();
+    p.save_all().unwrap();
+    let reopened = Project::open(d.path()).unwrap();
+    let m = reopened.migration("rollout").unwrap();
+    assert_eq!(m.checkpoints.len(), 2);
+    assert_eq!(
+        m.checkpoints[0].model.nodes["proxy-a.access"].label,
+        "Authentication"
+    );
+    assert_eq!(
+        m.checkpoints[1].model.nodes["proxy-a.access"].label,
+        "New auth"
+    );
+    assert_eq!(m.checkpoints[0].compare(&m.checkpoints[1]).nodes.len(), 2);
+    assert_eq!(
+        reopened.model.nodes["proxy-a.access"].label,
+        "Authentication"
+    );
+}
+
+#[test]
+fn capture_in_a_shared_file_preserves_crlf_and_layout_history() {
+    use nuanced_core::{Direction, pt};
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("service.kdl");
+    let first = "nuanced draft-1\r\nmodel service { component server }\r\nlayout view model=service\r\nmigration update model=service {\r\n    checkpoint a { component old } // preserve\r\n}\r\n";
+    fs::write(&path, first).unwrap();
+    let mut p = Project::open(d.path()).unwrap();
+    p.edit_layout(|l| {
+        l.places.insert("server".into(), pt(10., 20.));
+    })
+    .unwrap();
+    p.save().unwrap();
+    p.record_checkpoint("update", "b").unwrap();
+    p.step_history(Direction::Undo).unwrap();
+    p.save().unwrap();
+    let expected = first.strip_suffix("}\r\n").unwrap().to_owned()
+        + "    checkpoint b {\r\n        component server\r\n    }\r\n}\r\n";
+    assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+    assert_eq!(p.migration("update").unwrap().checkpoints.len(), 2);
+}

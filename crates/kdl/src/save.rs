@@ -179,7 +179,7 @@ pub(crate) fn append(text: &str, n: &KdlNode, added: Vec<String>, edits: &mut Ed
             end..end,
             format!(
                 " {{{eol}{inner}{}{eol}{outer}}}",
-                added.join(&format!("{eol}{inner}"))
+                added.join("\n").replace('\n', &format!("{eol}{inner}"))
             ),
         ));
         return Ok(());
@@ -200,7 +200,9 @@ pub(crate) fn append(text: &str, n: &KdlNode, added: Vec<String>, edits: &mut Ed
         (brace, eol.into())
     };
     for entry in added {
-        extra.push_str(&format!("{indent}{entry}{eol}"))
+        for line in entry.lines() {
+            extra.push_str(&format!("{indent}{line}{eol}"))
+        }
     }
     edits.push((at..at, extra));
     Ok(())
@@ -439,4 +441,41 @@ fn remove(text: &str, n: &KdlNode, edits: &mut Vec<(std::ops::Range<usize>, Stri
         start..end + usize::from(text[end..].starts_with(';'))
     };
     edits.push((range, String::new()));
+}
+
+pub(super) fn artifact_name(name: &str) -> Result<()> {
+    ensure!(
+        !name.is_empty()
+            && name != "self"
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')),
+        "use letters, numbers, hyphens or underscores for the name"
+    );
+    Ok(())
+}
+
+impl Project {
+    /// A published document survives layout and model undo. Patch both the
+    /// current disk revision and the source used for replaying session edits.
+    pub(super) fn publish_document(
+        &mut self,
+        path: &Path,
+        edit: impl Fn(&Sources) -> Result<String>,
+        check: impl FnOnce(&mut Self) -> Result<()>,
+    ) -> Result<()> {
+        let patch = |source: &Sources| -> Result<Sources> {
+            let mut next = source.clone();
+            next.replace(path.to_owned(), edit(source)?)?;
+            Ok(next)
+        };
+        let files = patch(&self.files)?;
+        let baseline = patch(&self.initial_files)?;
+        let mut saved = Self::load(&self.root, files.clone())?;
+        check(&mut saved)?;
+        storage::publish(&self.root, &self.files.text, &files.text)?;
+        self.files = Arc::new(files);
+        self.initial_files = Arc::new(baseline);
+        Ok(())
+    }
 }

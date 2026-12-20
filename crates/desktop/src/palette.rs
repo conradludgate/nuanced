@@ -11,6 +11,7 @@ pub const HINT: &str = if cfg!(target_os = "macos") {
 #[derive(Clone, Copy)]
 enum Choice {
     Editor(Action),
+    Checkpoint,
     CopyLink,
     FollowLink,
     Catalogue,
@@ -22,11 +23,15 @@ enum Choice {
 enum Prompt {
     Model(Command),
     Publish,
+    Checkpoint,
 }
 impl Prompt {
     fn hint(self) -> &'static str {
         match self {
             Self::Model(command) => command.hint(),
+            Self::Checkpoint => {
+                "Migration and checkpoint keys, e.g. rollout before. Enter writes to disk."
+            }
             Self::Publish => "Enter a new name to create flow-<name>.kdl on disk",
         }
     }
@@ -219,6 +224,11 @@ impl Editor {
                 .commands
                 .push((Choice::Consumers, format!("Find direct consumers of {t}")));
         }
+        if !self.project.name.starts_with('@') {
+            palette
+                .commands
+                .push((Choice::Checkpoint, "Record migration checkpoint".into()));
+        }
         palette
     }
     pub fn show_model_prompt(&mut self, command: Command) {
@@ -233,6 +243,13 @@ impl Editor {
         }
         match choice {
             Choice::Editor(a) => self.action(a, w),
+            Choice::Checkpoint => {
+                self.palette = Some(Palette {
+                    prompt: Some(Prompt::Checkpoint),
+                    title: "Capture the current model including unsaved edits".into(),
+                    ..Palette::empty()
+                })
+            }
             Choice::CopyLink => self.copy_link(cx),
             Choice::FollowLink => self.follow_link(w, cx),
             Choice::Catalogue | Choice::Consumers => {
@@ -261,6 +278,23 @@ impl Editor {
                 let text = p.query.clone();
                 let result = match command {
                     Prompt::Model(command) => self.submit_model(command, &text, w),
+                    Prompt::Checkpoint => {
+                        let words = text.split_whitespace().collect::<Vec<_>>();
+                        match words.as_slice() {
+                            [migration, checkpoint] => self
+                                .project
+                                .record_checkpoint(migration, checkpoint)
+                                .map(|path| {
+                                    self.status = format!(
+                                        "Recorded {migration} / {checkpoint} in {}",
+                                        path.display()
+                                    );
+                                }),
+                            _ => Err(anyhow::anyhow!(
+                                "Enter a migration key followed by a checkpoint key"
+                            )),
+                        }
+                    }
                     Prompt::Publish => self.publish_sketch(text.trim(), w),
                 };
                 match result {
