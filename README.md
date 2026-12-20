@@ -143,15 +143,25 @@ the project to see external changes. Save checks for concurrent file edits.
 
 ### Desktop agent chat
 
-On Unix, configure a trusted, already authenticated ACP v1 agent that
-supports stdio MCP tools. Set the executable in the environment that
-launches Nuanced. Arguments are an optional JSON array.
+On Unix, choose **Commands → Agent settings** or **Settings** in the
+chat header. Use a trusted, already authenticated ACP v1 agent that
+supports stdio MCP tools.
 
-```sh
-export NUANCED_ACP=/absolute/path/to/acp-agent
-export NUANCED_ACP_ARGS='[]'
-nuanced-desktop /absolute/path/to/project
-```
+1. Browse for the executable or enter its absolute path or name on `PATH`.
+2. Enter any arguments separately. Quote values containing spaces, for
+   example `--profile "Design Team"`. Nuanced passes arguments directly
+   without running a shell.
+3. **Test connection** opens a temporary ACP session in an empty directory.
+   It sends no prompt or project data. The test checks the handshake,
+   not the agent's ability to complete a model request.
+4. **Save settings** applies to new agents in every project. Choose
+   **New agent** to use the change while keeping an existing session open.
+
+Nuanced stores these values in `nuanced/agent.json` under the user's
+configuration directory. On Linux this defaults to
+`~/.config/nuanced/agent.json`. Keep credentials out of these fields.
+Clear both fields and save to fall back to the `NUANCED_ACP` executable
+and optional `NUANCED_ACP_ARGS` JSON array from the environment.
 
 - Right-click a component and choose **Ask agent**, or select several
   components and choose **Commands → Ask agent about selection**.

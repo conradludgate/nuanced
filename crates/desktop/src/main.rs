@@ -762,6 +762,13 @@ impl Editor {
         cx.notify();
     }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(unix)]
+        if self.agents.settings.is_some() {
+            self.settings_key(&e.keystroke, cx);
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         if self.palette.is_some() {
             self.palette_key(&e.keystroke, w, cx);
             cx.stop_propagation();
@@ -906,6 +913,10 @@ impl Render for Editor {
         #[cfg(unix)]
         let root = root.when(self.agents.chat.open, |root| {
             root.child(self.chat_panel(w, cx))
+        });
+        #[cfg(unix)]
+        let root = root.when_some(self.agents.settings.as_ref(), |root, p| {
+            root.child(p.render(viewport(w), cx))
         });
         root.when_some(self.palette.as_ref(), |root, p| {
             root.child(p.render(viewport(w), cx))

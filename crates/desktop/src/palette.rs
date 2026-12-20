@@ -16,6 +16,8 @@ pub const HINT: &str = if cfg!(target_os = "macos") {
 enum Choice {
     #[cfg(unix)]
     AgentChat(bool),
+    #[cfg(unix)]
+    AgentSettings,
     AgentActivity,
     UndoAgent(usize),
     Port(usize),
@@ -378,6 +380,10 @@ impl Editor {
             palette
                 .commands
                 .push((Choice::AgentChat(false), "Open agent chat".into()));
+            palette.commands.push((
+                Choice::AgentSettings,
+                "Agent settings · Configure ACP".into(),
+            ));
             if self.selected.is_some() || !self.group.is_empty() {
                 palette
                     .commands
@@ -426,6 +432,8 @@ impl Editor {
             }
             #[cfg(unix)]
             Choice::AgentChat(inline) => self.open_chat(inline, w),
+            #[cfg(unix)]
+            Choice::AgentSettings => self.agent_settings(),
             Choice::AgentActivity => {
                 self.palette = Some(Palette {
                     title: "Agent activity · select a request to undo".into(),

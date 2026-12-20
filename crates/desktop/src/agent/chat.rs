@@ -324,6 +324,15 @@ impl Editor {
     }
     fn send_chat(&mut self, w: &Window, cx: &mut Context<Self>) {
         if let Err(e) = self.submit(w, cx) {
+            if !self
+                .agents
+                .chat
+                .sessions
+                .contains_key(&self.agents.chat.current)
+                && settings::configured().is_err()
+            {
+                self.agent_settings();
+            }
             self.status = format!("{e:#}");
         } else {
             self.status.clear();
@@ -443,6 +452,7 @@ impl Editor {
                 v.agents.chat.focused = true;
             }));
         }
+        header = header.child(button("Settings", cx, |v, _, _| v.agent_settings()));
         header = header.child(button("Close", cx, |v, _, _| {
             v.agents.chat.open = false;
             v.agents.chat.focused = false;
@@ -468,12 +478,8 @@ impl Editor {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&chat.scroll);
-        if chat.history.is_empty() && std::env::var_os("NUANCED_ACP").is_none() {
-            log = log.child(note(
-                "Set NUANCED_ACP to your ACP executable and relaunch Nuanced.".into(),
-            ));
-        } else if chat.history.is_empty() && chat.inline.is_none() {
-            log=log.child(note("Ask about the current view or select components to change. Diagram edits appear live. Save when ready.".into()));
+        if chat.history.is_empty() && chat.inline.is_none() {
+            log=log.child(note("Choose your ACP agent in Settings, then ask about this view or select components to change. Edits appear live.".into()));
         }
         for t in &chat.history {
             let mut item = div()

@@ -11,6 +11,8 @@ mod acp;
 #[cfg(unix)]
 mod chat;
 #[cfg(unix)]
+mod settings;
+#[cfg(unix)]
 mod socket;
 #[cfg(unix)]
 pub use socket::bridge;
@@ -19,6 +21,8 @@ pub use socket::bridge;
 pub struct Agents {
     #[cfg(unix)]
     pub chat: chat::Chat,
+    #[cfg(unix)]
+    pub settings: Option<settings::Page>,
     pub peers: BTreeMap<u64, Peer>,
     pub changes: Vec<Change>,
     pub revision: u64,

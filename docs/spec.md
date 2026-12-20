@@ -161,6 +161,9 @@ Saving a graphical edit MUST limit changes to the affected definitions and refer
 r[agent.daemon]
 An external MCP client MUST be able to launch a standalone process for a project, inspect and render a view and persist validated edits without a desktop session. It MUST reject edits based on stale project contents.
 
+r[agent.settings]
+Readers MUST be able to configure and test the ACP executable and arguments from the desktop without sending a prompt. Saved settings MUST belong to the local user, outside project files, and apply to new sessions without interrupting existing ones.
+
 r[agent.acp]
 The desktop MUST use ACP for agent conversations. Only the agent in a live session may receive that session's private diagram tools. The desktop MUST NOT advertise an external MCP endpoint. Diagram edits remain unsaved until the reader saves.
 

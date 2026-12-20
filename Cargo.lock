@@ -3356,6 +3356,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "base64",
+ "dirs",
  "fastrand",
  "gpui",
  "gpui_platform",
@@ -3365,6 +3366,7 @@ dependencies = [
  "percent-encoding",
  "resvg",
  "serde_json",
+ "shlex",
  "tempfile",
 ]
 

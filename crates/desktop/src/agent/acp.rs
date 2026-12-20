@@ -35,13 +35,7 @@ pub type Messages = async_channel::Receiver<Update>;
 
 impl Process {
     pub fn launch(root: &Path) -> Result<(Self, Messages, Tools)> {
-        let command = std::env::var_os("NUANCED_ACP")
-            .context("Set NUANCED_ACP to a trusted ACP executable and restart Nuanced.")?;
-        let args: Vec<String> = serde_json::from_str(
-            &std::env::var("NUANCED_ACP_ARGS").unwrap_or_else(|_| "[]".into()),
-        )
-        .context("NUANCED_ACP_ARGS must be a JSON array of strings")?;
-        Self::start(Command::new(command).args(args), root)
+        Self::start(&mut settings::configured()?, root)
     }
 
     // r[impl agent.acp]
