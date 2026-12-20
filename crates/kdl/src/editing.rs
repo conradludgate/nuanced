@@ -47,7 +47,7 @@ fn locate(
     bail!("No matching declaration in this document. Open the owning template to edit its children")
 }
 
-fn value_range(text: &str, entry: &kdl::KdlEntry) -> Result<std::ops::Range<usize>> {
+pub(super) fn value_range(text: &str, entry: &kdl::KdlEntry) -> Result<std::ops::Range<usize>> {
     let span = entry.span();
     let end = span.offset() + span.len();
     let repr = &entry.format().context("missing entry format")?.value_repr;

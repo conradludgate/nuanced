@@ -433,7 +433,7 @@ impl Project {
         Ok(())
     }
 }
-fn remove(text: &str, n: &KdlNode, edits: &mut Vec<(std::ops::Range<usize>, String)>) {
+pub(super) fn remove(text: &str, n: &KdlNode, edits: &mut Vec<(std::ops::Range<usize>, String)>) {
     let start = n.span().offset();
     let end = start + n.span().len();
     let line = text[..start].rfind('\n').map_or(0, |i| i + 1);

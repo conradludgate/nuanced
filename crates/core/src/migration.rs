@@ -3,6 +3,7 @@ use super::*;
 use std::sync::Arc;
 
 pub struct Checkpoint {
+    pub target: bool,
     pub key: String,
     pub title: String,
     pub model: Arc<Model>,

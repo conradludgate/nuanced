@@ -45,7 +45,7 @@ migration drain "Retire storage A" {
         edge shard-one router.one b.read
         edge shard-two router.two d.read
     }
-    checkpoint retired "Storage A retired" {
+    checkpoint retired "Storage A retired" target=#true {
         component router "Read router" { out one two }
         component b "Storage B" { in read }
         component c "Storage C" { in read }
@@ -53,7 +53,7 @@ migration drain "Retire storage A" {
         edge shard-one router.one b.read
         edge shard-two router.two c.read
     }
-    checkpoint retired-d "Storage A retired via D" {
+    checkpoint retired-d "Storage A retired via D" target=#true {
         component router "Read router" { out one two }
         component b "Storage B" { in read }
         component c "Storage C" { in read }

@@ -8,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+mod canonical;
 mod catalogue;
 pub use catalogue::{Consumer, Location, Template};
 mod editing;
@@ -141,6 +142,7 @@ impl Project {
 
     // r[impl model.views]
     fn load(root: &Path, documents: Sources, previous: Option<&Catalog>) -> Result<Self> {
+        canonical::declaration(&documents)?;
         let mut templates = BTreeMap::new();
         let mut roots = BTreeMap::<String, Vec<Def>>::new();
         let mut bindings = BTreeMap::new();
@@ -175,7 +177,7 @@ impl Project {
                         }
                     }
                     "template-layout" => {}
-                    "migration" | "flow" => {}
+                    "migration" | "flow" | "canonical" => {}
                     _ => bail!("{}: unknown declaration {}", path.display(), n.name()),
                 }
             }

@@ -252,3 +252,72 @@ fn separate_steep_reads_from_different_router_ports() {
     assert!(a[1].x - b[1].x >= 10.);
     assert!(a[1].x < a[3].x - 10. && b[1].x > b[0].x + 10.);
 }
+
+// r[verify migration.promotion]
+#[test]
+fn promotion_changes_only_the_reference_and_survives_other_edits() {
+    use nuanced_core::{Direction, ModelEdit};
+    let d = tempfile::tempdir().unwrap();
+    for file in ["cluster.kdl", "drain.kdl"] {
+        fs::copy(
+            format!("../../example/operations/{file}"),
+            d.path().join(file),
+        )
+        .unwrap();
+    }
+    let path = d.path().join("canonical.kdl");
+    let mut p = Project::open(d.path()).unwrap();
+    p.edit_model(ModelEdit::Label {
+        component: "a".into(),
+        label: "Working".into(),
+    })
+    .unwrap();
+    let m = p.migration("drain").unwrap();
+    let _ = m.plan(&Layered);
+    assert!(p.canonical().is_none());
+    for key in ["draining", "partial", "active", "missing"] {
+        assert!(p.promote("drain", key).is_err());
+    }
+    assert!(!path.exists());
+    p.promote("drain", "retired").unwrap();
+    assert!(p.dirty());
+    assert_eq!(p.model.nodes["a"].label, "Working");
+    assert!(!p.reference_model().unwrap().nodes.contains_key("a"));
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "nuanced \"draft-1\"\ncanonical drain retired\n"
+    );
+    p.save_all().unwrap();
+    p.step_history(Direction::Undo).unwrap();
+    p.save_all().unwrap();
+    let mut p = Project::open(d.path()).unwrap();
+    assert_eq!(p.canonical(), Some(("drain", "retired")));
+    assert!(p.model.nodes.contains_key("a"));
+    p.promote("drain", "retired-d").unwrap();
+    assert_eq!(p.reference_model().unwrap().links[1].to.node, "d");
+    fs::write(&path, "// concurrent edit").unwrap();
+    assert!(p.clear_canonical().is_err());
+    assert_eq!(p.canonical(), Some(("drain", "retired-d")));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "// concurrent edit");
+}
+
+#[test]
+fn linear_promotion_is_pinned_across_new_checkpoints() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("canonical.kdl");
+    let base = "nuanced draft-1\r\ncomponent live\r\nlayout view\r\n// keep";
+    fs::write(&path, base).unwrap();
+    let mut p = Project::open(d.path()).unwrap();
+    p.record_checkpoint("deploy", "one").unwrap();
+    p.promote("deploy", "one").unwrap();
+    p.record_checkpoint("deploy", "two").unwrap();
+    assert_eq!(p.canonical(), Some(("deploy", "one")));
+    p.promote("deploy", "two").unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        format!("{base}\r\ncanonical deploy two\r\n")
+    );
+    p.clear_canonical().unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), format!("{base}\r\n"));
+    assert!(Project::open(d.path()).unwrap().canonical().is_none());
+}

@@ -47,7 +47,13 @@ impl Project {
                 model.links.iter().all(|e| links.insert(e.id())),
                 "duplicate connection in {id}"
             );
+            let target = stage
+                .get("target")
+                .map(|v| v.as_bool().context("expected target=#true or #false"))
+                .transpose()?
+                .unwrap_or(false);
             checkpoints.push(Checkpoint {
+                target,
                 key: id.into(),
                 title: stage
                     .get(1)
@@ -110,6 +116,15 @@ impl Project {
                 recorded: kind == "run",
                 visits,
             });
+        }
+        // Linear migrations end at the last checkpoint unless the author
+        // specifies targets. A runbook may end in failure or rollback.
+        if paths.is_empty()
+            && !body(n)
+                .iter()
+                .any(|stage| stage.name().value() == "checkpoint" && stage.get("target").is_some())
+        {
+            checkpoints.last_mut().unwrap().target = true;
         }
         // Keep snapshots outside a named path accessible for direct review.
         if paths.is_empty()
